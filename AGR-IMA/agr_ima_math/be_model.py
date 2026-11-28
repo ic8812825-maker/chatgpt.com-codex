@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from enum import Enum
 from math import ceil
 
+from .cost_model import CostBoundary
 from .errors import ContractError
 from .exact_units import exact, nonnegative, strict_ratio
 from .lot_space import LotPair
@@ -80,11 +81,17 @@ def modeled_marks(mode):
     raise ContractError("unsupported break-even mode")
 
 
-def nominal_be(deficit, pair, mode, *, cost_already_in_deficit=False, step=None):
+def nominal_be(deficit, pair, mode, *, cost_already_in_deficit=None, boundary=None, step=None):
     if not isinstance(pair, LotPair):
         raise ContractError("nominal BE requires a valid lot pair")
-    if type(cost_already_in_deficit) is not bool:
+    if cost_already_in_deficit is not None and type(cost_already_in_deficit) is not bool:
         raise ContractError("cost attribution flag must be boolean")
+    if boundary is not None:
+        if not isinstance(boundary, CostBoundary):
+            raise ContractError("invalid nominal deficit boundary")
+        if cost_already_in_deficit is not None and cost_already_in_deficit != boundary.includes_current_cost:
+            raise ContractError("conflicting cost boundaries")
+        cost_already_in_deficit = boundary.includes_current_cost
     deficit = exact(deficit)
     own = pair.nominal_cost
     aggregate = deficit if cost_already_in_deficit else deficit + own

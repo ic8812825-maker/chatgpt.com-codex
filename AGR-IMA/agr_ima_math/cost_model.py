@@ -11,6 +11,17 @@ class CostMode(Enum):
     EVENT_ACCOUNTING = "EVENT_ACCOUNTING"
 
 
+class CostBoundary(Enum):
+    U_BEFORE_CURRENT_CYCLE_COST = "U_BEFORE_CURRENT_CYCLE_COST"
+    U_AFTER_CURRENT_CYCLE_COST = "U_AFTER_CURRENT_CYCLE_COST"
+    U_AT_FLAT = "U_AT_FLAT"
+    U_AT_NEW_PAIR_ACTIVE = "U_AT_NEW_PAIR_ACTIVE"
+
+    @property
+    def includes_current_cost(self):
+        return self in (self.U_AFTER_CURRENT_CYCLE_COST, self.U_AT_NEW_PAIR_ACTIVE)
+
+
 class Category(Enum):
     OPENING_SPREAD = "opening spread"
     CLOSING_SPREAD = "closing spread"
