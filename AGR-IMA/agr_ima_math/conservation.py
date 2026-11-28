@@ -55,6 +55,11 @@ class EventCertificate:
     actual_equity: object
     expected_wealth: object
     actual_wealth: object
+    embedded_attribution: object = 0
+
+    @property
+    def unexplained_execution(self):
+        return self.execution_adjustment + self.embedded_attribution
 
     @property
     def equity_residual(self):
@@ -78,12 +83,17 @@ def event_certificate(before, after, event_id, kind, execution, records):
     net = sum(int(p.direction) * p.units for p in start.positions)
     movement = end.mark - start.mark
     market = net * movement
-    cash = sum(row.actual for row in records if row.after is REALIZED and not row.expense.embedded_in_price)
+    realized_costs = tuple(row for row in records if row.after is REALIZED)
+    embedded = sum(row.actual for row in realized_costs if row.expense.embedded_in_price)
+    if embedded > max(0, -execution):
+        raise ContractError("embedded attribution exceeds execution loss")
+    cash = sum(row.actual for row in realized_costs if not row.expense.embedded_in_price)
     delta_k = sum((row.new_estimate or 0) - (row.previous_estimate or 0) for row in records)
     expected_e = market + execution - cash
     certificate = EventCertificate(
         before, after, event_id, kind, movement, net, market, execution, cash, delta_k,
         expected_e, end.equity - start.equity, expected_e - delta_k, end.wealth - start.wealth,
+        embedded_attribution=embedded,
     )
     if certificate.equity_residual or certificate.wealth_residual or (
         certificate.deficit_change != -certificate.actual_wealth
