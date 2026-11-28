@@ -7,6 +7,8 @@ def candidates(exposures, *, u, loss, cost, bound, max_f, min_a=0, min_q=0, max_
     ))
     if u < 0 or not 0 <= cost < loss or min(bound, max_f) <= 0 or min(min_a,min_q) < 0:
         raise ValueError("invalid envelope")
+    if u == 0 and cost == 0:
+        return  # The current state is recovered; no zero-distance F action.
     cap = None if max_q is None else exact(max_q)
     for raw in exposures:
         q = exact(raw)
