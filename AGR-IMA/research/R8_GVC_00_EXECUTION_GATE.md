@@ -1,0 +1,4 @@
+# R8-GVC-00 — execution gate
+Pinned R7 base fdf1880e0bcb9740164bcd5d964f2782ea40d81e. Remote tree complete; three existing workflows inspected: Excel Formula Cycle Check, Lyapunov Audit CI, Stage 1.2.4.1 Source Validation. None explicitly runs AGR-IMA R7 pytest. The workflow listing endpoint was rejected by the connector; tree and workflow source inspection succeeded. No workflow changes or unrelated runner dispatch. No local execution.
+TEST_EXECUTION=BLOCKED_EXECUTION; TESTS_PASSED=NOT_RUN; TESTS_FAILED=NOT_RUN; EXECUTED_COMBINATIONS=0.
+Owner-approved remote runner should check out the pinned SHA and run from AGR-IMA: python -m pytest -q tests/independent_r7/test_r7_certificates.py. Record SHA, Python/pytest versions, collection, exit code, stdout/stderr and artifact hash. Expected collection 10, not an observed result. Independent mathematical work may proceed, but no production gate opens.
