@@ -1,0 +1,8 @@
+# R12-04 — bounded explicit graph
+Opt-in reference.r12_graph accepts exact tuples of string state IDs and (state,action,outcomes) rows. Reject empty outcomes, generators (without consuming them), duplicate actions, unknown successors, invalid metrics even on unreachable edges. Immutable mapping views; tuple values and exact immutable metrics. Shared immutable tuples are safe; shared cursors are not accepted. Bounds cap states, actions, total edges, horizon and R7 frontier candidate combinations. Audit recurrence unchanged: terminal union states with at least one nonempty action whose outcomes are contained in prior guaranteed set. Self-loop plus terminal permits possible recovery but not guaranteed finite recovery. Unsafe successor defeats robust survival.
+Capture uses O(S+A+E) expected hash operations and storage, ignoring string/rational sizes. Audit bounded by horizon and graph size. Frontier work limit counts candidate combinations only, not skyline pairwise comparisons or all overhead; not a wall-clock/memory guarantee. Bounds apply after caller constructs tuples; no claim of external outcome completeness or correct economic state abstraction. Repeated equal outcomes count toward edge bound. Terminal absorption and safe labels remain caller assumptions. No production changes. Six planned regression functions NOT_RUN. R11-D01/D02 corrective candidates, not closed. Next integrate provenance, execution and phase policy with explicit outcome identities and independently declared coverage; independent review required before closure.
+TEST_EXECUTION=BLOCKED_EXECUTION
+TESTS_PASSED=NOT_RUN
+TESTS_FAILED=NOT_RUN
+EXECUTED_COMBINATIONS=0
+LIVE_TRADING_APPROVAL=CLOSED
