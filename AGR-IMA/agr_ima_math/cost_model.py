@@ -51,6 +51,16 @@ class Expense:
         return f"{len(self.basket)}:{self.basket}:{self.identifier}"
 
 
+@dataclass(frozen=True)
+class ExpenseRecord:
+    expense: Expense
+    recognized: bool
+
+    def __post_init__(self):
+        if not isinstance(self.expense, Expense) or type(self.recognized) is not bool:
+            raise ContractError("invalid expense history record")
+
+
 def nominal_expense(pair, basket, event):
     if not isinstance(pair, LotPair):
         raise ContractError("nominal expenses require a valid lot pair")
@@ -61,12 +71,19 @@ def attribute(ledger, mode, expenses, *, event, basket, position=None, estimates
     if not isinstance(mode, CostMode):
         raise ContractError("unsupported expense mode")
     posted, pending = dict(ledger.recognized), dict(ledger.pending)
+    pending_details = {
+        record.expense.key: record.expense
+        for record in ledger.expense_history if not record.recognized
+    }
     release = tuple(release)
     if len(set(release)) != len(release) or any(key not in pending for key in release):
         raise ContractError("invalid pending expense release")
     for key in release:
         if not key.startswith(f"{len(basket)}:{basket}:"):
             raise ContractError("pending expense belongs to a different basket")
+        detail = pending_details.get(key)
+        if detail is not None and detail.position is not None and detail.position != position:
+            raise ContractError("pending expense belongs to a different position")
         del pending[key]
 
     def validate(expense):
@@ -85,6 +102,9 @@ def attribute(ledger, mode, expenses, *, event, basket, position=None, estimates
         validate(expense)
         if expense.key in posted:
             raise ContractError("expense already recognized")
+        detail = pending_details.get(expense.key) if expense.key in pending else None
+        if detail is not None and detail.position != expense.position:
+            raise ContractError("recognized expense changes the estimated position")
         pending.pop(expense.key, None)
         posted[expense.key] = 0 if expense.embedded_in_price else expense.amount
     for estimate in estimates:

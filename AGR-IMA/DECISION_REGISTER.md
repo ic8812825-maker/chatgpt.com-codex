@@ -8,3 +8,5 @@
 | R3 | OPEN_INDEPENDENT_RESEARCH_ONLY, после проверки владельцем | [Зависимости](audits/R2A_DEPENDENCY_MATRIX.md) |
 | Производственный режим BE | Открыто | [Исследовательские режимы](contracts/BE_DEFINITIONS.md) |
 | Реальная торговля | CLOSED | [Политика](PROJECT_CONTRACT.md) |
+| R3, итог ядра | IMPLEMENTED_STATICALLY_REVIEWED_TESTS_BLOCKED | [Итог](audits/R3_FINAL_VERDICT.md) |
+| R4 | PENDING_OWNER_REVIEW | [Интерфейс](contracts/R4_STATE_INTERFACE_DRAFT.md) |

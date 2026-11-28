@@ -4,6 +4,7 @@ from math import ceil
 
 from .errors import ContractError
 from .exact_units import exact, nonnegative, strict_ratio
+from .lot_space import LotPair
 
 
 class Basis(Enum):
@@ -80,6 +81,8 @@ def modeled_marks(mode):
 
 
 def nominal_be(deficit, pair, mode, *, cost_already_in_deficit=False, step=None):
+    if not isinstance(pair, LotPair):
+        raise ContractError("nominal BE requires a valid lot pair")
     if type(cost_already_in_deficit) is not bool:
         raise ContractError("cost attribution flag must be boolean")
     deficit = exact(deficit)

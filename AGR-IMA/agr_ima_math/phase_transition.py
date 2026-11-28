@@ -2,7 +2,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 
 from .capital_ledger import Ledger
-from .cost_model import CostMode, attribute, nominal_expense
+from .cost_model import CostMode, ExpenseRecord, attribute, nominal_expense
 from .errors import ContractError
 from .exact_units import Direction
 from .lot_space import LotPair
@@ -63,8 +63,8 @@ class Reversal:
         positions = self.ledger.positions
         if tuple(p.role for p in positions) != ROLES[self.phase]:
             raise ContractError("wrong roles for phase")
-        if not positions and self.ledger.pending:
-            raise ContractError("flat book cannot have liquidation expenses")
+        if self.ledger.pending and (not positions or self.mode is CostMode.NOMINAL_ROUND_TRIP):
+            raise ContractError("liquidation expenses require positions and event accounting")
         if positions:
             basket = self.new_basket if new_phase else self.old_basket
             direction = -self.old_direction if new_phase else self.old_direction
@@ -86,10 +86,19 @@ class Event:
     position: Position | str | None = None
     expenses: tuple = ()
     estimates: tuple = ()
+
     release: tuple = ()
+
+    def __post_init__(self):
+        if not isinstance(self.target, Phase):
+            raise ContractError("invalid event phase")
+        for field in ("expenses", "estimates", "release"):
+            object.__setattr__(self, field, tuple(getattr(self, field)))
 
 
 def transition(state, event):
+    if not isinstance(state, Reversal) or not isinstance(event, Event):
+        raise ContractError("expected a reversal state and a phase event")
     phases = tuple(Phase)
     index = phases.index(state.phase)
     if index == len(phases) - 1 or event.target is not phases[index + 1]:
@@ -140,7 +149,22 @@ def transition(state, event):
         ledger, state.mode, expenses, event=event.target.value, basket=basket,
         position=position_id, estimates=event.estimates, release=event.release,
     )
-    updated = ledger.observe(ledger.mark, positions, realized, recognized, pending)
+
+    records = (
+        *(ExpenseRecord(expense, False) for expense in event.estimates),
+        *(ExpenseRecord(expense, True) for expense in expenses),
+    )
+    latest = {record.expense.key: record.expense for record in (*ledger.expense_history, *records)}
+    surviving_ids = {position.identifier for position in positions}
+    if any(
+        key in latest and latest[key].position is not None
+        and latest[key].position not in surviving_ids
+        for key, _ in pending
+    ):
+        raise ContractError("liquidation expense remains on a closed position")
+    updated = ledger.observe(
+        ledger.mark, positions, realized, recognized, pending, expense_records=records,
+    )
     return replace(
         state, ledger=updated, phase=event.target,
         used_positions=used_positions, used_baskets=used_baskets,

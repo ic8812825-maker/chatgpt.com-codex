@@ -1,7 +1,9 @@
+from dataclasses import replace
+
 import pytest
 
 from agr_ima_math.capital_ledger import Ledger
-from agr_ima_math.cost_model import CostMode
+from agr_ima_math.cost_model import Category, CostMode, Expense, ExpenseRecord
 from agr_ima_math.errors import ContractError
 from agr_ima_math.exact_units import Direction
 from agr_ima_math.phase_transition import Event, Phase, Reversal, next_reversal, transition
@@ -36,3 +38,25 @@ def test_full_reversal_is_atomic_and_preserves_book_history():
     state = transition(state, Event(Phase.NEW_PAIR_ACTIVE, -8))
     assert (state.ledger.wealth, state.ledger.drawdown) == (98360, 1640)
     assert next_reversal(state, "third").ledger is state.ledger
+
+
+def test_closed_leg_cannot_leave_a_scoped_liquidation_charge():
+    positions = (
+        Position("m", Role.MAIN, Direction.BUY, 100, 0, 0, "old"),
+        Position("h", Role.COMPENSATION, Direction.SELL, 50, 0, 0, "old"),
+    )
+    quote = Expense("hedge_fee", Category.CLOSING_COMMISSION, 40, "quote",
+                    "old", "previous", "h")
+    ledger = Ledger(1000, 1000, 0, (), ((quote.key, 40),), 0, positions, 0, 1000, 40,
+                    (ExpenseRecord(quote, False),))
+    state = Reversal(ledger, Phase.OLD_PAIR_ACTIVE, Direction.BUY, "old", "new",
+                     CostMode.EVENT_ACCOUNTING, {"m", "h"}, {"old"})
+    with pytest.raises(ContractError, match="closed position"):
+        transition(state, Event(Phase.OLD_COMPENSATION_CLOSED, 0, "h"))
+    actual = replace(quote, amount=45, event=Phase.OLD_COMPENSATION_CLOSED.value)
+    after = transition(state, Event(Phase.OLD_COMPENSATION_CLOSED, 0, "h", (actual,)))
+    assert after.ledger.wealth == 955
+    assert after.ledger.expense_history[-1] == ExpenseRecord(actual, True)
+    assert not after.ledger.pending and state.ledger.wealth == 960
+    with pytest.raises(ContractError):
+        transition(state, "not an event")

@@ -1,5 +1,6 @@
 from dataclasses import dataclass, replace
 
+from .cost_model import ExpenseRecord
 from .errors import ContractError
 from .exact_units import exact, nonnegative
 from .position import open_positions, value
@@ -26,6 +27,7 @@ class Ledger:
     mark: object
     peak: object
     maximum_drawdown: object
+    expense_history: tuple = ()
 
     def __post_init__(self):
         for field in ("base", "start", "realized", "mark", "peak"):
@@ -35,6 +37,22 @@ class Ledger:
         object.__setattr__(self, "recognized", _journal(self.recognized))
         object.__setattr__(self, "pending", _journal(self.pending))
         object.__setattr__(self, "positions", open_positions(self.positions))
+        history = tuple(self.expense_history)
+        if any(not isinstance(record, ExpenseRecord) for record in history):
+            raise ContractError("invalid expense history")
+        posted = [record.expense for record in history if record.recognized]
+        actual = dict(self.recognized)
+        if len({expense.key for expense in posted}) != len(posted) or any(
+            actual.get(expense.key) != (0 if expense.embedded_in_price else expense.amount)
+            for expense in posted
+        ):
+            raise ContractError("expense history disagrees with recognized journal")
+        estimates = {
+            record.expense.key: record.expense for record in history if not record.recognized
+        }
+        if any(key in estimates and amount != estimates[key].amount for key, amount in self.pending):
+            raise ContractError("expense history disagrees with pending journal")
+        object.__setattr__(self, "expense_history", history)
         if set(dict(self.recognized)) & set(dict(self.pending)):
             raise ContractError("recognized expense cannot remain pending")
         if any(p.mark != self.mark for p in self.positions):
@@ -87,7 +105,7 @@ class Ledger:
     def with_reserve(self, amount):
         return replace(self, reserve=amount)
 
-    def observe(self, price, positions, realized, recognized, pending):
+    def observe(self, price, positions, realized, recognized, pending, *, expense_records=()):
         price = exact(price, "price")
         positions = tuple(p.marked(price) for p in open_positions(positions))
         recognized, pending = _journal(recognized), _journal(pending)
@@ -104,6 +122,7 @@ class Ledger:
         return replace(
             self, realized=realized, recognized=recognized, pending=pending,
             positions=positions, mark=price, peak=peak,
+            expense_history=(*self.expense_history, *expense_records),
             maximum_drawdown=max(self.maximum_drawdown, peak - wealth),
         )
 
