@@ -9,9 +9,9 @@ import pytest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"reference"))
 from fia_route_oracle import exhaustive
-from r7_outcome_kernel import audit_levels
-from r7_graph_optimizer import Edge, policy_frontier
-from r7_robust_threshold import minimum_exposure
+from reference.r7_outcome_kernel import audit_levels
+from reference.r7_graph_optimizer import Edge, policy_frontier
+from reference.r7_robust_threshold import minimum_exposure
 from r9_grid_route import minimum_cost_route
 from r9_ledger import Ledger, Leg, close, open_leg, remark
 from r9_pareto_route import pareto_routes
