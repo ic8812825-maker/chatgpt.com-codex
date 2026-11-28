@@ -1,13 +1,13 @@
-from fractions import Fraction
+from ._ir_exact import rational
 
 
 def valuations(start, intervals):
     """Intervals are (signed exposure, price move, fill adjustment, cash, change in k)."""
-    equity, wealth = map(Fraction, start)
+    equity, wealth = map(rational, start)
     for net, move, fill, cash, delta_k in intervals:
-        if Fraction(cash) < 0:
+        if rational(cash) < 0:
             raise ValueError("negative cash cost")
-        delta = Fraction(net) * Fraction(move) + Fraction(fill) - Fraction(cash)
+        delta = rational(net) * rational(move) + rational(fill) - rational(cash)
         equity += delta
-        wealth += delta - Fraction(delta_k)
+        wealth += delta - rational(delta_k)
         yield equity, wealth

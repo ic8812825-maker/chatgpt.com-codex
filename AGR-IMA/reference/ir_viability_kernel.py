@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from fractions import Fraction
 
+from ._ir_exact import rational
+
 
 def levels(safe, actions, successors, depth):
     """Finite-state active viability, no stop action and no empty outcome set."""
@@ -53,7 +55,7 @@ def summable_action(deficit, remaining, *, q=100, ratio=Fraction(1, 2),
                     cost_share=Fraction(1, 2), be_limit=600):
     """Exact counterfactual action from observed U and remaining risk."""
     u, budget, q, ratio, share, bound = map(
-        Fraction, (deficit, remaining, q, ratio, cost_share, be_limit),
+        rational, (deficit, remaining, q, ratio, cost_share, be_limit),
     )
     if u < 0 or min(budget, q, bound) <= 0 or not 0 < ratio < 1 or not 0 < share < 1:
         raise ValueError("state or schedule outside certificate")
