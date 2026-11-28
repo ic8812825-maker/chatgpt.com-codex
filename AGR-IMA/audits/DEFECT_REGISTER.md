@@ -22,7 +22,7 @@ D-01–08 и IMA02-D10–14 происходят из формулировок �
 | AUD-R1-03 | Номинальный и фактический переходы не разведены по фазам | высокий | FIXED / INTRASEGMENT | Движение в 1 пункт при одной открытой ноге | MATHEMATICALLY_CONFIRMED | не требуется | FIX_IMPLEMENTED (контракт) · [Основание](R2A_MONEY_CONSERVATION_CERTIFICATE.md) · [REG-AUD-R1-03](#reg-aud-r1-03) |
 | AUD-R2-01 | Оригиналы аудита отсутствуют | высокий | исторический аудит | Идентификатор отчёта без содержимого | DOCUMENT_CONFIRMED | не требуется | FIX_SPECIFIED · [Основание](R2A_SOURCE_INTEGRITY.md) · [REG-AUD-R2-01](#reg-aud-r2-01) |
 | AUD-R2-02 | Пять замечаний сведены в одну строку | средний | реестр | Невозможно присвоить отдельный статус IMA02-D10 в R2 | DOCUMENT_CONFIRMED | не требуется | FIX_IMPLEMENTED (реестр) · [Основание](R2A_BASELINE_VERIFICATION.md) · [REG-AUD-R2-02](#reg-aud-r2-02) |
-| AUD-R2-03 | Реестр публикаций неполон | средний | реестр | R2 опубликован, реестр содержит R0 и R1 | DOCUMENT_CONFIRMED | не требуется | FIX_SPECIFIED · [Основание](R2A_BASELINE_VERIFICATION.md) · [REG-AUD-R2-03](#reg-aud-r2-03) |
+| AUD-R2-03 | Реестр публикаций неполон | средний | реестр | R2 опубликован, реестр содержит R0 и R1 | DOCUMENT_CONFIRMED | не требуется | FIX_IMPLEMENTED (реестр) · [Основание](R2A_BASELINE_VERIFICATION.md) · [REG-AUD-R2-03](#reg-aud-r2-03) |
 
 ## Критерии закрытия и будущие регрессии
 
