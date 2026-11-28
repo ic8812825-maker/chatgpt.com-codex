@@ -19,3 +19,7 @@ R3A_STATUS = IMPLEMENTED_STATICALLY_REVIEWED_TESTS_BLOCKED. INDEPENDENT_REVIEW_S
 ## R4-IR
 
 Нормативная совместимость T1–T3 опровергнута. IR-L доказан условно как COUNTERFACTUAL_RESEARCH_ONLY. TEST_EXECUTION=BLOCKED_EXECUTION. Нормативные ограничения сохранены. LIVE_TRADING_APPROVAL=CLOSED. [Вердикт](audits/R4_IR_FINAL_VERDICT.md)
+
+## R4-IRB
+
+IR-L подтверждён условно. Дискретная ветвь имеет доказанный конечный горизонт; четыре дефекта reference устранены статически. TEST_EXECUTION=BLOCKED_EXECUTION; NORMATIVE_CONSTRAINTS_CHANGED=NO; LIVE_TRADING_APPROVAL=CLOSED. [Вердикт](audits/R4_IRB_FINAL_VERDICT.md)
