@@ -39,6 +39,8 @@ def optimal_route(u, budget, tick, horizon, *, mode="C", drawdown=0, drawdown_ca
                 best = candidate
         return best
 
+    if horizon * 1000 > total:
+        return None
     return search(initial, total, None, horizon)
 
 
@@ -56,3 +58,22 @@ def maximum_horizon(u, budget, tick, **policy):
         else:
             low = mid
     return low, optimal_route(u, budget, tick, low, **policy)
+
+
+def minimum_budget(u, cap, tick, horizon, **policy):
+    """Least exact budget on the loss lattice under an external budget ceiling."""
+    cap, tick = map(exact, (cap, tick))
+    if cap < 0 or tick <= 0:
+        raise ValueError("invalid budget ceiling or tick")
+    quantum = exact(1) / tick.denominator
+    upper = int(cap // quantum)
+    if optimal_route(u, upper*quantum, tick, horizon, **policy) is None:
+        return None
+    lower = -1
+    while lower+1 < upper:
+        middle = (lower+upper)//2
+        if optimal_route(u, middle*quantum, tick, horizon, **policy) is None:
+            lower = middle
+        else:
+            upper = middle
+    return upper*quantum
