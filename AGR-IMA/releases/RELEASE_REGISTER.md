@@ -75,3 +75,29 @@ R2A-11 содержит итог и данный реестр. Его собст
 | R3A-06 | `775a31f794eb30a640ffb124c71a0aa430c64d9b` | [`61e914993b8eac60918abf77bb898ed876d135ad`](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/61e914993b8eac60918abf77bb898ed876d135ad) | added `audits/R3A_INDEPENDENT_REFERENCE_REVIEW.md`, added `audits/R3A_REGRESSION_COVERAGE_MATRIX.md`, added `evidence/R3A_MATHEMATICAL_CERTIFICATES.md`, added `evidence/R3A_TEST_EXECUTION_STATUS.md`, added `reference/expense_reference.py`, added `tests/test_expense_lifecycle.py`, added `tests/test_r3a_boundaries.py`, added `tests/test_r3a_phase_grid.py` |
 
 Для всех записей проверены HEAD, родители и чтение содержимого, OUTSIDE_PROJECT_CHANGES=0. Удалений нет. Локальные клон, исходники и тесты не использовались. Итог R3A-07 и его SHA фиксируются после публикации. [Вердикт](../audits/R3A_FINAL_VERDICT.md)
+
+## R3B
+
+Исходный SHA `22316d2cdff2cb4e3dcc39257d1a2730a5b18830`. Каждый указанный коммит прочитан после публикации; пути внутри AGR-IMA.
+
+| Этап | SHA | Пути относительно AGR-IMA |
+|---|---|---|
+| R3B-00 | [f92451ffdb5b0af1075e86fb5489a876fa41ffb9](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/f92451ffdb5b0af1075e86fb5489a876fa41ffb9) | audits/R3B_BASELINE_VERIFICATION.md |
+| R3B-01 | [7302f3b1e309cede5290619078828799b084e898](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/7302f3b1e309cede5290619078828799b084e898) | audits/R3B_INDEPENDENT_MONEY_PROOF.md, audits/R3B_MONEY_FORMULA_COMPARISON.md, reference/r3b_independent_money.py |
+| R3B-02 | [997219840718c6daf74b795570905f4fb4c64ae7](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/997219840718c6daf74b795570905f4fb4c64ae7) | audits/R3B_D01_D08_INDEPENDENT_REVIEW.md |
+| R3B-03 | [b20b23feec467bc28fceefe86ca0868c600c0ce2](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/b20b23feec467bc28fceefe86ca0868c600c0ce2) | audits/R3B_D09_EXECUTION_ATTRIBUTION.md, contracts/R3B_EXECUTION_ATTRIBUTION.md |
+| R3B-04 | [676a66fd2f2a2bbe5891d5d959bfc81bcb0f1a24](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/676a66fd2f2a2bbe5891d5d959bfc81bcb0f1a24) | audits/R3B_CAPITAL_PROVENANCE_AUDIT.md |
+| R3B-05 | [fb57a6898c400c87fdc7850d229b1b14d9528369](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/fb57a6898c400c87fdc7850d229b1b14d9528369) | audits/R3B_EXPENSE_LIFECYCLE_PROOF.md |
+| R3B-06 | [d57a8d99e5466f028928992566792ab98d684488](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/d57a8d99e5466f028928992566792ab98d684488) | audits/R3B_PHASE_TRANSITION_MATRIX.md |
+| R3B-07 | [44996f606245dcaef67b6bd0aa6f395f1fbb628f](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/44996f606245dcaef67b6bd0aa6f395f1fbb628f) | audits/R3B_UNPAIRED_EXPOSURE_AUDIT.md, reference/r3b_phase_geometry.py |
+| R3B-08 | [b926aad5f340991c8b66774ccd79d19cd574c10e](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/b926aad5f340991c8b66774ccd79d19cd574c10e) | audits/R3B_LOT_DOMINANCE_PROOF.md |
+| R3B-09 | [50d6187d211693ae4dca40123cee898bfe207557](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/50d6187d211693ae4dca40123cee898bfe207557) | audits/R3B_BE_INDEPENDENT_CERTIFICATE.md |
+| R3B-10 | [adad0350d42a67c82cbee8d60af63bd5b101a6d4](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/adad0350d42a67c82cbee8d60af63bd5b101a6d4) | audits/R3B_NOMINAL_EVENT_EQUIVALENCE.md |
+| R3B-11 | [591c0b773de44670bb9c0849c11dcfae413d4d50](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/591c0b773de44670bb9c0849c11dcfae413d4d50) | audits/R3B_DRAWDOWN_STATE_PROOF.md |
+| R3B-12 | [0ee5e4563beb9d8af019f9e02ad8feda316226a1](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/0ee5e4563beb9d8af019f9e02ad8feda316226a1) | audits/R3B_MARKOV_SUFFICIENCY_PROOF.md, contracts/R4_STATE_INTERFACE_REVIEWED.md |
+| R3B-13 | [b393fe38d304d051acea6b88f68f6ba77d9da0ac](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/b393fe38d304d051acea6b88f68f6ba77d9da0ac) | audits/R3B_INFINITE_ADVERSE_PROOF.md |
+| R3B-14 | [7d285117068d2f9b0283a0deab737e73c56c5e43](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/7d285117068d2f9b0283a0deab737e73c56c5e43) | research/R3B_INTERNAL_FUNDING_INVESTIGATION.md |
+| R3B-15 | [0c19656de10e28c1d34f3841b26f90cd6d94a4f3](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/0c19656de10e28c1d34f3841b26f90cd6d94a4f3) | audits/R3B_INDEPENDENT_TEST_REPORT.md, audits/R3B_TEST_COVERAGE_MATRIX.md, evidence/R3B_TEST_EXECUTION_STATUS.md, tests/independent_r3b/test_event_boundaries.py, tests/independent_r3b/test_execution_attribution.py, tests/independent_r3b/test_expenses_and_boundaries.py, tests/independent_r3b/test_money_and_geometry.py |
+| R3B-16 | [241d8f82041a91cc5d78467af0626fc8e2728a0f](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/241d8f82041a91cc5d78467af0626fc8e2728a0f) | agr_ima_math/conservation.py, audits/R3B_D09_CORRECTION.md |
+
+SHA итогового R3B-17 проверяется после публикации. [Вердикт](../audits/R3B_FINAL_VERDICT.md)
