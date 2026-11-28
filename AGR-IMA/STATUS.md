@@ -23,3 +23,7 @@ R3A_STATUS = IMPLEMENTED_STATICALLY_REVIEWED_TESTS_BLOCKED. INDEPENDENT_REVIEW_S
 ## R4-IRB
 
 IR-L подтверждён условно. Дискретная ветвь имеет доказанный конечный горизонт; четыре дефекта reference устранены статически. TEST_EXECUTION=BLOCKED_EXECUTION; NORMATIVE_CONSTRAINTS_CHANGED=NO; LIVE_TRADING_APPROVAL=CLOSED. [Вердикт](audits/R4_IRB_FINAL_VERDICT.md)
+
+## R5-AGF
+
+CBE = условная параметризация IR-L. Архитектура B доказывает условный случай конечного оборота. TEST_EXECUTION=BLOCKED_EXECUTION. NORMATIVE_CONSTRAINTS_CHANGED=NO. LIVE_TRADING_APPROVAL=CLOSED. [Вердикт](audits/R5_AGF_FINAL_VERDICT.md)

@@ -123,3 +123,7 @@ SOURCE_REPRODUCED и FIX_TESTED текущими данными не подтв�
 ## R4-IRB
 
 [D01–D04](R4_IRB_DEFECT_REGISTER.md) исправлены статически. D05 уточнён контрактом нового first-passage API; динамическая проверка ожидается.
+
+## R5-AGF
+
+[Недостатки AGF и статические правки](R5_AGF_DEFECT_REGISTER.md). Исторические статусы сохранены.
