@@ -1,0 +1,59 @@
+# reference
+
+Исходный SHA `19f28dcb8b3d485b7470d2e87d4bed59e33445e8`.
+
+| Путь | Байты |
+|---|---:|
+| `reference/_ir_exact.py` | 207 |
+| `reference/agf_cost_models.py` | 358 |
+| `reference/agf_decay_laws.py` | 851 |
+| `reference/agf_dynamic_exposure.py` | 709 |
+| `reference/agf_exposure_frontier.py` | 825 |
+| `reference/agf_funding_ledger.py` | 762 |
+| `reference/agf_hybrid_optimizer.py` | 1674 |
+| `reference/agf_independent_reference.py` | 627 |
+| `reference/agf_multistep_recovery.py` | 723 |
+| `reference/agf_nonlinear_geometry.py` | 332 |
+| `reference/agf_optional_reversal.py` | 431 |
+| `reference/agf_partial_reversal.py` | 759 |
+| `reference/agf_price_geometry.py` | 535 |
+| `reference/agf_robust_bounds.py` | 625 |
+| `reference/agf_viability_kernel.py` | 678 |
+| `reference/be_reference.py` | 512 |
+| `reference/event_reference.py` | 849 |
+| `reference/expense_reference.py` | 1011 |
+| `reference/fia_route_oracle.py` | 1136 |
+| `reference/geometry_reference.py` | 644 |
+| `reference/ir_asymmetric_geometry.py` | 1310 |
+| `reference/ir_exposure_optimizer.py` | 520 |
+| `reference/ir_funding_reference.py` | 657 |
+| `reference/ir_global_optimizer.py` | 3217 |
+| `reference/ir_interphase_reference.py` | 514 |
+| `reference/ir_viability_kernel.py` | 2318 |
+| `reference/irb_adaptive_exposure.py` | 1589 |
+| `reference/irb_adaptive_geometry.py` | 1313 |
+| `reference/irb_causal_viability.py` | 1143 |
+| `reference/irb_discrete_geometry.py` | 943 |
+| `reference/irb_funding_ledger.py` | 761 |
+| `reference/irb_independent_irl.py` | 529 |
+| `reference/irb_interphase_optimizer.py` | 882 |
+| `reference/irb_minimum_loss.py` | 2562 |
+| `reference/irb_multistep_recovery.py` | 885 |
+| `reference/irb_partial_reversal.py` | 775 |
+| `reference/irb_robust_bounds.py` | 992 |
+| `reference/irb_survival_horizon.py` | 3124 |
+| `reference/money_reference.py` | 770 |
+| `reference/r10_graph.py` | 1480 |
+| `reference/r10_phase.py` | 2131 |
+| `reference/r10_replay.py` | 3070 |
+| `reference/r3b_independent_money.py` | 701 |
+| `reference/r3b_phase_geometry.py` | 395 |
+| `reference/r6_irb_discrete.py` | 2429 |
+| `reference/r7_graph_optimizer.py` | 2477 |
+| `reference/r7_outcome_kernel.py` | 2694 |
+| `reference/r7_robust_threshold.py` | 590 |
+| `reference/r7_token_bounds.py` | 814 |
+| `reference/r9_grid_route.py` | 2204 |
+| `reference/r9_ledger.py` | 3104 |
+| `reference/r9_pareto_route.py` | 2267 |
+| `reference/r9_phase_certificate.py` | 2382 |
