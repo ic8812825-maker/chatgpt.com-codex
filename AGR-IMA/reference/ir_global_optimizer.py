@@ -16,7 +16,7 @@ def violations(state, row, *, drawdown_cap=None, price_step=1, be_limit=600,
                grid_be=False, reachable_f=True, route_valid=True):
     main, hedge, adverse, favorable, cost, loss, gain = row
     q = main - hedge
-    if not 100 <= main <= 150 or not 50 <= hedge < main:
+    if type(main) is not int or type(hedge) is not int or not 100 <= main <= 150 or not 50 <= hedge < main:
         return ("lot_grid",)
     if price_step <= 0 or be_limit <= 0:
         raise ValueError("positive grid and BE limit required")
