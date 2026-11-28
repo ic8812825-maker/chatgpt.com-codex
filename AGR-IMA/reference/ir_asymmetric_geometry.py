@@ -10,8 +10,9 @@ def cheapest_pairs():
         yield hedge + q, hedge
 
 
-def nominal_rows():
-    for main, hedge in cheapest_pairs():
+def nominal_rows(*, full=False):
+    pairs = ((m, h) for m in range(100, 151) for h in range(50, m)) if full else cheapest_pairs()
+    for main, hedge in pairs:
         q = main - hedge
         cost = 4 * (main + hedge) + 400
         for adverse in ADVERSE:

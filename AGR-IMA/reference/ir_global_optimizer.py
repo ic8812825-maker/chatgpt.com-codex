@@ -44,12 +44,12 @@ def violations(state, row, *, drawdown_cap=None, price_step=1, be_limit=600,
     return tuple(name for name, fails in checks if fails)
 
 
-def frontier(state, *, drawdown_cap=None, grid_be=False, reachable_f=lambda row: True):
+def frontier(state, *, drawdown_cap=None, grid_be=False, reachable_f=None):
     """Nominal frontier for the simultaneous route and one completed step."""
     nondominated = {}
-    for row in nominal_rows():
+    for row in nominal_rows(full=reachable_f is not None):
         if violations(state, row, drawdown_cap=drawdown_cap, grid_be=grid_be,
-                      reachable_f=reachable_f(row)):
+                      reachable_f=True if reachable_f is None else reachable_f(row)):
             continue
         _, _, _, favorable, cost, loss, gain = row
         # For fixed state, projected peak drawdown is D+L and K is increasing in G.
