@@ -4,6 +4,8 @@ from fractions import Fraction
 
 def levels(safe, actions, successors, depth):
     """Finite-state active viability, no stop action and no empty outcome set."""
+    if type(depth) is not int or depth < 0:
+        raise ValueError("expected a nonnegative integer depth")
     safe = frozenset(safe)
     level = safe
     yield level
@@ -17,6 +19,8 @@ def levels(safe, actions, successors, depth):
 
 
 def recovery_levels(safe, terminal, actions, successors, depth, *, guaranteed):
+    if type(depth) is not int or depth < 0:
+        raise ValueError("expected a nonnegative integer depth")
     safe = frozenset(safe)
     terminal = frozenset(terminal) & safe
     level = terminal
