@@ -1,10 +1,30 @@
+from dataclasses import replace
+
+from .irb_discrete_geometry import exact
 from .irb_minimum_loss import choices
 
 
-def objective_frontier(u, tick, *, budget, reach=lambda action: True, continuation=None, **policy):
+def objective_frontier(u, tick, *, budget, reach=lambda action: True, continuation=None,
+                       enumerate_f=False, **policy):
     """Compare the full grid; continuation supplies a separately certified horizon."""
+    tick = exact(tick)
+    max_f = policy.get("max_f")
+    if enumerate_f and max_f is None:
+        raise ValueError("finite F cap required to enumerate favorable thresholds")
+
+    def candidates():
+        for action in choices(u, tick, budget=budget, all_distances=True, **policy):
+            if not enumerate_f:
+                yield action
+            else:
+                net = action.main-action.hedge
+                distance = action.favorable
+                while distance <= exact(max_f):
+                    yield replace(action, favorable=distance, gain=net*distance-action.cost)
+                    distance += tick
+
     frontier = {}
-    for a in choices(u, tick, budget=budget, all_distances=True, **policy):
+    for a in candidates():
         if not reach(a):
             continue
         score = (a.loss, a.cost, a.main+a.hedge, a.favorable, -a.gain)
