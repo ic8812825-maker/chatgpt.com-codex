@@ -1,9 +1,41 @@
 from dataclasses import dataclass, replace
+from enum import Enum
 
 from .cost_model import expense_journal, replay_expense_history
 from .errors import ContractError
 from .exact_units import exact, nonnegative
 from .position import open_positions, value
+
+
+class Origin(Enum):
+    IMPORTED_UNVERIFIED = "IMPORTED_UNVERIFIED"
+    IMPORTED_ATTESTED = "IMPORTED_ATTESTED"
+    EVENT_DERIVED = "EVENT_DERIVED"
+
+
+@dataclass(frozen=True)
+class Root:
+    source: str
+    boundary: str
+    origin: Origin = Origin.IMPORTED_UNVERIFIED
+    synthetic: bool = False
+
+    def __post_init__(self):
+        if not all(isinstance(x, str) and x.strip() for x in (self.source, self.boundary)):
+            raise ContractError("root requires source and boundary")
+        if self.origin not in (Origin.IMPORTED_UNVERIFIED, Origin.IMPORTED_ATTESTED):
+            raise ContractError("root must have imported provenance")
+        if type(self.synthetic) is not bool or (self.synthetic and self.origin is Origin.IMPORTED_ATTESTED):
+            raise ContractError("invalid synthetic root designation")
+
+
+@dataclass(frozen=True)
+class _Lineage:
+    root: Root
+    root_signature: tuple
+    current_signature: tuple
+    event_ids: frozenset
+    phase_context: tuple
 
 
 @dataclass(frozen=True)
@@ -20,6 +52,8 @@ class Ledger:
     maximum_drawdown: object
     expense_history: tuple = ()
     expense_checkpoint: object = None
+    root: Root | None = None
+    _lineage: _Lineage | None = None
 
     def __post_init__(self):
         for field in ("base", "start", "realized", "mark", "peak"):
@@ -40,6 +74,32 @@ class Ledger:
             raise ContractError("reserve exceeds positive balance")
         if self.drawdown < 0 or self.maximum_drawdown < self.drawdown:
             raise ContractError("inconsistent historical peak or maximum drawdown")
+        if self.root is not None and not isinstance(self.root, Root):
+            raise ContractError("invalid ledger root")
+        if self._lineage is not None and (
+            not isinstance(self._lineage, _Lineage)
+            or self._lineage.root != self.root
+            or self._lineage.current_signature != self._signature()
+        ):
+            raise ContractError("ledger does not match its event provenance")
+
+    def _signature(self):
+        return (
+            self.base, self.start, self.realized, self.recognized, self.pending,
+            self.reserve, self.positions, self.mark, self.peak, self.maximum_drawdown,
+            self.expense_history, self.expense_checkpoint,
+        )
+
+    @property
+    def origin(self):
+        if self._lineage is not None:
+            return Origin.EVENT_DERIVED
+        return self.root.origin if self.root is not None else Origin.IMPORTED_UNVERIFIED
+
+    @property
+    def event_ids(self):
+        return self._lineage.event_ids if self._lineage is not None else frozenset()
+
 
     @property
     def accrued(self):
@@ -82,9 +142,23 @@ class Ledger:
         return self.peak - self.wealth
 
     def with_reserve(self, amount):
+        if self._lineage is not None:
+            raise ContractError("use a typed reserve event for an event-derived ledger")
         return replace(self, reserve=amount)
 
     def observe(self, price, positions, realized, recognized, pending, *, expense_records=()):
+        """Legacy revaluation entry point. Monetary replacements require typed events."""
+        if (
+            open_positions(positions) != self.positions or exact(realized) != self.realized
+            or dict(expense_journal(recognized)) != dict(self.recognized)
+            or dict(expense_journal(pending)) != dict(self.pending)
+            or tuple(expense_records)
+        ):
+            raise ContractError("observe accepts revaluation only")
+        return self.revalue(price)
+
+    def _advance(self, price, positions, realized, recognized, pending, *,
+                 expense_records=(), reserve=None, observe_mark_before=False):
         price = exact(price, "price")
         positions = tuple(p.marked(price) for p in open_positions(positions))
         recognized, pending = expense_journal(recognized), expense_journal(pending)
@@ -97,13 +171,34 @@ class Ledger:
             - sum(amount for _, amount in recognized)
             - sum(amount for _, amount in pending)
         )
-        peak = max(self.peak, wealth)
+        peak_before_fill = self.peak
+        worst = self.maximum_drawdown
+        if observe_mark_before:
+            mark_wealth = self.balance + value(self.positions, price) - self.liquidation_cost
+            peak_before_fill = max(peak_before_fill, mark_wealth)
+            worst = max(worst, peak_before_fill - mark_wealth)
+        peak = max(peak_before_fill, wealth)
         return replace(
             self, realized=realized, recognized=recognized, pending=pending,
             positions=positions, mark=price, peak=peak,
             expense_history=(*self.expense_history, *expense_records),
-            maximum_drawdown=max(self.maximum_drawdown, peak - wealth),
+            maximum_drawdown=max(worst, peak - wealth),
+            reserve=self.reserve if reserve is None else reserve, _lineage=None,
         )
 
     def revalue(self, price):
-        return self.observe(price, self.positions, self.realized, self.recognized, self.pending)
+        if self._lineage is not None:
+            raise ContractError("use a typed mark event for an event-derived ledger")
+        return self._advance(price, self.positions, self.realized, self.recognized, self.pending)
+
+    def _bind_event(self, previous, event_id, context):
+        if previous.root is None or self.root != previous.root:
+            raise ContractError("typed event requires an explicit unchanged root")
+        root_signature = (
+            previous._lineage.root_signature if previous._lineage is not None
+            else previous._signature()
+        )
+        return replace(self, _lineage=_Lineage(
+            self.root, root_signature, self._signature(),
+            previous.event_ids | {event_id}, context,
+        ))

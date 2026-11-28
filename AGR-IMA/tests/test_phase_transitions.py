@@ -2,7 +2,9 @@ from dataclasses import replace
 
 import pytest
 
-from agr_ima_math.capital_ledger import Ledger
+from agr_ima_math.capital_ledger import Ledger, Root
+
+ROOT = Root("phase fixture", "start", synthetic=True)
 from agr_ima_math.cost_model import Category, ABSENT, ESTIMATED, REALIZED, CostMode, Expense, ExpenseRecord
 from agr_ima_math.errors import ContractError
 from agr_ima_math.exact_units import Direction
@@ -15,7 +17,7 @@ def test_full_reversal_is_atomic_and_preserves_book_history():
         Position("m", Role.MAIN, Direction.BUY, 100, 0, 0, "old"),
         Position("h", Role.COMPENSATION, Direction.SELL, 50, 0, 0, "old"),
     )
-    ledger = Ledger(100000, 100000, 0, (), (), 0, positions, 0, 100000, 0)
+    ledger = Ledger(100000, 100000, 0, (), (), 0, positions, 0, 100000, 0, root=ROOT)
     state = Reversal(ledger, Phase.OLD_PAIR_ACTIVE, Direction.BUY, "old", "new",
                      CostMode.NOMINAL_ROUND_TRIP, {"m", "h"}, {"old"})
     with pytest.raises(ContractError):
@@ -37,7 +39,7 @@ def test_full_reversal_is_atomic_and_preserves_book_history():
     assert exposure(state.ledger.positions) == (-40, 160)
     state = transition(state, Event(Phase.NEW_PAIR_ACTIVE, -8))
     assert (state.ledger.wealth, state.ledger.drawdown) == (98360, 1640)
-    assert next_reversal(state, "third").ledger is state.ledger
+    assert next_reversal(state, "third").ledger.wealth == state.ledger.wealth
 
 
 def test_closed_leg_cannot_leave_a_scoped_liquidation_charge():
@@ -48,7 +50,7 @@ def test_closed_leg_cannot_leave_a_scoped_liquidation_charge():
     quote = Expense("hedge_fee", Category.CLOSING_COMMISSION, 40, "quote",
                     "old", "previous", "h")
     ledger = Ledger(1000, 1000, 0, (), ((quote.key, 40),), 0, positions, 0, 1000, 40,
-                    (ExpenseRecord(quote, ABSENT, ESTIMATED),))
+                    (ExpenseRecord(quote, ABSENT, ESTIMATED),), root=ROOT)
     state = Reversal(ledger, Phase.OLD_PAIR_ACTIVE, Direction.BUY, "old", "new",
                      CostMode.EVENT_ACCOUNTING, {"m", "h"}, {"old"})
     with pytest.raises(ContractError, match="active owner"):

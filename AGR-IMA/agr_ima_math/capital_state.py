@@ -28,3 +28,11 @@ class CapitalState:
     @property
     def ell(self):
         return self.ledger.deficit - self.ledger.drawdown
+
+    @property
+    def provenance(self):
+        return self.ledger.origin
+
+    @property
+    def root(self):
+        return self.ledger.root

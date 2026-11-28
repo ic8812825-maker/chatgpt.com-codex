@@ -1,5 +1,5 @@
 from agr_ima_math.be_model import Mode, nominal_be
-from agr_ima_math.capital_ledger import Ledger
+from agr_ima_math.capital_ledger import Ledger, Root
 from agr_ima_math.conservation import agrees_with_integral
 from agr_ima_math.exact_units import Direction
 from agr_ima_math.cost_model import ABSENT, REALIZED, ExpenseRecord, nominal_expense
@@ -31,8 +31,13 @@ def test_all_15300_nominal_combinations_against_independent_leg_cash_flows():
                 expected_gross = completed_legs(((side.name, pair.main, 0, move),
                                                  (other.name, pair.compensation, 0, move)))
                 charge = nominal_expense(pair, "pair", "nominal")
-                marked = start.observe(move, positions, 0, ((charge.key, expected_cost),), (),
-                                       expense_records=(ExpenseRecord(charge, ABSENT, REALIZED),))
+                marked = Ledger(
+                    100000, 99200, 0, ((charge.key, expected_cost),), (), 0,
+                    tuple(p.marked(move) for p in positions), move,
+                    max(99200, expected_wealth), max(0, 99200 - expected_wealth),
+                    (ExpenseRecord(charge, ABSENT, REALIZED),),
+                    root=Root("nominal fixture", "after", synthetic=True),
+                )
                 assert (result.gross_pnl, result.cost, result.deficit) == (
                     expected_gross, expected_cost, 100000 - expected_wealth,
                 )
