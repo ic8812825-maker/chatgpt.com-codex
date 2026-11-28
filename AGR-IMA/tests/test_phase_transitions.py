@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 
 from agr_ima_math.capital_ledger import Ledger
-from agr_ima_math.cost_model import Category, CostMode, Expense, ExpenseRecord
+from agr_ima_math.cost_model import Category, ABSENT, ESTIMATED, REALIZED, CostMode, Expense, ExpenseRecord
 from agr_ima_math.errors import ContractError
 from agr_ima_math.exact_units import Direction
 from agr_ima_math.phase_transition import Event, Phase, Reversal, next_reversal, transition
@@ -48,15 +48,15 @@ def test_closed_leg_cannot_leave_a_scoped_liquidation_charge():
     quote = Expense("hedge_fee", Category.CLOSING_COMMISSION, 40, "quote",
                     "old", "previous", "h")
     ledger = Ledger(1000, 1000, 0, (), ((quote.key, 40),), 0, positions, 0, 1000, 40,
-                    (ExpenseRecord(quote, False),))
+                    (ExpenseRecord(quote, ABSENT, ESTIMATED),))
     state = Reversal(ledger, Phase.OLD_PAIR_ACTIVE, Direction.BUY, "old", "new",
                      CostMode.EVENT_ACCOUNTING, {"m", "h"}, {"old"})
-    with pytest.raises(ContractError, match="closed position"):
+    with pytest.raises(ContractError, match="active owner"):
         transition(state, Event(Phase.OLD_COMPENSATION_CLOSED, 0, "h"))
     actual = replace(quote, amount=45, event=Phase.OLD_COMPENSATION_CLOSED.value)
-    after = transition(state, Event(Phase.OLD_COMPENSATION_CLOSED, 0, "h", (actual,)))
+    after = transition(state, Event(Phase.OLD_COMPENSATION_CLOSED, 0, "h", (actual,), event_id=actual.event))
     assert after.ledger.wealth == 955
-    assert after.ledger.expense_history[-1] == ExpenseRecord(actual, True)
+    assert after.ledger.expense_history[-1] == ExpenseRecord(actual, ESTIMATED, REALIZED, 40)
     assert not after.ledger.pending and state.ledger.wealth == 960
     with pytest.raises(ContractError):
         transition(state, "not an event")

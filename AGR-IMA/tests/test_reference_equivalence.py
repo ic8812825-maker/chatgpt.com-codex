@@ -2,6 +2,7 @@ from agr_ima_math.be_model import Mode, nominal_be
 from agr_ima_math.capital_ledger import Ledger
 from agr_ima_math.conservation import agrees_with_integral
 from agr_ima_math.exact_units import Direction
+from agr_ima_math.cost_model import ABSENT, REALIZED, ExpenseRecord, nominal_expense
 from agr_ima_math.lot_space import all_pairs
 from agr_ima_math.nominal_transition import nominal_transition
 from agr_ima_math.position import Position, Role
@@ -29,7 +30,9 @@ def test_all_15300_nominal_combinations_against_independent_leg_cash_flows():
                 expected_wealth = liquidation(99200, legs, (), move, (expected_cost,), ())
                 expected_gross = completed_legs(((side.name, pair.main, 0, move),
                                                  (other.name, pair.compensation, 0, move)))
-                marked = start.observe(move, positions, 0, (("cost", expected_cost),), ())
+                charge = nominal_expense(pair, "pair", "nominal")
+                marked = start.observe(move, positions, 0, ((charge.key, expected_cost),), (),
+                                       expense_records=(ExpenseRecord(charge, ABSENT, REALIZED),))
                 assert (result.gross_pnl, result.cost, result.deficit) == (
                     expected_gross, expected_cost, 100000 - expected_wealth,
                 )

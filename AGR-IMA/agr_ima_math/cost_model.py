@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 
 from .errors import ContractError
@@ -32,6 +32,7 @@ class Expense:
     event: str
     position: str | None = None
     embedded_in_price: bool = False
+    reason: str | None = None
 
     def __post_init__(self):
         if not all(isinstance(item, str) and item for item in (
@@ -51,14 +52,144 @@ class Expense:
         return f"{len(self.basket)}:{self.basket}:{self.identifier}"
 
 
+class ExpenseStatus(Enum):
+    ABSENT = "ABSENT"
+    ESTIMATED = "ESTIMATED"
+    REALIZED = "REALIZED"
+    RELEASED = "RELEASED"
+
+
+class CheckpointKind(Enum):
+    ATTESTED = "ATTESTED"
+    UNVERIFIED = "UNVERIFIED"
+    SYNTHETIC = "SYNTHETIC"
+
+
+def expense_journal(entries):
+    entries = tuple((key, nonnegative(amount)) for key, amount in entries)
+    if any(not isinstance(key, str) or not key for key, _ in entries):
+        raise ContractError("expense identifiers are required")
+    if len(dict(entries)) != len(entries):
+        raise ContractError("duplicate expense identifier")
+    return entries
+
+
+@dataclass(frozen=True)
+class ExpenseCheckpoint:
+    kind: CheckpointKind
+    source: str
+    boundary: str
+    recognized: tuple = ()
+    pending: tuple = ()
+
+    def __post_init__(self):
+        if not isinstance(self.kind, CheckpointKind) or not all(
+            isinstance(x, str) and x.strip() for x in (self.source, self.boundary)
+        ):
+            raise ContractError("expense checkpoint requires kind, source and boundary")
+        for field in ("recognized", "pending"):
+            object.__setattr__(self, field, expense_journal(getattr(self, field)))
+        if dict(self.recognized).keys() & dict(self.pending).keys():
+            raise ContractError("checkpoint journals overlap")
+
+
+@dataclass(frozen=True)
+class Release:
+    key: str
+    reason: str
+
+    def __post_init__(self):
+        if not all(isinstance(x, str) and x.strip() for x in (self.key, self.reason)):
+            raise ContractError("release requires an obligation and a reason")
+
+
 @dataclass(frozen=True)
 class ExpenseRecord:
     expense: Expense
-    recognized: bool
+    before: ExpenseStatus
+    after: ExpenseStatus
+    previous_estimate: object = None
 
-    def __post_init__(self):
-        if not isinstance(self.expense, Expense) or type(self.recognized) is not bool:
-            raise ContractError("invalid expense history record")
+    @property
+    def record_id(self):
+        return self.expense.event, self.expense.key
+
+    @property
+    def new_estimate(self):
+        return self.expense.amount if self.after is ExpenseStatus.ESTIMATED else None
+
+    @property
+    def actual(self):
+        return self.expense.amount if self.after is ExpenseStatus.REALIZED else None
+
+
+@dataclass
+class ExpenseReplay:
+    recognized: dict
+    pending: dict
+    terminal: dict
+    obligations: dict
+    event_ids: set
+
+
+ABSENT, ESTIMATED, REALIZED, RELEASED = ExpenseStatus
+ALLOWED = {(ABSENT, ESTIMATED), (ABSENT, REALIZED), (ESTIMATED, ESTIMATED),
+           (ESTIMATED, REALIZED), (ESTIMATED, RELEASED)}
+
+
+def _owner(expense):
+    return expense.basket, expense.position, expense.category
+
+
+def replay_expense_history(history, checkpoint=None):
+    if checkpoint is not None and not isinstance(checkpoint, ExpenseCheckpoint):
+        raise ContractError("invalid expense checkpoint")
+    recognized = dict(checkpoint.recognized) if checkpoint is not None else {}
+    pending = dict(checkpoint.pending) if checkpoint is not None else {}
+    terminal = dict.fromkeys(recognized, REALIZED)
+    obligations, event_ids, record_ids = {}, set(), set()
+    last_event = None
+    for record in history:
+        if not isinstance(record, ExpenseRecord) or not isinstance(record.expense, Expense):
+            raise ContractError("invalid expense lifecycle record")
+        expense = record.expense
+        event, key = record.record_id
+        if (event != last_event and event in event_ids) or record.record_id in record_ids:
+            raise ContractError("replayed expense event or record")
+        last_event = event
+        event_ids.add(event)
+        record_ids.add(record.record_id)
+        before = terminal.get(key, ESTIMATED if key in pending else ABSENT)
+        if record.before is not before or (before, record.after) not in ALLOWED:
+            raise ContractError("invalid expense lifecycle transition")
+        if before is ESTIMATED and key not in obligations:
+            raise ContractError("opaque imported estimate has no verified owner")
+        if key in obligations and _owner(expense) != _owner(obligations[key]):
+            raise ContractError("expense owner or category changed")
+        prior = record.previous_estimate
+        if prior is not None:
+            prior = nonnegative(prior, "previous estimate")
+        if prior != pending.get(key):
+            raise ContractError("incorrect prior expense estimate")
+        if record.after is ESTIMATED:
+            if expense.embedded_in_price or expense.category is Category.NOMINAL:
+                raise ContractError("invalid future cash estimate")
+            pending[key] = expense.amount
+        else:
+            pending.pop(key, None)
+            terminal[key] = record.after
+            if record.after is REALIZED:
+                if not expense.amount and not expense.embedded_in_price and not _reason(expense):
+                    raise ContractError("zero actual expense requires a reason")
+                recognized[key] = 0 if expense.embedded_in_price else expense.amount
+            elif expense.amount or expense.embedded_in_price or not _reason(expense):
+                raise ContractError("release requires a reason and no actual charge")
+        obligations[key] = expense
+    return ExpenseReplay(recognized, pending, terminal, obligations, event_ids)
+
+
+def _reason(expense):
+    return isinstance(expense.reason, str) and bool(expense.reason.strip())
 
 
 def nominal_expense(pair, basket, event):
@@ -67,51 +198,45 @@ def nominal_expense(pair, basket, event):
     return Expense("round_trip", Category.NOMINAL, pair.nominal_cost, "nominal", basket, event)
 
 
-def attribute(ledger, mode, expenses, *, event, basket, position=None, estimates=(), release=()):
-    if not isinstance(mode, CostMode):
-        raise ContractError("unsupported expense mode")
-    posted, pending = dict(ledger.recognized), dict(ledger.pending)
-    pending_details = {
-        record.expense.key: record.expense
-        for record in ledger.expense_history if not record.recognized
-    }
-    release = tuple(release)
-    if len(set(release)) != len(release) or any(key not in pending for key in release):
-        raise ContractError("invalid pending expense release")
-    for key in release:
-        if not key.startswith(f"{len(basket)}:{basket}:"):
-            raise ContractError("pending expense belongs to a different basket")
-        detail = pending_details.get(key)
-        if detail is not None and detail.position is not None and detail.position != position:
-            raise ContractError("pending expense belongs to a different position")
-        del pending[key]
+def expense_batch(ledger, mode, expenses, *, event, basket, position=None,
+                  estimates=(), revisions=(), release=()):
+    if not isinstance(mode, CostMode) or not isinstance(event, str) or not event.strip():
+        raise ContractError("invalid expense mode or event identifier")
+    replay = replay_expense_history(ledger.expense_history, ledger.expense_checkpoint)
+    if event in replay.event_ids:
+        raise ContractError("expense event already applied")
 
-    def validate(expense):
-        if not isinstance(expense, Expense) or expense.basket != basket or expense.event != event:
+    def row(expense, before, after):
+        if not isinstance(expense, Expense) or expense.event != event or expense.basket != basket:
             raise ContractError("expense does not belong to the current event")
         if expense.position is not None and expense.position != position:
             raise ContractError("expense does not belong to the current position")
         if (expense.category is Category.NOMINAL) != (mode is CostMode.NOMINAL_ROUND_TRIP):
             raise ContractError("expense mixes nominal and event accounting")
         if mode is CostMode.NOMINAL_ROUND_TRIP and (
-            expense.identifier != "round_trip" or expense.embedded_in_price
+            expense.identifier != "round_trip" or expense.embedded_in_price or expense.position is not None
         ):
             raise ContractError("invalid nominal expense")
+        return ExpenseRecord(expense, before, after, replay.pending.get(expense.key))
 
+    records = []
     for expense in expenses:
-        validate(expense)
-        if expense.key in posted:
-            raise ContractError("expense already recognized")
-        detail = pending_details.get(expense.key) if expense.key in pending else None
-        if detail is not None and detail.position != expense.position:
-            raise ContractError("recognized expense changes the estimated position")
-        pending.pop(expense.key, None)
-        posted[expense.key] = 0 if expense.embedded_in_price else expense.amount
-    for estimate in estimates:
-        validate(estimate)
-        if mode is CostMode.NOMINAL_ROUND_TRIP or estimate.embedded_in_price:
-            raise ContractError("only future cash expenses may be estimated")
-        if estimate.key in posted or estimate.key in pending:
-            raise ContractError("expense already recognized or reserved")
-        pending[estimate.key] = estimate.amount
-    return tuple(posted.items()), tuple(pending.items())
+        before = ESTIMATED if isinstance(expense, Expense) and expense.key in replay.pending else ABSENT
+        records.append(row(expense, before, REALIZED))
+    records.extend(row(expense, ABSENT, ESTIMATED) for expense in estimates)
+    records.extend(row(expense, ESTIMATED, ESTIMATED) for expense in revisions)
+    for item in release:
+        if not isinstance(item, Release) or item.key not in replay.obligations:
+            raise ContractError("release requires an attributed obligation and a reason")
+        previous = replay.obligations[item.key]
+        expense = replace(previous, event=event, amount=0, embedded_in_price=False, reason=item.reason)
+        records.append(row(expense, ESTIMATED, RELEASED))
+    records = tuple(records)
+    result = replay_expense_history((*ledger.expense_history, *records), ledger.expense_checkpoint)
+    return result, records
+
+
+def attribute(ledger, mode, expenses, **kwargs):
+    """Return projected monetary journals; this helper does not apply events."""
+    result, _ = expense_batch(ledger, mode, expenses, **kwargs)
+    return tuple(result.recognized.items()), tuple(result.pending.items())
