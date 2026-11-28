@@ -1,0 +1,14 @@
+# R6-IRB-02 — Causal reactivation with risk tokens
+
+Research only. Exact continuous first passage, no carry, no gaps, no external funding. Start each attempt flat in net exposure (gross retained positions allowed only if their liquidation value is accounted for). U>0 is liquidation deficit, b remaining incremental loss budget, v monetary point value per lot. Use effective round-trip tariff k>=0 USD/lot, including entry and reserved exit once. A token l=(1-r)b, 0<r<1. Wait for a causal trigger (e.g. observed rise h>0 from running minimum); no claim that trigger occurs. At trigger choose monetary exposure q>0, q<=Q. Effective cost c=k*q/v. Require c<l. Set adverse stop a=(l-c)/q and favorable target f=(U+c)/q. On exact A exit U'=U+l, b'=b-l, return to net flat. On exact F exit U'=0. Between attempts net zero, no incremental market loss. Intra-attempt deficit <=U+l. All-A loss sum <=b0, and l strictly decreases. This is a genuine bounded-loss construction on continuous non-Zeno paths, with no guaranteed trigger or recovery. A fixed positive confirmation h between attempts implies no finite-time infinite attempts for continuous prices (uniform continuity on compact intervals). Flat waiting is not active exposure; classify separately.
+
+## Feasible exposure and strict BE
+For F<=Fcap, q*(Fcap-k/v)>=U. For current basket BE measured from A boundary, (U+l)/q<B. With k>0 require q<v*l/k. Therefore feasible interval is q>=U/(Fcap-k/v), q>(U+l)/B, q<=Q, q<v*l/k, provided Fcap>k/v. If k=0 omit cost upper bound. With positive U0, finite Fcap and positive k, geometric tokens eventually violate the interval. This is an exact obstruction for this reset class, not all strategies. If k=0, Q> (U0+b0)/B and Q>= (U0+b0)/Fcap suffice for every finite attempt; q=Q works. Infinite turnover then remains possible and is not an economic certificate.
+
+## Control
+U0=467.20,b0=2,r=.5,v=1,Q=1,B=600,Fcap=500. First l=1. With k=0,q=1: a=1,f=467.20, BE=468.20. After A: U=468.20,b=1; next a=.5,f=468.20. With k=50, first q<.02 while F requires q>=467.20/450=1.038222..., impossible. Even k=1 gives q>=467.20/499=.9362725... and q<1; first attempt possible (q=.94), second impossible because l=.5 and q>=468.20/499>.5. No claim that these tariffs are broker evidence.
+
+## Turnover
+Each flat-to-q-to-flat attempt uses at least 2q/v lots net-changing turnover. With fixed finite Fcap and U>=U0, q>=U0/Fcap even at zero fees. Thus infinitely many attempts imply infinite turnover. At positive tariff per unit, finite gross loss budget impossible for this class. With a fixed trigger h and zero net waiting, the construction avoids B's finite spatial anchor obstruction but trades away continuous exposure and finite turnover.
+
+Status: CONDITIONAL zero-cost E; REFUTED infinite positive-cost fixed-F reset E. COUNTERFACTUAL_RESEARCH_ONLY. TEST_EXECUTION=BLOCKED_EXECUTION; TESTS_PASSED=NOT_RUN; TESTS_FAILED=NOT_RUN. LIVE_TRADING_APPROVAL=CLOSED.
