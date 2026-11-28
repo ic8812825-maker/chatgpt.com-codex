@@ -53,3 +53,11 @@ def integral(intervals):
     if any(left.end != right.start for left, right in zip(intervals, intervals[1:])):
         raise ContractError("intervals must form a continuous price trace")
     return sum((interval.gross_pnl for interval in intervals), exact(0))
+
+
+def reachable_outcomes(model, anchor=None, direction=None):
+    if model is Model.FIXED:
+        return (fixed_outcome(anchor, direction),)
+    if model is Model.ABSTRACT_AF:
+        return (Outcome.A, Outcome.F)
+    raise ContractError("no reachable outcomes specified for this model")
