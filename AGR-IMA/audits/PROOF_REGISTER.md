@@ -74,3 +74,7 @@ MODEL-ABSTRACT-AF, множество действий A₀ состоит из 
 ## R3
 
 Фазовый закон сохранения и экспозиция уточнены в [сертификате сохранения](R3_CONSERVATION_THEOREM.md) и [геометрии исполнения](R3_EXECUTION_GEOMETRY.md). Предпосылки структурного источника и усиленная оценка приведены в [исследовании R3](../research/R3_STRUCTURAL_FINANCING_FOUNDATION.md). [Трассировка R3](R3_REQUIREMENTS_TRACEABILITY.md)
+
+## R3A
+
+[Трассировка P01–P18](R3A_REQUIREMENTS_TRACEABILITY.md) уточняет предпосылки, исполнение регрессий и границы применимости. [Сертификаты](../evidence/R3A_MATHEMATICAL_CERTIFICATES.md) включают replay расходов и инварианты капитала.

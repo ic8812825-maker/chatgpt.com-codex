@@ -22,3 +22,16 @@ def test_close_separates_reference_move_and_fill():
     assert (result.market_pnl, result.execution_adjustment) == (150, -100)
     assert (result.actual_equity, result.actual_wealth) == independently == (50, 50)
     assert result.equity_residual == result.wealth_residual == 0
+
+
+def test_open_uses_fill_and_preserves_history_at_separate_mark():
+    root = Root("open fixture", "flat", synthetic=True)
+    ledger = Ledger(100000, 100000, 0, (), (), 0, (), 0, 100010, 10, root=root)
+    state = Reversal(ledger, Phase.FLAT_CONFIRMED, Direction.BUY, "old", "new",
+                     CostMode.EVENT_ACCOUNTING, set(), {"old"})
+    leg = Position("m", Role.MAIN, Direction.SELL, 100, 5, 7, "new")
+    result = apply_event(state, Event(Phase.NEW_MAIN_OPENED, 7, leg, fill_price=5))
+    assert result.market_pnl == 0 and result.execution_adjustment == -200
+    assert result.actual_equity == result.actual_wealth == -200
+    assert result.after.ledger.peak == 100010
+    assert result.after.ledger.maximum_drawdown == 210

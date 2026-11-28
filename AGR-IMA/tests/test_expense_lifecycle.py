@@ -117,3 +117,10 @@ def test_adjusted_fill_posts_embedded_expense_with_zero_cash():
         apply_event(state, replace(event, expenses=(replace(charge, embedded_in_price=False),)))
     direct = record(state, fee("direct", "direct-event", 13), EventType.EXPENSE_REALIZATION)
     assert direct.actual_equity == direct.actual_wealth == -13
+
+
+def test_price_cost_cannot_be_posted_as_a_delayed_standalone_debit():
+    state = book()
+    item = replace(fee("delayed", "separate", 100), category=Category.SLIPPAGE)
+    with pytest.raises(ContractError, match="requires a fill"):
+        record(state, item, EventType.EXPENSE_REALIZATION)

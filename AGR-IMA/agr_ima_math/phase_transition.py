@@ -2,7 +2,9 @@ from dataclasses import dataclass, replace
 from enum import Enum
 
 from .capital_ledger import Ledger
-from .cost_model import Category, CostMode, expense_batch, nominal_expense, replay_expense_history
+from .cost_model import (
+    PRICE_CATEGORIES, Category, CostMode, expense_batch, nominal_expense, replay_expense_history,
+)
 from .errors import ContractError
 from .exact_units import Direction, exact
 from .lot_space import LotPair
@@ -91,7 +93,12 @@ class Reversal:
                     Phase.OLD_PAIR_ACTIVE, Phase.NEW_PAIR_ACTIVE,
                 ):
                     expense = nominal_expense(pair, basket, "boundary")
-                    if dict(self.ledger.recognized).get(expense.key) != expense.amount:
+                    detail = replay.obligations.get(expense.key)
+                    if dict(self.ledger.recognized).get(expense.key) != expense.amount or (
+                        detail is not None and (
+                            detail.category is not Category.NOMINAL or detail.position is not None
+                        )
+                    ):
                         raise ContractError("active nominal basket requires explicit prior round-trip cost")
         if self.mode is CostMode.NOMINAL_ROUND_TRIP and self.phase is not Phase.NEW_PAIR_ACTIVE:
             new_key = f"{len(self.new_basket)}:{self.new_basket}:round_trip"
@@ -182,9 +189,7 @@ def _apply_phase(state, event, event_id):
         position=position_id, estimates=event.estimates, revisions=event.revisions, release=event.release,
     )
     for item in expenses:
-        price_category = item.category in (
-            Category.OPENING_SPREAD, Category.CLOSING_SPREAD, Category.SLIPPAGE,
-        )
+        price_category = item.category in PRICE_CATEGORIES
         if item.embedded_in_price and (event.fill_price is None or not price_category):
             raise ContractError("embedded expense requires a price category and explicit fill")
         if price_category and not item.embedded_in_price and fill != mark:

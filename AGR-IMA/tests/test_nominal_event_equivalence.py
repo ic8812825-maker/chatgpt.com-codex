@@ -1,7 +1,11 @@
+from dataclasses import replace
+
 import pytest
 
 from agr_ima_math.capital_ledger import Ledger, Root
-from agr_ima_math.cost_model import Category, CheckpointKind, CostMode, Expense, ExpenseCheckpoint
+from agr_ima_math.cost_model import (
+    ABSENT, REALIZED, Category, CheckpointKind, CostMode, Expense, ExpenseCheckpoint, ExpenseRecord,
+)
 from agr_ima_math.errors import ContractError
 from agr_ima_math.exact_units import Direction
 from agr_ima_math.phase_transition import Event, Phase, Reversal, next_reversal, transition
@@ -44,3 +48,12 @@ def test_two_baskets_do_not_mix_costs_or_reset_capital():
         rolled = next_reversal(state, "third")
         assert rolled.ledger.accrued == 2184
         assert dict(rolled.ledger.recognized)["3:old:round_trip"] == 1000
+
+
+def test_wrong_category_cannot_attest_existing_nominal_cost():
+    old = fixture(CostMode.NOMINAL_ROUND_TRIP, True)
+    wrong = Expense("round_trip", Category.OTHER, 1000, "fixture", "old", "wrong")
+    altered = replace(old.ledger, expense_checkpoint=None,
+                      expense_history=(ExpenseRecord(wrong, ABSENT, REALIZED),))
+    with pytest.raises(ContractError, match="prior round-trip"):
+        replace(old, ledger=altered)

@@ -5,7 +5,7 @@ from enum import Enum
 
 from .conservation import event_certificate
 from .cost_model import (
-    CostMode, Expense, Release, expense_batch,
+    PRICE_CATEGORIES, CostMode, Expense, Release, expense_batch,
 )
 from .errors import ContractError
 from .exact_units import exact, nonnegative
@@ -56,8 +56,12 @@ def _expense_event(state, event):
     if event.position is not None and event.position not in {p.identifier for p in ledger.positions}:
         raise ContractError("expense event requires an active position")
     obligations = (event.obligation,)
-    if isinstance(event.obligation, Expense) and event.obligation.embedded_in_price:
-        raise ContractError("embedded expenses require a fill event")
+    if isinstance(event.obligation, Expense) and (
+        event.obligation.embedded_in_price or (
+            event.kind is EventType.EXPENSE_REALIZATION and event.obligation.category in PRICE_CATEGORIES
+        )
+    ):
+        raise ContractError("realized spread or slippage requires a fill event")
     arguments = {
         EventType.EXPENSE_ESTIMATE: ((), {"estimates": obligations}),
         EventType.EXPENSE_REVISION: ((), {"revisions": obligations}),

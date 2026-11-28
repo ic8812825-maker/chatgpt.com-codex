@@ -33,6 +33,9 @@ class Category(Enum):
     NOMINAL = "nominal round trip"
 
 
+PRICE_CATEGORIES = frozenset((Category.OPENING_SPREAD, Category.CLOSING_SPREAD, Category.SLIPPAGE))
+
+
 @dataclass(frozen=True)
 class Expense:
     identifier: str
