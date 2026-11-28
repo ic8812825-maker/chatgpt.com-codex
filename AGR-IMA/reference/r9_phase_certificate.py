@@ -1,7 +1,10 @@
 """Finite declared-outcome phase certificate, not an outcome generator."""
 from dataclasses import dataclass
 from fractions import Fraction as F
-from r9_ledger import Ledger, exact
+if __package__:
+    from .r9_ledger import Ledger, exact
+else:
+    from r9_ledger import Ledger, exact
 
 @dataclass(frozen=True)
 class Limits:
