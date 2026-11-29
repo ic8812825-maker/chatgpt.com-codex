@@ -30,7 +30,7 @@ def audit(q,cap,stages,*,D=300,v=1,c=2,tick=1):
             cash-=c*h
             credit=max(credit,-cash)
             move=a if win else -b
-            be=max(be,(u+c*h+v*(q+h)*(0 if win else b))/(v*(q+h)))
+            be=max(be,(u+c*h+v*(q+h)*(b-tick if win else b))/(v*(q+h)))
             cash+=v*h*move-c*h
             credit=max(credit,-cash)
             p+=v*h*move-2*c*h
