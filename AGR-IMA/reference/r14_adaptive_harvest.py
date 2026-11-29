@@ -1,39 +1,25 @@
-"""Exact risk-first overlay admission, including HOLD."""
+"""One-trigger safe lot frontier with explicit stop/disable action."""
 from fractions import Fraction as F
-from dataclasses import dataclass
 from .r9_ledger import exact
 
-@dataclass(frozen=True)
-class Choice:
-    lot: F
-    gain: F
-    failure: F
-    credit: F
-
-def choose(q,u,remaining,credit,cap,a,b,*,v=1,c=0,t=0,tick=1):
-    """At trigger, u is signed OWN deficit, credit verified available earmark.
-    Baseline stays open to adverse endpoint; reserve its closing fee.
-    No more overlays assumed for the safety certificate.
-    """
-    exact(q,u,remaining,credit,cap,a,b,v,c,t,tick)
-    if min(q,remaining,a,b,v,tick)<=0 or b>=remaining or min(credit,c,t)<0 or not q<=cap<=100 or any((F(z)*100).denominator!=1 for z in (q,cap)) or any(z%tick for z in (remaining,a,b)):
+def choose(q,p,credit,cap,*,a=50,b=10,x=150,d=300,v=1,c=2,t=0,tick=1):
+    exact(q,p,credit,cap,a,b,x,d,v,c,t,tick)
+    q,p,credit,cap,a,b,x,d,v,c,t,tick=map(F,(q,p,credit,cap,a,b,x,d,v,c,t,tick))
+    if min(q,a,b,x,d,v,tick)<=0 or not a<=x or not x+b<d or min(c,t,credit)<0 or not q<=cap<=5 or any((z*100).denominator!=1 for z in (q,cap)) or any(z%tick for z in (a,b,x,d)):
         raise ValueError("domain")
     B=(-(-F(600)//tick)-1)*tick
-    close=c*q+t
-    if u+v*q*remaining>v*q*B or credit<close:
+    fm=c*q+t
+    L=v*q*d+2*fm
+    if fm+v*q*d-p>v*q*B or credit<L:
         return None
-    best=Choice(F(0),F(0),F(0),close)
+    best=dict(h=F(0),gain=F(0),failure=F(0),end_be=max(F(0),(fm+v*q*d-p)/(v*q)))
     for i in range(1,int((cap-q)*100)+1):
         h=F(i,100)
-        fee=c*h+t
-        g=v*h*a-2*fee
-        f=v*h*b+2*fee
-        if g<=0 or close+f>credit:
-            continue
-        if u+v*q*remaining+f>v*q*B:
-            continue
-        if u+v*(q+h)*b+fee>v*(q+h)*B:
-            continue
-        if g>best.gain:
-            best=Choice(h,g,f,close+f)
+        fh=c*h+t
+        g=v*h*a-2*fh
+        f=v*h*b+2*fh
+        end=(fm+v*q*d-p+f)/(v*q)
+        overlay=(fm+v*q*(x+b)-p+fh+v*h*b)/(v*(q+h))
+        if g>best["gain"] and max(end,overlay)<=B and credit>=L+f:
+            best=dict(h=h,gain=g,failure=f,end_be=max(F(0),end))
     return best
