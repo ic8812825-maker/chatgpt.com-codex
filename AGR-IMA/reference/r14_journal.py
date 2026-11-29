@@ -136,57 +136,58 @@ class Journal:
             previous = self._records[-1] if self._records else None
             before = previous.after if previous else self._genesis
             sources = previous.remainder if previous else self._initial_sources
-            record = self._apply(before, sources, event)
+            record = project(self._terms, before, sources, event)
             self._records += (record,)
             return record
 
-    def _apply(self, before, sources, event):
-        terms = self._terms
-        ledger = before.ledger
-        profit = loss = fee = F(0)
-        uses = ()
-        if event.kind == "mark":
-            if event.value % terms.tick:
-                raise ValueError("off-grid mark")
-            after = before.mark(event.value, ledger.reserve)
-            delta = event.value - ledger.mark
+
+def project(terms, before, sources, event):
+    """Project one hypothetical event. Only Journal.append commits a record."""
+    ledger = before.ledger
+    profit = loss = fee = F(0)
+    uses = ()
+    if event.kind == "mark":
+        if event.value % terms.tick:
+            raise ValueError("off-grid mark")
+        after = before.mark(event.value, ledger.reserve)
+        delta = event.value - ledger.mark
+        if ledger.legs:
+            adverse = abs(delta) if delta * ledger.net < 0 else F(0)
+            if not grid_be_pass(adverse_envelope(before, adverse)[0], terms.tick):
+                raise ValueError("unsafe price segment")
+        expected = ledger.net * terms.point_value * delta
+    else:
+        fee = terms.ticket_fee + abs(event.value) * terms.execution_per_lot
+        if event.kind == "open":
+            estimate = (ledger.gross + abs(event.value)) * terms.liquidation_per_lot
             if ledger.legs:
-                adverse = abs(delta) if delta * ledger.net < 0 else F(0)
-                if not grid_be_pass(adverse_envelope(before, adverse)[0], terms.tick):
-                    raise ValueError("unsafe price segment")
-            expected = ledger.net * terms.point_value * delta
-        else:
-            fee = terms.ticket_fee + abs(event.value) * terms.execution_per_lot
-            if event.kind == "open":
-                estimate = (ledger.gross + abs(event.value)) * terms.liquidation_per_lot
-                if ledger.legs:
-                    after = before.open(event.leg_id, event.value, ledger.mark, fee, estimate)
-                else:
-                    after = before.restart(event.leg_id, event.value, ledger.mark, fee, estimate)
-                    if terms.mode == "F1":
-                        sources = ()
-                # Genesis entry costs are paid directly from initial cash.
-                need = F(0) if before.epoch == 0 else fee
+                after = before.open(event.leg_id, event.value, ledger.mark, fee, estimate)
             else:
-                leg = next((leg for leg in ledger.legs if leg.id == event.leg_id), None)
-                if leg is None:
-                    raise ValueError("unknown leg")
-                signed_amount = event.value if leg.lots > 0 else -event.value
-                realized = terms.point_value * signed_amount * (ledger.mark - leg.entry)
-                profit, loss = max(realized, 0), max(-realized, 0)
-                estimate = (ledger.gross - event.value) * terms.liquidation_per_lot
-                after = before.close(event.leg_id, event.value, ledger.mark, fee, estimate)
-                need = loss + fee
-                if profit:
-                    sources += (Source(event.id, before.epoch, profit),)
-            epoch = after.epoch
-            sources = tuple(sorted(sources, key=lambda s: (s.event_id is None, s.epoch != epoch)))
-            uses, sources = _consume(sources, need, terms.mode, epoch)
-            expected = -fee + ledger.reserve - after.ledger.reserve
-        if after.ledger.wealth - ledger.wealth != expected:
-            raise AssertionError("liquidation wealth reconciliation failed")
-        if sum(s.remaining for s in sources) > after.ledger.cash:
-            raise ValueError("funding earmarks exceed cash")
-        if after.ledger.legs and not grid_be_pass(after.be(), terms.tick):
-            raise ValueError("unsafe active state")
-        return Record(event, before, after, profit, loss, fee, uses, sources)
+                after = before.restart(event.leg_id, event.value, ledger.mark, fee, estimate)
+                if terms.mode == "F1":
+                    sources = ()
+            # Genesis entry costs are paid directly from initial cash.
+            need = F(0) if before.epoch == 0 else fee
+        else:
+            leg = next((leg for leg in ledger.legs if leg.id == event.leg_id), None)
+            if leg is None:
+                raise ValueError("unknown leg")
+            signed_amount = event.value if leg.lots > 0 else -event.value
+            realized = terms.point_value * signed_amount * (ledger.mark - leg.entry)
+            profit, loss = max(realized, 0), max(-realized, 0)
+            estimate = (ledger.gross - event.value) * terms.liquidation_per_lot
+            after = before.close(event.leg_id, event.value, ledger.mark, fee, estimate)
+            need = loss + fee
+            if profit:
+                sources += (Source(event.id, before.epoch, profit),)
+        epoch = after.epoch
+        sources = tuple(sorted(sources, key=lambda s: (s.event_id is None, s.epoch != epoch)))
+        uses, sources = _consume(sources, need, terms.mode, epoch)
+        expected = -fee + ledger.reserve - after.ledger.reserve
+    if after.ledger.wealth - ledger.wealth != expected:
+        raise AssertionError("liquidation wealth reconciliation failed")
+    if sum(s.remaining for s in sources) > after.ledger.cash:
+        raise ValueError("funding earmarks exceed cash")
+    if after.ledger.legs and not grid_be_pass(after.be(), terms.tick):
+        raise ValueError("unsafe active state")
+    return Record(event, before, after, profit, loss, fee, uses, sources)
