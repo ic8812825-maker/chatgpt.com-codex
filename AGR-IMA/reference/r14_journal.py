@@ -120,6 +120,12 @@ class Journal:
         self._records = ()
         self._lock = Lock()
 
+    def __copy__(self):
+        raise TypeError("canonical journal cannot be copied")
+
+    def __deepcopy__(self, memo):
+        raise TypeError("canonical journal cannot be copied")
+
     @property
     def history(self):
         with self._lock:

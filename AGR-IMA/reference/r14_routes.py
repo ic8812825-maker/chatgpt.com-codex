@@ -79,7 +79,7 @@ def route_families(route):
         )}
     if any(leg.lots * (first.mark - leg.entry) > 0 for leg in uninterrupted):
         tags.add("M3")
-    maximum = max(len(r.after.ledger.legs) for r in route)
+    maximum = max(len(first.legs), *(len(r.after.ledger.legs) for r in route))
     if maximum >= 3:
         tags.add(f"M{min(maximum, 5) + 1}")
     if any(r.event.kind == "open" for r in route) and any(
