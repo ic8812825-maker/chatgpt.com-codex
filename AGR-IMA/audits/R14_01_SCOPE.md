@@ -1,0 +1,2 @@
+# R14-01 scope
+Base a55cecb88316c2872cb5f9a6dd3b710df7daf37a. Owner approved 15 research selections and all three reversal policies. Historical constraints on main/hedge sizes do not bind R14. Numeric gross/net caps, initial capital, price grid and cost attribution remain scenario parameters; no optimized values claimed. R14-02 must implement exact money conservation and separate basket/aggregate bases. R14-03 must establish causal geometry and transition guards. R14-04–08: funding, reversal, optimization, comparison, independent audit. No production changes.
