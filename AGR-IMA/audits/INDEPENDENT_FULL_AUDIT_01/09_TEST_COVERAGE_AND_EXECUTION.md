@@ -1,0 +1,170 @@
+# Тестовая база и исполнение
+
+`TEST_EXECUTION=BLOCKED_EXECUTION`. 160 Python-файлов под tests, в том числе 115 independent_r14. Статический поиск нашёл 512 определений test_*. Это число исходных функций, без учёта параметризации, импортов, fixtures и результатов pytest collection. В рамках данного аудита выполнено 0 проектных тестов. Номинальный независимый пересчёт таблиц 06/08 — исследовательская арифметика.
+
+Снимок BASE_SHA имеет три конфигурации GitHub Actions. Lyapunov выполняет ALE/Lyapunov, Excel проверяет формулы Excel, третий собирает MinusLock. Фактические [Lyapunov Audit CI](https://github.com/ic8812825-maker/chatgpt.com-codex/actions/runs/46286034033) и [Excel Formula Cycle Check](https://github.com/ic8812825-maker/chatgpt.com-codex/actions/runs/46286034082) привязаны к BASE_SHA и не запускают этот набор. Доступный разрешённый исполнитель AGR-IMA не найден.
+
+Исторические 273 и 19 PASS относятся к сведениям владельца. План 15300 для R3/R3A и опубликованные JS arithmetic controls не доказывают запуск Python. Тесты U12W/X фиксируют continuous BE как ожидаемое число и не ловят округление до 600 при тике 1. U12Y тест фиксирует итоговый gain и путь. Он не проверяет доверие к genesis или все физические исходы. Cash-flow oracle R14-08 использует денежные notional flows, что даёт иной путь проверки W, но не доказывает происхождение фактических событий. Для новой приёмки нужны отдельные независимые границы и контрольные последовательности partial/reject/cancel/gap и replay после рестарта.
+
+| Тест | Заявлено функций статически | Фактически | Результат | Надёжность |
+|---|---:|---|---|---|
+| `AGR-IMA/tests/independent_agf/test_agf_contracts.py` | 9 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_fia/test_fia_certificates.py` | 8 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_ir/test_recovery_contracts.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_irb/test_discrete_models.py` | 12 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r10/test_graph.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r10/test_phase.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r10/test_replay.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r11/test_independent.py` | 8 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r11/test_phase_and_boundaries.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r12/test_bounded_graph.py` | 6 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r12/test_execution.py` | 6 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r12/test_genesis.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r12/test_phase_import.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r12/test_phase_policy.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r13/test_integrated.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r13/test_segment.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_adaptive_allocation.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_adaptive_geometry.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_adaptive_harvest.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_adaptive_multistage.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_adaptive_net.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_adverse_variation.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_asymmetric.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_asymmetric_cycle.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_asymmetric_excursion.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_asymmetric_reset_kernel.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_bidirectional.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_causal_phase.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_constant_regeneration.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_corridor_relocation.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_deficit_first.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_delayed_defense.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Снимки контрольных чисел; пересчёт в 06 |
+| `AGR-IMA/tests/independent_r14/test_delayed_harvest.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Снимки контрольных чисел; пересчёт в 06 |
+| `AGR-IMA/tests/independent_r14/test_dual_branch.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_dual_harvest.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_dual_mode_300.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_dynamic_net_bound.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_dynamic_protection.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_dynamic_retained.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_dynamic_reversal.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_dynamic_second_reversal.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_early_funding.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_emergency_frontier.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_epoch_bound.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_excursion_cycle.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_execution_outcomes.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_five_ticket_harvest.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_funded_hysteresis.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_funded_reset_bridge.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_funded_reverse.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_funded_sequential.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_funding.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_geo_protect.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_geo_regen.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_geometry.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_geometry_creation.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_global_controls.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Денежный cash-flow oracle, статическая оценка |
+| `AGR-IMA/tests/independent_r14/test_global_distance.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_harvest_branch.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_harvest_liquidation.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Снимки контрольных чисел; пересчёт в 06 |
+| `AGR-IMA/tests/independent_r14/test_harvest_ratio.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_hybrid_adaptive_harvest.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_hybrid_bound.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_hybrid_budget.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_hybrid_epoch.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_hysteresis.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_integrated_phase.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Replay/фазы, статическая оценка |
+| `AGR-IMA/tests/independent_r14/test_internal_harvest.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_intramove_hedge.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_joint_defensive_harvest.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_joint_frontier.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_joint_liquidation.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_joint_neutral_reduction.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_joint_regeneration.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_joint_reserve.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_journal.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Replay/фазы, статическая оценка |
+| `AGR-IMA/tests/independent_r14/test_matched_epoch.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_matched_reserve.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_money.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_multi_adverse.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_multi_ratio.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_multiaction.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_multileg_frontier.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_multistage.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_multistage_reset.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_multistage_retained.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_neutral_exit.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_neutral_funding.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_neutral_harvest.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_neutral_multicycle.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_neutral_multileg.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_neutral_reinvest.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_neutral_trailing.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_neutral_viability.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_oscillation_guard.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_partial_reserve.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_partial_risk.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_peak_protection.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_preparation.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_protect_optimum.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_protected_harvest.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_protected_reinvest.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_protected_reset.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_reentry_guard.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_regen_pair.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_regen_protected.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_regeneration.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_regeneration_bridge.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_regeneration_kernel.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_regeneration_ladder.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_regenerative_invariant.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_reinvest.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_reserve_target.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_reset_bridge.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_reset_deficit.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_retained_harvest.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_retained_return_harvest.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_retention_cycle.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_reversal_certificate.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_robust_asymmetric.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_second_reversal.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_sequential_overlay.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_structural_bidirectional.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_structural_minimax.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_structural_regen.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_structural_reverse.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_turnover_bound.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_two_wall_minimax.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_universal_kernel.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_viability_rank.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r14/test_wall_cycle.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r3b/test_event_boundaries.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r3b/test_execution_attribution.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r3b/test_expenses_and_boundaries.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r3b/test_money_and_geometry.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/independent_r7/test_r7_certificates.py` | 9 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_be_model.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_capital_ledger.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_capital_provenance.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_conservation.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_cost_accounting.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_counterexamples.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_drawdown.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_eligibility.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_event_conservation.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_exact_units.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_expense_lifecycle.py` | 5 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_lot_space.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_nominal_cost_boundaries.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_nominal_event_equivalence.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_nominal_transition.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_phase_transitions.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_positions.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_price_geometry.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_r3a_boundaries.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_r3a_phase_grid.py` | 3 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_r9_grid_oracle.py` | 2 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_r9_ledger_phase.py` | 4 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_reference_equivalence.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
+| `AGR-IMA/tests/test_scenario_separation.py` | 1 | NOT_RUN | BLOCKED_EXECUTION | Полная проверка oracle открыта |
