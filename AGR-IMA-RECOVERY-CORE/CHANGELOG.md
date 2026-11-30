@@ -53,3 +53,13 @@
 - Тесты не запускались; физическая изоляция средств, provenance и T1/T2/T3 не доказаны.
 - История: [HIST-20261130-008](PROJECT_HISTORY.md).
 - Commit реализации: `54d7bf4e6b544b0b792321256d448977acea5558`; commit истории: `c497ada1a3051af5a7c7e903fbcc53f972b689d4`.
+
+## 2026-11-30 — CI и протокол полного перехода A
+
+- Добавлен GitHub Actions workflow: Python 3.12, compileall и запуск unittest discovery.
+- Добавлен исследовательский протокол A: полное закрытие старой книги, reconciliation, затем открытие новой.
+- Добавлено 13 тестовых методов перехода A; общее число тестовых методов — 35.
+- Результат workflow ещё не подтверждён; тесты не объявляются PASS.
+- Добавлена спецификация [TRANSITION_PROTOCOL_A_V0_1.md](models/TRANSITION_PROTOCOL_A_V0_1.md).
+- История: [HIST-20261130-010](PROJECT_HISTORY.md).
+- Основные commits: `2d69145d0d45217715f4ba17006b2436404ab3e0`, `8d3ff4025f45dcf4a91440f538719016c2971cb0`.
