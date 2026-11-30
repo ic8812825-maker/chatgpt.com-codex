@@ -117,6 +117,8 @@ def evaluate_candidate(
     max_positions = 0
 
     for scenario in scenarios:
+        if not scenario.exposure_segments:
+            return {"decision": "STOP_NEW_TRANSITIONS", "reason": "TRANSITION_PRICE_TRACE_INCOMPLETE"}
         if not scenario.margin_states:
             return {"decision": "STOP_NEW_TRANSITIONS", "reason": "MARGIN_TRACE_INCOMPLETE"}
         if not scenario.position_counts:
@@ -303,6 +305,18 @@ if __name__ == "__main__":
                 candidate_set_verified=True,
             )
             self.assertEqual(result["decision"], "STOP_NEW_TRANSITIONS")
+
+        def test_missing_transition_price_trace_fails_closed(self):
+            scenario = Scenario(
+                name="no-price-trace",
+                exposure_segments=(),
+                transition_cost=Decimal("0.1"),
+                old_future_loss=Decimal("1"),
+                new_future_loss=Decimal("0"),
+                margin_states=((Decimal("100"), Decimal("25"), Decimal("5")),),
+                position_counts=(1,),
+            )
+            self.assertEqual(self.evaluate(scenario)["decision"], "STOP_NEW_TRANSITIONS")
 
         def test_missing_margin_trace_fails_closed(self):
             scenario = self.scenario("no-margin", 1, "0.1", 1, 0, margin=())
