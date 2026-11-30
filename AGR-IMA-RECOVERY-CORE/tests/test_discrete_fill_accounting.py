@@ -98,7 +98,11 @@ class DiscreteFillAccountingTests(unittest.TestCase):
             self.assertEqual(self.book.snapshot(), before)
             self.assertEqual(self.book.open_lots, before_lots)
             self.assertEqual(self.book.event_count, before_count)
-            self.assertFalse(self.book.apply(ev("close", "CLOSE", "BUY", "1", "100", commission="0")) is False)
+        # The failed event ID was not consumed: the exact same payload can be retried
+        # under a normal Decimal context and is then applied exactly once.
+        self.assertTrue(self.book.apply(ev("close", "CLOSE", "BUY", "1", "100", commission="0.2")))
+        self.assertEqual(self.book.event_count, before_count + 1)
+        self.assertEqual(self.book.snapshot().open_volume_buy, D("0"))
 
 if __name__ == "__main__":
     unittest.main()
