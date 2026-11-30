@@ -76,6 +76,10 @@ class DiscreteFillAccountingTests(unittest.TestCase):
         self.assertEqual(s.realized_gross_account, D("50"))
         self.assertEqual(s.open_volume_buy, D("0.5"))
 
+    def test_missing_timestamp_rejected(self):
+        with self.assertRaises(ValueError):
+            FillEvent("no-time", "OPEN", "BUY", D("1"), D("100"), D("1"), timestamp="")
+
 
 if __name__ == "__main__":
     unittest.main()
