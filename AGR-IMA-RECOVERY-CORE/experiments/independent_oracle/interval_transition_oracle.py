@@ -226,19 +226,12 @@ if __name__ == "__main__":
             self.assertEqual(result.l_pre_star, Decimal("11.1"))
             self.assertEqual(result.l_post_star, Decimal("10.1"))
 
-        def test_old_inconsistent_example_is_rejected(self):
-            # D_pre=10 cannot coexist with absolute L*_pre=2.1 when
-            # immediate liquidation belongs to the admissible scenario set.
-            result = evaluate_candidate(
-                d_pre=Decimal("10"),
-                scenarios=[self.scenario("bad-example", 1, "0.2", "-7.9", "-9.1")],
-                epsilon=Decimal("0.5"),
-                delta=Decimal("0.5"),
-                budget=Decimal("2.5"),
-                scenario_set_verified=True,
-                candidate_set_verified=True,
-            )
-            self.assertEqual(result["decision"], "INVALID_RISK_MODEL")
+        def test_old_inconsistent_example_cannot_be_encoded(self):
+            # D_pre=10 and absolute L*_pre=2.1 are incompatible when
+            # immediate liquidation is an admissible outcome. The model
+            # rejects the negative "future loss" needed to force L*_pre down.
+            with self.assertRaises(ValueError):
+                self.evaluate(self.scenario("bad-example", 1, "0.2", "-7.9", "0"))
 
         def test_unknown_execution_safe_halts(self):
             base = self.scenario("unknown", 1, "0.2", 1, 0)
