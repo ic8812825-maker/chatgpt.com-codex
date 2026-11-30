@@ -386,3 +386,41 @@
   - [9875e57](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/9875e574e43a4d2dbef374034289a0c049abdbfd) — уточнить область цен в доказательстве.
 - **Следующий шаг:** MATH-LOSS-01: вывести дискретное тождество PnL для фактических fills и отдельно проверить его независимым oracle; затем построить минимальные adverse paths для Transition A.
 - **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
+
+
+### HIST-20261130-015 — Дискретный учёт FIFO исполнений
+
+- **Дата:** 2026-11-30
+- **Статус:** PARTIAL — модуль и тесты добавлены; запуск и независимая сертификация не подтверждены.
+- **Связанные пункты плана:** MATH-LOSS-01; FT-006.
+- **Связанное предложение:** PROP-20261130-009.
+- **Цель:** сделать фактические частичные исполнения математически прослеживаемыми до Recovery ledger.
+- **Что сделано:**
+  - добавлен research_core/discrete_fill_accounting.py;
+  - добавлен tests/test_discrete_fill_accounting.py с 9 тестовыми методами;
+  - добавлен mathematics/DISCRETE_FILL_ACCOUNTING.md;
+  - реализовано FIFO сопоставление close fill с открытыми lot-slices;
+  - realized gross PnL и costs возвращаются раздельно;
+  - комиссия и fees признаются на соответствующих fill, swap — отдельным событием;
+  - повторная доставка одинакового event_id идемпотентна, конфликт payload отклоняется;
+  - close volume сверх открытого объёма отклоняется до изменения состояния;
+  - FX rate задаётся явно для каждого fill/close результата; spread и slippage повторно не вычитаются.
+- **Изменённые файлы:**
+  - research_core/discrete_fill_accounting.py;
+  - tests/test_discrete_fill_accounting.py;
+  - mathematics/DISCRETE_FILL_ACCOUNTING.md;
+  - DEVELOPMENT_PLAN.md;
+  - PROJECT_HISTORY.md;
+  - CHANGELOG.md.
+- **Проверки:** исходные численные test vectors сверены вручную по FIFO формуле; Python unittest/compileall и GitHub Actions фактически не подтверждены. CI status не объявляется PASS.
+- **Ограничения:** одна линейная спецификация, положительные цены, FIFO; нет margin engine, forced liquidation, broker financing rules, multi-currency cash accounts и исполнения ордеров.
+- **Вывод:** создан базовый учётный oracle для дальнейшей независимой сверки PnL. Он ещё не интегрирован с RecoveryLedger и TransitionProtocol; MATH-LOSS-01 остаётся PARTIAL.
+- **Commit-группа:**
+  - [a7e8850](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/a7e88508ccd0cbaab24c91b9c172610602a29b1e) — добавить модуль;
+  - [99696d7](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/99696d7b0433f9d605abf533ed6193b7acccc211) — добавить тесты;
+  - [27cfc9b](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/27cfc9bcb05d94f894a659a64100a1f2edc9080e) — формализовать тождество;
+  - [dfd6b1b](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/dfd6b1b5fc3f361431509919bb23a9f689dbd7eb) — уточнить сторону закрытия и timestamp;
+  - [1627181](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/162718102018952402d05508c6a14dd4af6e758c) — добавить проверку времени;
+  - [42ec517](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/42ec51705fca026c4d56542bf165d92c6fd7c6f2) — обновить план.
+- **Следующий шаг:** независимая adversarial-проверка FIFO результатов и построение минимальных неблагоприятных путей для перехода A.
+- **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
