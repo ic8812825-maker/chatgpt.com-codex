@@ -144,3 +144,13 @@ def validate_quote(bid: Decimal, ask: Decimal) -> None:
         raise ValueError("Bid and Ask must be > 0")
     if bid > ask:
         raise ValueError("crossed quote: Bid must be <= Ask")
+
+
+def mark_price_for_side(side: Side, bid: Decimal, ask: Decimal) -> Decimal:
+    """Return executable close/mark side: BUY→Bid, SELL→Ask."""
+    validate_quote(bid, ask)
+    if side == "BUY":
+        return bid
+    if side == "SELL":
+        return ask
+    raise ValueError("side must be BUY or SELL")
