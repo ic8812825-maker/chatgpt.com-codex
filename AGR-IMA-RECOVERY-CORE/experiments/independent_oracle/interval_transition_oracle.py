@@ -51,7 +51,13 @@ class Assessment:
     scenario_results: tuple[dict[str, Decimal], ...]
 
 
+def _finite(value: Decimal, field: str) -> None:
+    if not value.is_finite():
+        raise ValueError(f"{field} must be finite")
+
+
 def _nonnegative(value: Decimal, field: str) -> None:
+    _finite(value, field)
     if value < ZERO:
         raise ValueError(f"{field} must be non-negative")
 
@@ -90,6 +96,9 @@ def evaluate_candidate(
     Completeness flags are declarations supplied by the caller, not proofs
     produced by this oracle. A passing result is therefore conditional.
     """
+    for value, field in ((d_pre, "d_pre"), (epsilon, "epsilon"),
+                         (delta, "delta"), (budget, "budget")):
+        _finite(value, field)
     if not scenarios:
         return {"decision": "STOP_NEW_TRANSITIONS", "reason": "EMPTY_SCENARIO_SET"}
     if not scenario_set_verified or not candidate_set_verified:
@@ -118,6 +127,13 @@ def evaluate_candidate(
         _nonnegative(scenario.old_future_cost, "old_future_cost")
         _nonnegative(scenario.new_future_cost, "new_future_cost")
 
+        for net_exposure, price_delta in scenario.exposure_segments:
+            _finite(net_exposure, "net_exposure")
+            _finite(price_delta, "price_delta")
+        for available, required, buffer in scenario.margin_states:
+            _nonnegative(available, "available_margin")
+            _nonnegative(required, "required_margin")
+            _nonnegative(buffer, "margin_buffer")
         market_pnl = sum(
             (net_exposure * price_delta
              for net_exposure, price_delta in scenario.exposure_segments),
