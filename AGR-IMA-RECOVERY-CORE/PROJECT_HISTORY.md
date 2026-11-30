@@ -678,3 +678,16 @@
 - **Проверка:** логика эквивалентна уже проверяемому сравнению L_post^* и L_pre^*−δ; повторный запуск GitHub-файла/CI не подтверждён.
 - **Следующий шаг:** выполнить фактический запуск модуля в CI и продолжить независимую exhaustive enumeration кандидатов.
 - **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
+
+
+### HIST-20261130-033 — Закрыть допуск при неполных execution traces
+
+- **Дата:** 2026-11-30
+- **Статус:** PARTIAL — fail-closed правила добавлены; точный GitHub-файл/CI ещё не исполнен.
+- **Связанные пункты:** PLAN-004.18; HIST-20261130-031–032.
+- **Изменение:** oracle теперь отклоняет сценарий без полного margin_states или position_counts; проверяет конечность Decimal-входов и неотрицательность маржи/буфера/стоимостей; выводит delta_l_worst отдельно.
+- **Причина:** пустой список промежуточных маржинальных состояний или количества позиций не должен трактоваться как отсутствие нарушения. Это отсутствие доказательства покрытия, значит fail-closed.
+- **Независимая зеркальная проверка:** 11 синтетических тестов прошли локально: plateau, adverse, favorable bounded path, favorable+plateau mixture, противоречивый absolute risk input, UNKNOWN, шесть позиций, margin shortfall, unverified scenario set, отсутствие margin trace, отсутствие position trace. Это не запуск самого файла из GitHub и не CI.
+- **Ограничения:** сценарии и candidate books всё ещё подаются извне; полнота множества, расчёт будущего loss и broker margin model не доказываются этим oracle.
+- **Следующий шаг:** исполнить точный модуль, добавить gaps/partial fills/spread widening и exhaustive enumeration кандидатов.
+- **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
