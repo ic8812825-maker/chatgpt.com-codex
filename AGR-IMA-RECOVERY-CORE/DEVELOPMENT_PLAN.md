@@ -42,11 +42,11 @@
 |---|---|
 | Общий статус | RESEARCH ONLY |
 | Следующий этап | Ускоренный исследовательский трек Core First параллельно этапам 1–3 |
-| Следующий пункт | FT-003 — полный Recovery event ledger и conservation identity |
-| Выполнено | Исходная спецификация, документальная структура, первый PnL oracle и тестовый набор (тесты ещё не запускались) |
-| В работе | FT-002: программный PnL oracle; FT-003: Recovery ledger; FT-004: детализация guards и отказных ветвей |
+| Следующий пункт | FT-002/FT-003/FT-005 — автоматизированный запуск тестов, независимая сверка ledger и проверка протокола A |
+| Выполнено | Исходная спецификация, PnL oracle, Recovery ledger, протокол перехода A, 35 тестовых методов и GitHub Actions workflow для их запуска |
+| В работе | FT-002: PnL oracle и CI; FT-003: event ledger и независимая сверка; FT-004: guards; FT-005: протокол полного перехода A |
 | Блокирующие вопросы | Определение R0; физическая/юридическая изоляция средств; критерии T3-A/T3-B |
-| Следующее действие | Завершить event ledger и проверить PnL oracle тестами на синтетических данных; затем реализовать виртуальные события исполнения |
+| Следующее действие | Получить и проверить результат CI; исправить дефекты; затем связать execution fills, PnL и Recovery ledger единым event flow |
 | Математическое доказательство Recovery | NOT ESTABLISHED |
 | Независимая сертификация | NOT ESTABLISHED |
 | Торговый допуск | LIVE_TRADING_APPROVAL=CLOSED |
@@ -268,12 +268,12 @@
 | ID | Задача | Зависимости | Статус | Критерий |
 |---|---|---|---|---|
 | FT-001 | Контракт входных данных инструмента, счёта, цены, валют, лота и исполнения | — | DONE (спецификация) | Поля, валидация и provenance параметров описаны |
-| FT-002 | Параметрическая модель PnL, корзины, расходов и экспозиции | FT-001 | IN_PROGRESS | Спецификация, Decimal oracle, явный выбор BUY→Bid/SELL→Ask и 10 тестов созданы; тесты не запускались, независимая сверка не выполнена |
-| FT-003 | Recovery Capital ledger и conservation identity | PLAN-001.1–001.5 | IN_PROGRESS | Модель событий и код созданы; требуется запуск тестов, расширение event coverage и независимая сверка provenance/conservation |
-| FT-004 | Исследовательская state machine v0.1 | FT-001–FT-003 | PARTIAL | Состояния и переходы описаны; guards и отказные ветви требуют детализации |
-| FT-005 | Алгоритм перехода A как baseline; B/C как сравнение | FT-002–FT-004 | NOT_STARTED | Формальные правила выбора объёмов, закрытия/открытия и precheck |
+| FT-002 | Параметрическая модель PnL, корзины, расходов и экспозиции | FT-001 | PARTIAL | Decimal oracle и 10 тестов созданы; CI добавлен, но успешный запуск ещё не подтверждён; независимая сверка не выполнена |
+| FT-003 | Recovery Capital ledger и conservation identity | PLAN-001.1–001.5 | PARTIAL | Модель событий, код и 12 тестов созданы; CI/независимая сверка не подтверждены, broker event coverage неполон |
+| FT-004 | Исследовательская state machine v0.1 | FT-001–FT-003 | PARTIAL | Guards и fail-closed правила перехода A частично реализованы; интеграция с общим event flow не сделана |
+| FT-005 | Алгоритм перехода A как baseline; B/C как сравнение | FT-002–FT-004 | PARTIAL | Порядок полного close→reconcile→open реализован как исследовательский протокол; lot sizing, PnL/ledger интеграция и сравнение B/C отсутствуют |
 | FT-006 | Виртуальная модель исполнения и событий | FT-001–FT-005 | NOT_STARTED | Bid/Ask, gaps, spread, costs, partial fills, rejects, delays, margin events |
-| FT-007 | Начальные adversarial-сценарии и независимые oracle-тесты | FT-002–FT-006 | PARTIAL | 22 unit-тестовых метода написаны для PnL и ledger; запуск, property-based проверки и независимая сверка впереди |
+| FT-007 | Начальные adversarial-сценарии и независимые oracle-тесты | FT-002–FT-006 | PARTIAL | 35 unit-тестовых методов написаны для PnL, ledger и перехода A; CI добавлен, результат запуска, property-based проверки и независимая сверка впереди |
 | FT-008 | Первый исследовательский прототип без broker adapter | FT-001–FT-007 | NOT_STARTED | Воспроизводимый прототип без сетевого доступа к брокеру и реальных ордеров |
 
 ### Правила Core First
@@ -290,10 +290,14 @@
 - [Контракт входных данных](contracts/INSTRUMENT_DATA_CONTRACT.md).
 - [Параметрическая модель PnL](mathematics/PNL_CALCULATION_MODEL.md).
 - [Исследовательская машина состояний v0.1](models/RESEARCH_STATE_MACHINE_V0_1.md).
+- [Протокол перехода A](models/TRANSITION_PROTOCOL_A_V0_1.md).
+- [Контрольный workflow тестов](../.github/workflows/agr-ima-research-tests.yml).
 - [Модель Recovery Event Ledger](mathematics/RECOVERY_EVENT_LEDGER_MODEL.md).
 - [Исследовательский PnL oracle](research_core/pnl_oracle.py).
 - [Исследовательский Recovery ledger](research_core/recovery_ledger.py).
 - [Тесты Recovery ledger](tests/test_recovery_ledger.py).
+- [Протокол полного перехода A](research_core/transition_protocol.py).
+- [Тесты перехода A](tests/test_transition_protocol.py).
 - [Первые unit-тесты PnL oracle](tests/test_pnl_oracle.py).
 
-FT-001 завершён как спецификация. FT-002 перешёл от документальной модели к первому программному модулю, но остаётся IN_PROGRESS до выполнения тестов и независимой сверки. FT-007 PARTIAL: тесты написаны, но не запускались. FT-003 остаётся открытым: тесты ledger не запускались, а provenance не подтверждён внешними документами. Lot sizing не утверждён.
+FT-001 завершён как спецификация. FT-002 и FT-003 остаются PARTIAL до подтверждённого запуска тестов и независимой сверки. FT-005 PARTIAL: реализован только порядок A, без lot sizing и интеграции с денежными событиями. FT-007 PARTIAL: 35 тестовых методов написаны, workflow добавлен, но результат CI ещё не получен. Provenance не подтверждён внешними документами. Lot sizing не утверждён.
