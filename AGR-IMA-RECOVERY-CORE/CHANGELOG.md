@@ -63,3 +63,12 @@
 - Добавлена спецификация [TRANSITION_PROTOCOL_A_V0_1.md](models/TRANSITION_PROTOCOL_A_V0_1.md).
 - История: [HIST-20261130-010](PROJECT_HISTORY.md).
 - Основные commits: `2d69145d0d45217715f4ba17006b2436404ab3e0`, `8d3ff4025f45dcf4a91440f538719016c2971cb0`.
+
+## 2026-11-30 — Независимый test oracle для Recovery ledger
+
+- Добавлен отдельный расчётный fold смешанного event stream для проверки conservation identity.
+- Проверяются независимо рассчитанные Recovery Capital, внешние потоки, cash, commitments и доступная величина.
+- Общее число тестовых методов PnL, ledger и transition A — 36.
+- Тест написан, но его выполнение и результат CI пока не подтверждены.
+- История: [HIST-20261130-011](PROJECT_HISTORY.md).
+- Commit теста: `ba8a364b80714b42646c902207bea06c7fe44cd9`.
