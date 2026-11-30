@@ -3,7 +3,7 @@
 FIFO lot matching for one linear instrument. Each fill is an immutable economic
 event. Gross realized PnL and costs are reported separately so a caller can post
 REALIZED_PNL and COST ledger events exactly once. Actual fill prices already
-contain spread and slippage; neither is charged again here.
+contain spread and slippage; neither is charged again.
 """
 from __future__ import annotations
 
@@ -92,48 +92,58 @@ class DiscreteFillAccountant:
             if previous == event:
                 return False
             raise ValueError("event_id collision: payload differs")
+
+        # Stage every arithmetic result and book mutation before committing any
+        # state. Decimal context traps (Inexact/Rounded/Overflow, etc.) may raise
+        # during an otherwise valid-looking update; a failed fill must not consume
+        # its ID, remove lots, or partially update realized PnL/costs/volume.
+        new_lots = list(self._lots)
+        new_realized = self._realized
+        new_costs = self._costs
+        new_matched = self._matched
+
         costs = event.commission_account + event.fees_account + event.swap_account
         if event.action == "SWAP_COST":
-            self._costs += costs
-            self._events[event.event_id] = event
-            return True
-
-        if event.action == "OPEN":
+            new_costs += costs
+        elif event.action == "OPEN":
             if event.swap_account:
                 raise ValueError("swap is not an opening fill cost")
-            self._lots.append(OpenLot(event.event_id, event.side, event.volume, event.price))
-            self._costs += event.commission_account + event.fees_account
-            self._events[event.event_id] = event
-            return True
+            new_lots.append(OpenLot(event.event_id, event.side, event.volume, event.price))
+            new_costs += event.commission_account + event.fees_account
+        else:
+            # CLOSE side identifies the position being closed, not transaction side.
+            remaining = event.volume
+            candidates = [i for i, lot in enumerate(new_lots) if lot.side == event.side]
+            if sum((new_lots[i].remaining_volume for i in candidates), Decimal("0")) < remaining:
+                raise ValueError("close volume exceeds open volume on requested side")
 
-        # CLOSE side identifies the position being closed, not the transaction side.
-        remaining = event.volume
-        candidates = [i for i, lot in enumerate(self._lots) if lot.side == event.side]
-        if sum((self._lots[i].remaining_volume for i in candidates), Decimal("0")) < remaining:
-            raise ValueError("close volume exceeds open volume on requested side")
+            realized = Decimal("0")
+            for i in candidates:
+                if remaining == 0:
+                    break
+                lot = new_lots[i]
+                matched = min(lot.remaining_volume, remaining)
+                sign = Decimal("1") if lot.side == "BUY" else Decimal("-1")
+                realized += (
+                    sign * matched * self.contract_size
+                    * (event.price - lot.open_price)
+                    * event.quote_to_account_rate
+                )
+                new_lots[i] = OpenLot(
+                    lot.event_id, lot.side, lot.remaining_volume - matched, lot.open_price
+                )
+                remaining -= matched
 
-        realized = Decimal("0")
-        new_lots = list(self._lots)
-        for i in candidates:
-            if remaining == 0:
-                break
-            lot = new_lots[i]
-            matched = min(lot.remaining_volume, remaining)
-            sign = Decimal("1") if lot.side == "BUY" else Decimal("-1")
-            realized += (
-                sign * matched * self.contract_size
-                * (event.price - lot.open_price)
-                * event.quote_to_account_rate
-            )
-            new_lots[i] = OpenLot(
-                lot.event_id, lot.side, lot.remaining_volume - matched, lot.open_price
-            )
-            remaining -= matched
+            new_lots = [lot for lot in new_lots if lot.remaining_volume > 0]
+            new_realized += realized
+            new_matched += event.volume
+            new_costs += event.commission_account + event.fees_account
 
-        self._lots = [lot for lot in new_lots if lot.remaining_volume > 0]
-        self._realized += realized
-        self._matched += event.volume
-        self._costs += event.commission_account + event.fees_account
+        # Commit only after all calculations above have completed successfully.
+        self._lots = new_lots
+        self._realized = new_realized
+        self._costs = new_costs
+        self._matched = new_matched
         self._events[event.event_id] = event
         return True
 
