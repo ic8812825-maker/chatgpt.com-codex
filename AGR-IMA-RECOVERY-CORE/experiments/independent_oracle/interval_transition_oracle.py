@@ -43,6 +43,7 @@ class Assessment:
     delta_d_worst: Decimal
     l_pre_star: Decimal
     l_post_star: Decimal
+    delta_l_worst: Decimal
     budget_remaining_pre: Decimal
     budget_remaining_post: Decimal
     minimum_margin_headroom: Decimal
@@ -178,6 +179,7 @@ def evaluate_candidate(
         delta_d_worst=delta_d_worst,
         l_pre_star=l_pre_star,
         l_post_star=l_post_star,
+        delta_l_worst=l_post_star - l_pre_star,
         budget_remaining_pre=budget_remaining_pre,
         budget_remaining_post=budget_remaining_post,
         minimum_margin_headroom=min_margin_headroom or ZERO,
