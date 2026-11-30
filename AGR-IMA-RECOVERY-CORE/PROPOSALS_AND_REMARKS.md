@@ -113,7 +113,7 @@
 - **Результат:** созданы PROJECT_HISTORY.md, DEVELOPMENT_PLAN.md и PROPOSALS_AND_REMARKS.md с правилами синхронизации.
 - **Связанный план:** PLAN-000.5.
 - **Связанный HIST-ID:** HIST-20261130-003.
-- **Commit:** будет добавлен после фиксации изменений в Git.
+- **Commit:** [fafc7b6cd69c1c3bcf289b30ca39942cb40f0efd](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/fafc7b6cd69c1c3bcf289b30ca39942cb40f0efd) — создание журнала истории.
 
 ### PROP-20261130-007 — Русскоязычные точные сообщения коммитов
 
@@ -125,7 +125,7 @@
 - **Результат:** правило закреплено в плане и истории проекта.
 - **Связанный план:** PLAN-000.5.
 - **Связанный HIST-ID:** HIST-20261130-003.
-- **Commit:** будет добавлен после фиксации изменений в Git.
+- **Commit:** [c36ef24ab6558e7a6a357065b1fc0b67cc08f4c4](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/c36ef24ab6558e7a6a357065b1fc0b67cc08f4c4) — создание реестра предложений.
 
 ## 5. Очередь оценки
 
