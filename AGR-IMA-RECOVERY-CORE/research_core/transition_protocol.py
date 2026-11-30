@@ -80,8 +80,14 @@ class TransitionProtocol:
         if not isinstance(event.volume, Decimal) or not event.volume.is_finite():
             self._halt("invalid execution volume")
             return False
-        if not event.event_id.strip():
-            self._halt("empty execution event_id")
+        if not event.event_id.strip() or not event.leg_id.strip():
+            self._halt("empty execution event_id or leg_id")
+            return False
+        if event.action not in ("CLOSE", "OPEN"):
+            self._halt("unsupported execution action")
+            return False
+        if event.status not in ("PARTIAL", "FILLED", "REJECTED", "UNKNOWN"):
+            self._halt("unsupported execution status")
             return False
         previous = self._events.get(event.event_id)
         if previous is not None:
