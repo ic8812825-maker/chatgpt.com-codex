@@ -108,6 +108,10 @@ def evaluate_candidate(
     max_positions = 0
 
     for scenario in scenarios:
+        if not scenario.margin_states:
+            return {"decision": "STOP_NEW_TRANSITIONS", "reason": "MARGIN_TRACE_INCOMPLETE"}
+        if not scenario.position_counts:
+            return {"decision": "STOP_NEW_TRANSITIONS", "reason": "POSITION_TRACE_INCOMPLETE"}
         _nonnegative(scenario.transition_cost, "transition_cost")
         _nonnegative(scenario.old_future_loss, "old_future_loss")
         _nonnegative(scenario.new_future_loss, "new_future_loss")
@@ -283,5 +287,13 @@ if __name__ == "__main__":
                 candidate_set_verified=True,
             )
             self.assertEqual(result["decision"], "STOP_NEW_TRANSITIONS")
+
+        def test_missing_margin_trace_fails_closed(self):
+            scenario = self.scenario("no-margin", 1, "0.1", 1, 0, margin=())
+            self.assertEqual(self.evaluate(scenario)["decision"], "STOP_NEW_TRANSITIONS")
+
+        def test_missing_position_trace_fails_closed(self):
+            scenario = self.scenario("no-position-trace", 1, "0.1", 1, 0, positions=())
+            self.assertEqual(self.evaluate(scenario)["decision"], "STOP_NEW_TRANSITIONS")
 
     unittest.main()
