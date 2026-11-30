@@ -339,3 +339,13 @@
   - [план](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/COMMIT_PLAN_LIMIT) — обновление числа тестов фиксируется следующим commit.
 - **Следующий шаг:** интегрировать протокол перехода с event ledger и виртуальным исполнителем.
 - **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
+
+
+### HIST-20261130-013 — Исправить ссылку на commit обновления плана
+
+- **Дата и время (UTC):** 2026-11-30 14:36
+- **Статус:** CORRECTION
+- **Исправляемая запись:** HIST-20261130-012
+- **Что исправлено:** в HIST-20261130-012 вместо временного placeholder COMMIT_PLAN_LIMIT следует читать фактический commit обновления DEVELOPMENT_PLAN.md: [b99c522](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/b99c5224ef58cdc0d169b192a3bcfafa0ecee185).
+- **Причина:** фактический SHA был получен после создания записи; append-only журнал сохраняет исходную запись и публикует исправление отдельным событием.
+- **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
