@@ -238,3 +238,19 @@
   - [898192e](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/898192eb39e246e6bf5cb199be46b6ea8818173d) — обновить план.
 - **Следующий шаг:** запустить все 22 unit-тестовых метода, исправить дефекты и построить независимый oracle для conservation identity.
 - **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
+
+
+### HIST-20261130-009 — Связать event ledger с базовой математикой капитала
+
+- **Дата и время (UTC):** 2026-11-30 14:02
+- **Статус:** DONE (навигационная/документальная синхронизация)
+- **Связанный пункт плана:** FT-003, PLAN-001.3–PLAN-001.5
+- **Связанное предложение:** PROP-20261130-001, PROP-20261130-003
+- **Цель шага:** обеспечить прямую навигацию между исходной математикой provenance и новой моделью событий.
+- **Что фактически сделано:** в CAPITAL_PROVENANCE_AND_CONSERVATION.md добавлены ссылки на RECOVERY_EVENT_LEDGER_MODEL.md, recovery_ledger.py, тесты и историю; явно зафиксированы ограничения проверки.
+- **Изменённые файлы:** mathematics/CAPITAL_PROVENANCE_AND_CONSERVATION.md.
+- **Проверки:** файл повторно получен из GitHub; наличие ссылок и статуса NOT RUN подтверждено чтением.
+- **Ограничения:** математическая или программная проверка не выполнялась.
+- **Commit:** [b9fc1c1](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/b9fc1c1c894df50dfa22a9f7ec8996555f38e5d7).
+- **Следующий шаг:** выполнить и независимо перепроверить все тесты PnL и ledger.
+- **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
