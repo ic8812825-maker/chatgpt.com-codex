@@ -301,3 +301,22 @@
   - [8d3ff40](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/8d3ff4025f45dcf4a91440f538719016c2971cb0) — обновить план.
 - **Следующий шаг:** получить результат CI; затем связать fills с PnL и Recovery ledger и построить виртуальный event executor.
 - **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
+
+
+### HIST-20261130-011 — Независимая сверка conservation identity
+
+- **Дата и время (UTC):** 2026-11-30 14:28
+- **Статус:** PARTIAL
+- **Связанные пункты плана:** FT-003, FT-007
+- **Связанное предложение:** PROP-20261130-008
+- **Цель шага:** добавить тестовый oracle, который вычисляет денежные итоги отдельно от внутренних методов RecoveryLedger.
+- **Что фактически сделано:** в test_recovery_ledger.py добавлен независимый fold смешанного event stream: seed, положительный и отрицательный realized PnL, costs, внешний депозит/вывод, commitments add/release. Ожидаемые Recovery Capital, external net, cash, commitments и available value рассчитываются отдельными суммами и сравниваются со snapshot ledger.
+- **Изменённые файлы:** tests/test_recovery_ledger.py; DEVELOPMENT_PLAN.md.
+- **Проверки:** изменения подтверждены чтением файлов из GitHub; тестовый метод написан. Сам запуск не подтверждён, поэтому oracle comparison пока НЕ ПРОВЕРЕНО.
+- **Ограничения:** независимый oracle пока покрывает один детерминированный смешанный вектор; не является формальной проверкой всех последовательностей, не подтверждает provenance и не сверяет брокерский statement.
+- **Вывод:** добавлен первый отдельный расчётный путь для conservation identity; это усиление тестового дизайна, не доказательство корректности ledger.
+- **Commit-группа:**
+  - [ba8a364](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/ba8a364b80714b42646c902207bea06c7fe44cd9) — добавить независимую сверку;
+  - [7a87216](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/7a8721644d62c3b82f6c8b69f0186b3e9dd7a3ec) — уточнить план.
+- **Следующий шаг:** выполнить тесты через GitHub Actions или доступную среду исполнения, затем расширить независимую сверку множеством последовательностей.
+- **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
