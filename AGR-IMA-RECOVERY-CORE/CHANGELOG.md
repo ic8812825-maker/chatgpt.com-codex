@@ -111,3 +111,14 @@
 - Фактический запуск тестов и GitHub Actions не подтверждён; статус остаётся NOT VERIFIED.
 - История: [HIST-20261130-018](PROJECT_HISTORY.md).
 - Основные commits: 6d30ae6ffe5f6c6bf20ed42a206602a0a42cd7ed; 5d694f44fc7f6e5e379c8d7c6b6cb585814381d0; 4a013c37d9dc4fc00dd089d4b338b6d93e615ab9; 1e9e30b93a6788a5e39bdb2d4d445d4c9dfc7f56; cd05cc2fa0b90187ef5836bf1ee67cb4a58966f8.
+
+
+## 2026-11-30 — Атомарность RecoveryLedger и исправление счётчика тестов
+
+- Независимая проверка выявила путь, при котором Decimal rounding нарушал conservation identity после того, как старый `apply()` уже изменил агрегаты и записал event_id.
+- `RecoveryLedger.apply()` переведён на staged update: новые значения и conservation identity проверяются до фиксации внутреннего состояния.
+- Добавлен регрессионный тест на последовательность SEED=1e28, внешний депозит=1, PnL=-1e28; ожидается отказ без изменения snapshot и event_count.
+- Фактический пересчёт четырёх тестовых модулей: 10 + 13 + 17 + 9 = **49 методов**. Предыдущий общий счётчик 40 был неполным.
+- Тесты, compileall и GitHub Actions не запускались; результат PASS не заявляется.
+- История: [HIST-20261130-019](PROJECT_HISTORY.md).
+- Commit-код: `a92e8514744ef56f36d8c8cad920ed16ebf91f4c`; тест: `2b9333fa558b924eb5fd427f7b61bd951d8813cf`; план: `0d717647181d7f9b1373d5b9504710314589a3be`; история: `c19f6e06cdbc2bd3c7c3cef2d22b33d117cd10e2`.
