@@ -373,3 +373,6 @@ FT-001 завершён как спецификация. FT-002 и FT-003 ост
 - **PLAN-004.17 — Двойной robust допуск на каждый переворот.** Статус: NOT_STARTED. Для каждого candidate одновременно доказать ΔD≤−ε и ΔL*≤−δ, покрытие remaining budget и каждого промежуточного margin state, max 5 positions. Независимо проверить post-fill результат.
 - **Фундаментальный блокер:** causal effect self-financing close→open на одном reference snapshot с положительными расходами не уменьшает D. Но фактический D(t1) может быть ниже D(t0) за счёт благоприятного движения рынка во время исполнения; это движение учитывается отдельно и должно robustly покрывать расходы и ε на полном допустимом множестве траекторий.
 - **Область 0–700:** только operating domain. Не ограничивает рынок; если цены вне диапазона возможны, они включаются в Ω или worst-case bound остаётся UNVERIFIED.
+
+
+- **PLAN-004.18 — Независимый interval-PnL oracle и проверка budget arithmetic.** Статус: NOT_STARTED. Воспроизвести synthetic t0→t1 пример и plateau/adverse counterexamples; проверить \(D_{post}\), causal book effect, \(L_{post}^*\\le B\), \(B_{remaining,post}=B-L_{post}^*\), fills/costs и margin states. Отдельно доказать полноту допустимого execution/path set.
