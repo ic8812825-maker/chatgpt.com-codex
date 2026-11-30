@@ -666,3 +666,15 @@
 - **Изменены:** models/STEP_GRID_SELECTOR_RESEARCH_SPEC.md §10.10; experiments/STEP_GRID_ADVERSARIAL_MATRIX.md §6.4; DEVELOPMENT_PLAN.md PLAN-004.18; PROPOSALS_AND_REMARKS.md PROP-20261130-012; создан independent oracle.
 - **Следующий шаг:** проверить точный файл oracle запуском CI, расширить adversarial набор (plateau + adverse + favorable mixture, gaps, spread widening, partial fills, risk budget edge), затем реализовать независимый exhaustive candidate enumeration. Не переносить в research_core до прохождения всех критериев.
 - **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
+
+
+### HIST-20261130-032 — Вывести явное изменение worst-case риска в oracle
+
+- **Дата:** 2026-11-30
+- **Статус:** DONE — результат L_post^*−L_pre^* теперь возвращается отдельным полем delta_l_worst.
+- **Связанные пункты:** PLAN-004.18; HIST-20261130-031.
+- **Причина:** пользователь требует одновременного контроля уменьшения D не менее чем на ε и worst-case риска не менее чем на δ; одного отображения L_pre^* и L_post^* недостаточно для однозначного аудита порога.
+- **Изменение:** в независимом interval oracle добавлено поле delta_l_worst; положительное значение означает ухудшение риска, отрицательное — снижение. Решение всё равно проверяет строгий порог L_post^*≤L_pre^*−δ.
+- **Проверка:** логика эквивалентна уже проверяемому сравнению L_post^* и L_pre^*−δ; повторный запуск GitHub-файла/CI не подтверждён.
+- **Следующий шаг:** выполнить фактический запуск модуля в CI и продолжить независимую exhaustive enumeration кандидатов.
+- **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
