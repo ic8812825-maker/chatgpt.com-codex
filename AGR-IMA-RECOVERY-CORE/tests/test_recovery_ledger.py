@@ -85,6 +85,13 @@ class RecoveryLedgerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.ledger.apply(event("negative-cost", "COST", "-1", "RECOVERY_OPERATION"))
 
+    def test_non_finite_amounts_are_rejected(self):
+        bad = LedgerEvent("nan", "SEED", Dec("NaN"), "USD", "2026-11-30T00:00:00Z", "RECOVERY_EXTERNAL_SEED")
+        with self.assertRaises(ValueError):
+            self.ledger.apply(bad)
+        with self.assertRaises(ValueError):
+            self.ledger.snapshot(Dec("Infinity"))
+
 
 if __name__ == "__main__":
     unittest.main()
