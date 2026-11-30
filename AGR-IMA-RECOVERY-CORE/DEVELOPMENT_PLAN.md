@@ -42,11 +42,11 @@
 |---|---|
 | Общий статус | RESEARCH ONLY |
 | Следующий этап | Ускоренный исследовательский трек Core First параллельно этапам 1–3 |
-| Следующий пункт | FT-002/FT-003/FT-005 — автоматизированный запуск тестов, независимая сверка ledger и проверка протокола A |
+| Следующий пункт | MATH-LOSS-01/02 — дискретный PnL по fills и adversarial-траектории для Transition A |
 | Выполнено | Исходная спецификация, PnL oracle, Recovery ledger, протокол перехода A, 37 тестовых методов и GitHub Actions workflow для их запуска |
 | В работе | FT-002: PnL oracle и CI; FT-003: event ledger и независимая сверка; FT-004: guards; FT-005: протокол полного перехода A |
 | Блокирующие вопросы | Определение R0; физическая/юридическая изоляция средств; критерии T3-A/T3-B |
-| Следующее действие | Получить и проверить результат CI; исправить дефекты; затем связать execution fills, PnL и Recovery ledger единым event flow |
+| Следующее действие | Вывести discrete-fill PnL/conservation identity и построить независимые adversarial-сценарии; CI/test status отдельно остаётся NOT VERIFIED |
 | Математическое доказательство Recovery | NOT ESTABLISHED |
 | Независимая сертификация | NOT ESTABLISHED |
 | Торговый допуск | LIVE_TRADING_APPROVAL=CLOSED |
