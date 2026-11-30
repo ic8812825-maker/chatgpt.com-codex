@@ -92,6 +92,38 @@ class RecoveryLedgerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.ledger.snapshot(Dec("Infinity"))
 
+    def test_independent_conservation_oracle_on_mixed_event_stream(self):
+        events = [
+            event("s", "SEED", "700", "RECOVERY_EXTERNAL_SEED"),
+            event("p1", "REALIZED_PNL", "120", "RECOVERY_OPERATION"),
+            event("p2", "REALIZED_PNL", "-35", "RECOVERY_OPERATION"),
+            event("c", "COST", "20", "RECOVERY_OPERATION"),
+            event("d", "EXTERNAL_DEPOSIT", "50", "EXTERNAL_NON_RECOVERY"),
+            event("w", "EXTERNAL_WITHDRAWAL", "15", "EXTERNAL_NON_RECOVERY"),
+            event("q1", "COMMITMENT_ADD", "100", "RECOVERY_COMMITMENT"),
+            event("q2", "COMMITMENT_RELEASE", "30", "RECOVERY_COMMITMENT"),
+        ]
+        for item in events:
+            self.ledger.apply(item)
+
+        # Independent fold: deliberately does not call ledger.recovery_capital
+        # or ledger.assert_conservation.
+        seed = sum((e.amount for e in events if e.kind == "SEED"), Dec("0"))
+        pnl = sum((e.amount for e in events if e.kind == "REALIZED_PNL"), Dec("0"))
+        costs = sum((e.amount for e in events if e.kind == "COST"), Dec("0"))
+        external = sum((e.amount if e.kind == "EXTERNAL_DEPOSIT" else -e.amount
+                        for e in events if e.kind in ("EXTERNAL_DEPOSIT", "EXTERNAL_WITHDRAWAL")), Dec("0"))
+        commitments = sum((e.amount if e.kind == "COMMITMENT_ADD" else -e.amount
+                           for e in events if e.kind in ("COMMITMENT_ADD", "COMMITMENT_RELEASE")), Dec("0"))
+        expected_recovery = seed + pnl - costs
+        expected_cash = expected_recovery + external
+        snapshot = self.ledger.snapshot(Dec("-5"))
+        self.assertEqual(snapshot.recovery_capital, expected_recovery)
+        self.assertEqual(snapshot.external_net_flows, external)
+        self.assertEqual(snapshot.cash_balance, expected_cash)
+        self.assertEqual(snapshot.commitments, commitments)
+        self.assertEqual(snapshot.available_recovery_value, expected_recovery - Dec("5") - commitments)
+
 
 if __name__ == "__main__":
     unittest.main()
