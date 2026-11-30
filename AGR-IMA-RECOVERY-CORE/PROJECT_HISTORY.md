@@ -177,3 +177,23 @@
   - [57fa101](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/57fa101373ed9ac4763ed849ffc9e91177808430) — обновить статус плана.
 - **Следующий шаг:** выполнить тесты из GitHub-состояния кода, исправить обнаруженные дефекты, затем разработать полный Recovery event ledger и conservation identity.
 - **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
+
+
+### HIST-20261130-007 — Явное правило Bid/Ask в PnL oracle
+
+- **Дата и время (UTC):** 2026-11-30 13:45
+- **Статус:** PARTIAL
+- **Связанный пункт плана:** FT-002, FT-007
+- **Связанное предложение:** PROP-20261130-008
+- **Цель шага:** исключить неоднозначность выбора цены оценки/закрытия позиции.
+- **Что фактически сделано:** добавлена функция `mark_price_for_side`: BUY оценивается по Bid, SELL — по Ask; добавлен тест на оба направления и неизвестную сторону. Общее число тестовых методов — 10.
+- **Изменённые/созданные файлы:** `research_core/pnl_oracle.py`, `tests/test_pnl_oracle.py`, `DEVELOPMENT_PLAN.md`.
+- **Проверки и их результаты:** файлы повторно получены из GitHub; наличие функции и тестов подтверждено чтением. Запуск тестов не выполнялся.
+- **Что не проверялось / ограничения:** нет исполнения unittest, независимой сверки, брокерской калибровки или доказательства Recovery.
+- **Вывод:** правило Bid/Ask теперь выражено отдельной функцией и покрыто тестом; статус компонента остаётся IN_PROGRESS.
+- **Commit-группа:**
+  - [ecd58e0](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/ecd58e078c5b444c3af86ca630bab64bcad22624) — добавить выбор Bid/Ask;
+  - [db6b595](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/db6b5958d5f18dd090d8562678daab8e3ec32ad8) — добавить тест Bid/Ask;
+  - [960435c](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/960435cc1584b458326094124018c0b6ecaba898) — уточнить план.
+- **Следующий шаг:** выполнить тесты и перейти к формализации Recovery event ledger.
+- **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
