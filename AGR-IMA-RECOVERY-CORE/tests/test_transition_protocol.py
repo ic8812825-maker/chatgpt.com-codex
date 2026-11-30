@@ -90,6 +90,18 @@ class TransitionProtocolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             leg("nan", "BUY", "NaN")
 
+    def test_unknown_status_spelling_fails_safe(self):
+        self.protocol.begin()
+        bad = ExecutionEvent("bad-status", "old-buy", "CLOSE", "DONE", Dec("1.0"))
+        self.assertFalse(self.protocol.apply(bad))
+        self.assertEqual(self.protocol.phase, "SAFE_HALT")
+
+    def test_unknown_action_fails_safe(self):
+        self.protocol.begin()
+        bad = ExecutionEvent("bad-action", "old-buy", "MODIFY", "FILLED", Dec("1.0"))
+        self.assertFalse(self.protocol.apply(bad))
+        self.assertEqual(self.protocol.phase, "SAFE_HALT")
+
 
 if __name__ == "__main__":
     unittest.main()
