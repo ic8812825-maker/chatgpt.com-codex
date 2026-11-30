@@ -49,7 +49,7 @@ class TransitionProtocolTests(unittest.TestCase):
         self.protocol.begin()
         self.protocol.apply(event("c1", "old-buy", "CLOSE", "FILLED", "1.0"))
         self.protocol.apply(event("c2", "old-sell", "CLOSE", "FILLED", "1.0"))
-        self.assertFalse(self.protocol.apply(event("o1", "new-buy", "REJECTED", "REJECTED", "0.9")))
+        self.assertFalse(self.protocol.apply(event("o1", "new-buy", "OPEN", "REJECTED", "0.9")))
         self.assertEqual(self.protocol.phase, "SAFE_HALT")
 
     def test_unknown_execution_status_fails_safe(self):
