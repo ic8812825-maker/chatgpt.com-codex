@@ -197,3 +197,44 @@
   - [960435c](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/960435cc1584b458326094124018c0b6ecaba898) — уточнить план.
 - **Следующий шаг:** выполнить тесты и перейти к формализации Recovery event ledger.
 - **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
+
+
+### HIST-20261130-008 — Recovery event ledger и денежное тождество
+
+- **Дата и время (UTC):** 2026-11-30 13:55
+- **Статус:** PARTIAL
+- **Связанный пункт плана:** FT-003, FT-007; PLAN-001.3–PLAN-001.5
+- **Связанное предложение:** PROP-20261130-001, PROP-20261130-003, PROP-20261130-008
+- **Цель шага:** формализовать события Recovery ledger и исключить смешение Recovery результата с внешними денежными потоками.
+- **Что фактически сделано:**
+  - создана математическая записка RECOVERY_EVENT_LEDGER_MODEL.md;
+  - создан research_core/recovery_ledger.py с event sourcing, идемпотентностью event_id, запретом явно помеченного INITIAL_WIN_PROCEEDS, отдельным учётом seed, realized PnL, costs, external flows и commitments;
+  - реализована проверка тождества K = R0 + G - C + E;
+  - реализована оценка X = R + U - Q, где U передаётся как отдельный mark-to-market snapshot, а commitments не вычитаются повторно из cash;
+  - добавлено 12 unit-тестовых методов для ledger;
+  - обновлён план Core First.
+- **Изменённые/созданные файлы:**
+  - mathematics/RECOVERY_EVENT_LEDGER_MODEL.md;
+  - research_core/recovery_ledger.py;
+  - tests/test_recovery_ledger.py;
+  - DEVELOPMENT_PLAN.md.
+- **Проверки и их результаты:**
+  - GitHub подтвердил создание/обновление файлов;
+  - формулы и связи проверены чтением документов и кода;
+  - тесты написаны, но запуск не выполнялся;
+  - независимая сверка тождества отдельной реализацией не выполнена.
+- **Что не проверялось / ограничения:**
+  - source tag не доказывает фактическое происхождение денег;
+  - ledger не обеспечивает физическую/юридическую изоляцию и не равен брокерскому cash/balance;
+  - не реализованы брокерские statement reconciliation, FX event legs, broker adjustments и полный набор реальных execution events;
+  - T1/T2/T3 не доказаны.
+- **Вывод:** создан минимальный исследовательский ledger с явным разделением разрешённого Recovery результата и внешних потоков. Это формализация и кодовый baseline, не сертифицированный денежный механизм.
+- **Commit-группа:**
+  - [54d7bf4](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/54d7bf4e6b544b0b792321256d448977acea5558) — добавить Recovery ledger;
+  - [5631cdd](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/5631cddf4b924bbd335b440d5d6b2f1cf6fd2960) — добавить тесты ledger;
+  - [dc2661a](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/dc2661a313633dfb610c7ff55ff233f9e0522ff5) — проверить конечность сумм;
+  - [1de260a](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/1de260a68880de3bf7f00d23f4c966c3bff43aad) — добавить тесты NaN/Infinity;
+  - [6a626dd](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/6a626dd9be98e1304b029358148068f6420fffbc) — описать модель ledger;
+  - [898192e](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/898192eb39e246e6bf5cb199be46b6ea8818173d) — обновить план.
+- **Следующий шаг:** запустить все 22 unit-тестовых метода, исправить дефекты и построить независимый oracle для conservation identity.
+- **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
