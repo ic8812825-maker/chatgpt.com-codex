@@ -69,6 +69,8 @@ class RecoveryLedger:
         """Apply once. Return False for an identical duplicate event_id."""
         if not isinstance(event.amount, Decimal):
             raise TypeError("event amount must be Decimal; binary floats are forbidden")
+        if not event.amount.is_finite():
+            raise ValueError("event amount must be finite")
         if not event.event_id.strip() or not event.timestamp.strip():
             raise ValueError("event_id and timestamp must be non-empty")
         if event.currency.upper() != self.account_currency:
@@ -138,6 +140,8 @@ class RecoveryLedger:
     def snapshot(self, unrealized_pnl: Decimal = Decimal("0")) -> LedgerSnapshot:
         if not isinstance(unrealized_pnl, Decimal):
             raise TypeError("unrealized_pnl must be Decimal")
+        if not unrealized_pnl.is_finite():
+            raise ValueError("unrealized_pnl must be finite")
         self.assert_conservation()
         return LedgerSnapshot(
             recovery_seed=self._seed,
