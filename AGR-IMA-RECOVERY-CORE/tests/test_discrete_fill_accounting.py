@@ -1,4 +1,4 @@
-from decimal import Decimal as D
+from decimal import Decimal as D, Inexact, localcontext
 from pathlib import Path
 import sys
 import unittest
@@ -80,6 +80,25 @@ class DiscreteFillAccountingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             FillEvent("no-time", "OPEN", "BUY", D("1"), D("100"), D("1"), timestamp="")
 
+    def test_decimal_failure_does_not_partially_apply_close_fill(self):
+        with localcontext() as ctx:
+            ctx.prec = 2
+            ctx.traps[Inexact] = True
+            self.book.apply(ev("open", "OPEN", "BUY", "1", "100", commission="9.9"))
+            before = self.book.snapshot()
+            before_lots = self.book.open_lots
+            before_count = self.book.event_count
+
+            # 9.9 + 0.2 requires rounding at precision=2. The old implementation
+            # removed the lot and advanced matched volume before this cost update
+            # raised Inexact, leaving a partially applied fill without its event ID.
+            with self.assertRaises(Inexact):
+                self.book.apply(ev("close", "CLOSE", "BUY", "1", "100", commission="0.2"))
+
+            self.assertEqual(self.book.snapshot(), before)
+            self.assertEqual(self.book.open_lots, before_lots)
+            self.assertEqual(self.book.event_count, before_count)
+            self.assertFalse(self.book.apply(ev("close", "CLOSE", "BUY", "1", "100", commission="0")) is False)
 
 if __name__ == "__main__":
     unittest.main()
