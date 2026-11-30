@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "research_core"))
 from pnl_oracle import (  # noqa: E402
-    LinearInstrument, Position, basket_pnl, position_pnl, validate_quote,
+    LinearInstrument, Position, basket_pnl, mark_price_for_side, position_pnl, validate_quote,
 )
 
 
@@ -67,11 +67,17 @@ class PnLOracleTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             Position("BUY", Dec("1"), 1.1)
 
+    def test_bid_ask_marking_is_side_correct(self):
+        self.assertEqual(mark_price_for_side("BUY", Dec("1.1000"), Dec("1.1002")), Dec("1.1000"))
+        self.assertEqual(mark_price_for_side("SELL", Dec("1.1000"), Dec("1.1002")), Dec("1.1002"))
+
     def test_invalid_quotes_are_rejected(self):
         with self.assertRaises(ValueError):
             validate_quote(Dec("1.2"), Dec("1.1"))
         with self.assertRaises(ValueError):
             validate_quote(Dec("0"), Dec("1"))
+        with self.assertRaises(ValueError):
+            mark_price_for_side("HOLD", Dec("1.0"), Dec("1.1"))
 
 
 if __name__ == "__main__":
