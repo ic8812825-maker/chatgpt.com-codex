@@ -44,3 +44,12 @@
 - Изменения не затрагивают торговый допуск; broker adapter и реальные ордера отсутствуют.
 - История: [HIST-20261130-006](PROJECT_HISTORY.md), [HIST-20261130-007](PROJECT_HISTORY.md).
 - Commit создания модуля: `a901689bfaaaa6eb09450d99235dbcde90b638a8`; commit обновления истории: `c76c5b2a89aefd89b520aba49898acbc475d274b`.
+
+## 2026-11-30 — Recovery event ledger
+
+- Добавлена математическая модель событий и conservation identity: K = R0 + G - C + E.
+- Добавлен исследовательский Recovery ledger с отдельным учётом внешних потоков и commitments.
+- Добавлены 12 unit-тестов ledger; вместе с PnL oracle проект содержит 22 тестовых метода.
+- Тесты не запускались; физическая изоляция средств, provenance и T1/T2/T3 не доказаны.
+- История: [HIST-20261130-008](PROJECT_HISTORY.md).
+- Commit реализации: `54d7bf4e6b544b0b792321256d448977acea5558`; commit истории: `c497ada1a3051af5a7c7e903fbcc53f972b689d4`.
