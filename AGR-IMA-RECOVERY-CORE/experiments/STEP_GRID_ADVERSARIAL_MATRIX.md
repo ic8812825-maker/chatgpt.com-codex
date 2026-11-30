@@ -134,15 +134,17 @@ L_{post}^*\le B_{remaining}.
 | AG-34 | В диапазоне 0–700 найдена одна цена, где candidate проходит оба условия, но рядом не проходит | Механизм может разрешить только конкретный подтверждённый execution snapshot; непрерывность диапазона не означает одинаковое решение на всех x | Evaluate each event; allow only robust candidate at that state |
 | AG-35 | Candidate passes forecast but post-fill realized costs exceed worst-case model | Execution model incomplete or violated | SAFE_HALT; invalidate model certification |
 
-### 6.2. Аналитическое ограничение двойного допуска
+### 6.2. Два разных сравнения: фактический рабочий ход и causal effect
 
-При self-financing close→open на одном исполнимом quote snapshot, положительных round-trip costs и отсутствии гарантированного rebate/edge:
-[
-E_{liq}(B_{new};q)-E_{liq}(B_{old};q)=-C_{roundtrip}-C_{unbooked}\le0,
-]
-следовательно (D_{post}\ge D_{pre}). Поэтому обычный переворот не может выполнить (D_{post}\le D_{pre}-\varepsilon) при ε>0. Снижение worst-case риска не отменяет это неравенство.
+**Фактическое условие пользователя** сравнивает дефицит перед началом transition \(t_0\) и после полного исполнения/reconciliation \(t_1\):
+\[
+D_{actual}(t_1)\le D_{actual}(t_0)-\varepsilon.
+\]
+В нём учитываются рыночное движение за время исполнения, фактические fills и все расходы. Чтобы гарантировать условие заранее, оно должно выполняться для каждого допустимого execution/path scenario; если plateau/adverse path разрешён и расходы положительны, robust improvement обычно не подтверждается.
 
-Это означает, что при строгом требовании пользователя selector, вероятнее всего, будет отвергать все обычные close→reopen кандидаты, пока не найден отдельный, доказуемый и разрешённый механизм чистого прироста Recovery equity. Не следует ослаблять ε, переопределять D, считать прогноз прибылью или использовать запрещённые средства ради появления сделок.
+**Causal effect самого close→open** проверяется отдельно на общем quote snapshot \(q_{ref}\): старая книга контрфактически сохраняется до \(t_1\), а новая оценивается на том же снимке. При self-financing close→open без гарантированного execution edge/rebate и с положительными расходами новая книга не может иметь большую ликвидационную equity; значит, causal book-change effect не уменьшает D. Благоприятное движение рынка между \(t_0\) и \(t_1\) не должно приписываться самому перевороту.
+
+Следовательно, фактический рабочий ход может пройти ε, если благоприятное движение в интервале transition гарантированно/фактически перекрыло расходы и ε. Но один прогноз, историческая статистика или средний сценарий не дают robust guarantee. Отчёт обязан отдельно показывать market PnL during transition, transition costs, causal book-change effect и net actual D change.
 
 ### 6.3. Непрерывность диапазона и пределы гарантий
 
