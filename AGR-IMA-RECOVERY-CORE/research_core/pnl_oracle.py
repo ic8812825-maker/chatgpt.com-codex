@@ -28,6 +28,9 @@ class LinearInstrument:
     quote_to_account_rate: Decimal = Decimal("1")
 
     def __post_init__(self) -> None:
+        for name in ("contract_size", "quote_to_account_rate"):
+            if not isinstance(getattr(self, name), Decimal):
+                raise TypeError(f"{name} must be Decimal; binary floats are forbidden")
         if not self.symbol.strip():
             raise ValueError("symbol must be non-empty")
         if self.contract_size <= 0:
@@ -46,6 +49,9 @@ class Position:
     fees_account: Decimal = Decimal("0")
 
     def __post_init__(self) -> None:
+        for name in ("volume_lots", "open_price", "commission_account", "swap_account", "fees_account"):
+            if not isinstance(getattr(self, name), Decimal):
+                raise TypeError(f"{name} must be Decimal; binary floats are forbidden")
         if self.side not in ("BUY", "SELL"):
             raise ValueError("side must be BUY or SELL")
         if self.volume_lots <= 0:
@@ -80,6 +86,8 @@ def position_pnl(
     mark_price: Decimal,
 ) -> PositionPnL:
     """Mark one linear-contract position using the already-side-correct mark."""
+    if not isinstance(mark_price, Decimal):
+        raise TypeError("mark_price must be Decimal; binary floats are forbidden")
     if mark_price <= 0:
         raise ValueError("mark_price must be > 0")
     sign = Decimal("1") if position.side == "BUY" else Decimal("-1")
@@ -130,6 +138,8 @@ def basket_pnl(
 
 
 def validate_quote(bid: Decimal, ask: Decimal) -> None:
+    if not isinstance(bid, Decimal) or not isinstance(ask, Decimal):
+        raise TypeError("Bid and Ask must be Decimal; binary floats are forbidden")
     if bid <= 0 or ask <= 0:
         raise ValueError("Bid and Ask must be > 0")
     if bid > ask:
