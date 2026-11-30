@@ -75,25 +75,28 @@ class TransitionProtocol:
         self.phase = "CLOSING_OLD" if self.old_book else "OLD_BOOK_RECONCILED"
 
     def apply(self, event: ExecutionEvent) -> bool:
-        if self.phase in ("COMPLETE", "SAFE_HALT", "READY"):
-            raise RuntimeError("execution event not accepted in current phase")
-        if not isinstance(event.volume, Decimal) or not event.volume.is_finite():
-            self._halt("invalid execution volume")
-            return False
+        # Identity/deduplication precedes phase guards: replaying a final
+        # accepted event after a state transition must be a harmless no-op.
         if not event.event_id.strip() or not event.leg_id.strip():
             self._halt("empty execution event_id or leg_id")
-            return False
-        if event.action not in ("CLOSE", "OPEN"):
-            self._halt("unsupported execution action")
-            return False
-        if event.status not in ("PARTIAL", "FILLED", "REJECTED", "UNKNOWN"):
-            self._halt("unsupported execution status")
             return False
         previous = self._events.get(event.event_id)
         if previous is not None:
             if previous == event:
                 return False
             self._halt("execution event_id collision")
+            return False
+
+        if self.phase in ("COMPLETE", "SAFE_HALT", "READY"):
+            raise RuntimeError("execution event not accepted in current phase")
+        if not isinstance(event.volume, Decimal) or not event.volume.is_finite():
+            self._halt("invalid execution volume")
+            return False
+        if event.action not in ("CLOSE", "OPEN"):
+            self._halt("unsupported execution action")
+            return False
+        if event.status not in ("PARTIAL", "FILLED", "REJECTED", "UNKNOWN"):
+            self._halt("unsupported execution status")
             return False
         if event.status == "UNKNOWN":
             self._halt("unknown execution status")
