@@ -72,6 +72,11 @@ def evaluate_candidate(
         market_pnl(w) = sum(net_exposure_k * price_delta_k)
         D_post(w) = D_pre - market_pnl(w) + transition_cost(w)
 
+    transition_cost must include every debit not already represented in
+    exposure-segment PnL: commissions, fees, unbooked swap/FX costs, and any
+    immediate liquidation mark (including entry-side spread) not already
+    embedded in the supplied fill/mark arithmetic. Never count an item twice.
+
     Absolute terminal loss:
         L_pre(w)  = D_pre + old_future_loss(w) + old_future_cost(w)
         L_post(w) = D_post(w) + new_future_loss(w) + new_future_cost(w)
