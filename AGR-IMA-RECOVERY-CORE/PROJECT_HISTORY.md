@@ -691,3 +691,15 @@
 - **Ограничения:** сценарии и candidate books всё ещё подаются извне; полнота множества, расчёт будущего loss и broker margin model не доказываются этим oracle.
 - **Следующий шаг:** исполнить точный модуль, добавить gaps/partial fills/spread widening и exhaustive enumeration кандидатов.
 - **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
+
+
+### HIST-20261130-034 — Обязать полный ценовой trace рабочего перехода
+
+- **Дата:** 2026-11-30
+- **Статус:** PARTIAL — fail-closed правило добавлено; точный модуль ещё не исполнен.
+- **Связанные пункты:** PLAN-004.18; HIST-20261130-033.
+- **Изменение:** oracle теперь отклоняет сценарий с пустым exposure_segments, как и сценарии без margin_states или position_counts. Переход не может получить допуск, если не представлены ценовые интервалы между фактическими fills.
+- **Проверка:** отсутствие transition price trace отдельно проверено локальным assert; предыдущие 11 зеркальных unit cases прошли. Это не запуск GitHub-файла/CI.
+- **Ограничения:** полнота и точность переданных сегментов/fills остаётся внешним доказательством; oracle не моделирует брокерскую маршрутизацию и не выводит worst-case path bounds из рынка.
+- **Следующий шаг:** выполнить точный модуль, расширить сценарии gaps/partial fills/spread widening и реализовать exhaustive enumeration candidate books.
+- **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
