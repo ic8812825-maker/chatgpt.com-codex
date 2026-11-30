@@ -46,8 +46,8 @@ class TransitionProtocol:
 
     def __init__(self, old_book: tuple[Leg, ...], target_book: tuple[Leg, ...],
                  max_positions: int = 5, funding_source: str = "RECOVERY_CAPITAL") -> None:
-        if not isinstance(max_positions, int) or max_positions < 1:
-            raise ValueError("max_positions must be a positive integer")
+        if not isinstance(max_positions, int) or not 1 <= max_positions <= 5:
+            raise ValueError("max_positions must be an integer from 1 through the fixed system limit of 5")
         if not target_book:
             raise ValueError("target book must contain at least one leg")
         if len(old_book) > max_positions or len(target_book) > max_positions:
