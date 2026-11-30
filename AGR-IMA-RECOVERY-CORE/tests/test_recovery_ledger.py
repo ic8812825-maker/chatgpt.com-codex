@@ -1,0 +1,90 @@
+from decimal import Decimal as Dec
+import unittest
+
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "research_core"))
+from recovery_ledger import LedgerEvent, RecoveryLedger  # noqa: E402
+
+
+def event(event_id, kind, amount, source, currency="USD"):
+    return LedgerEvent(event_id, kind, Dec(amount), currency, "2026-11-30T00:00:00Z", source)
+
+
+class RecoveryLedgerTests(unittest.TestCase):
+    def setUp(self):
+        self.ledger = RecoveryLedger("USD")
+
+    def test_seed_pnl_cost_conservation(self):
+        self.ledger.apply(event("seed-1", "SEED", "1000", "RECOVERY_EXTERNAL_SEED"))
+        self.ledger.apply(event("pnl-1", "REALIZED_PNL", "125", "RECOVERY_OPERATION"))
+        self.ledger.apply(event("cost-1", "COST", "25", "RECOVERY_OPERATION"))
+        s = self.ledger.snapshot()
+        self.assertEqual(s.recovery_seed, Dec("1000"))
+        self.assertEqual(s.recovery_capital, Dec("1100"))
+        self.assertEqual(s.cash_balance, Dec("1100"))
+
+    def test_loss_reduces_recovery_capital(self):
+        self.ledger.apply(event("seed", "SEED", "500", "RECOVERY_EXTERNAL_SEED"))
+        self.ledger.apply(event("loss", "REALIZED_PNL", "-80", "RECOVERY_OPERATION"))
+        self.assertEqual(self.ledger.snapshot().recovery_capital, Dec("420"))
+
+    def test_external_flows_do_not_increase_recovery_capital(self):
+        self.ledger.apply(event("seed", "SEED", "500", "RECOVERY_EXTERNAL_SEED"))
+        self.ledger.apply(event("deposit", "EXTERNAL_DEPOSIT", "300", "EXTERNAL_NON_RECOVERY"))
+        self.ledger.apply(event("withdrawal", "EXTERNAL_WITHDRAWAL", "50", "EXTERNAL_NON_RECOVERY"))
+        s = self.ledger.snapshot()
+        self.assertEqual(s.cash_balance, Dec("750"))
+        self.assertEqual(s.external_net_flows, Dec("250"))
+        self.assertEqual(s.recovery_capital, Dec("500"))
+
+    def test_forbidden_initial_winning_proceeds_rejected(self):
+        with self.assertRaises(ValueError):
+            self.ledger.apply(event("bad", "SEED", "100", "INITIAL_WIN_PROCEEDS"))
+        self.assertEqual(self.ledger.event_count, 0)
+
+    def test_duplicate_delivery_is_idempotent(self):
+        e = event("seed", "SEED", "100", "RECOVERY_EXTERNAL_SEED")
+        self.assertTrue(self.ledger.apply(e))
+        self.assertFalse(self.ledger.apply(e))
+        self.assertEqual(self.ledger.event_count, 1)
+        self.assertEqual(self.ledger.snapshot().recovery_capital, Dec("100"))
+
+    def test_event_id_collision_rejected(self):
+        self.ledger.apply(event("same", "SEED", "100", "RECOVERY_EXTERNAL_SEED"))
+        with self.assertRaises(ValueError):
+            self.ledger.apply(event("same", "SEED", "200", "RECOVERY_EXTERNAL_SEED"))
+
+    def test_commitments_reduce_available_value_not_cash(self):
+        self.ledger.apply(event("seed", "SEED", "1000", "RECOVERY_EXTERNAL_SEED"))
+        self.ledger.apply(event("lock", "COMMITMENT_ADD", "150", "RECOVERY_COMMITMENT"))
+        s = self.ledger.snapshot(Dec("-20"))
+        self.assertEqual(s.cash_balance, Dec("1000"))
+        self.assertEqual(s.available_recovery_value, Dec("830"))
+
+    def test_commitment_release_cannot_exceed_lock(self):
+        self.ledger.apply(event("lock", "COMMITMENT_ADD", "100", "RECOVERY_COMMITMENT"))
+        with self.assertRaises(ValueError):
+            self.ledger.apply(event("release", "COMMITMENT_RELEASE", "101", "RECOVERY_COMMITMENT"))
+
+    def test_seed_must_precede_recovery_operation(self):
+        self.ledger.apply(event("pnl", "REALIZED_PNL", "1", "RECOVERY_OPERATION"))
+        with self.assertRaises(ValueError):
+            self.ledger.apply(event("late-seed", "SEED", "100", "RECOVERY_EXTERNAL_SEED"))
+
+    def test_currency_and_numeric_types_are_validated(self):
+        with self.assertRaises(ValueError):
+            self.ledger.apply(event("eur", "SEED", "10", "RECOVERY_EXTERNAL_SEED", "EUR"))
+        bad = LedgerEvent("float", "SEED", 10.0, "USD", "2026-11-30T00:00:00Z", "RECOVERY_EXTERNAL_SEED")
+        with self.assertRaises(TypeError):
+            self.ledger.apply(bad)
+
+    def test_seed_and_cost_must_be_positive(self):
+        with self.assertRaises(ValueError):
+            self.ledger.apply(event("zero", "SEED", "0", "RECOVERY_EXTERNAL_SEED"))
+        with self.assertRaises(ValueError):
+            self.ledger.apply(event("negative-cost", "COST", "-1", "RECOVERY_OPERATION"))
+
+
+if __name__ == "__main__":
+    unittest.main()
