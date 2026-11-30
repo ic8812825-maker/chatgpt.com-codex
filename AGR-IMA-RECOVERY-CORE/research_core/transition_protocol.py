@@ -48,6 +48,8 @@ class TransitionProtocol:
                  max_positions: int = 5, funding_source: str = "RECOVERY_CAPITAL") -> None:
         if not isinstance(max_positions, int) or max_positions < 1:
             raise ValueError("max_positions must be a positive integer")
+        if not target_book:
+            raise ValueError("target book must contain at least one leg")
         if len(old_book) > max_positions or len(target_book) > max_positions:
             raise ValueError("old and target books must each respect max_positions")
         if funding_source != "RECOVERY_CAPITAL":
