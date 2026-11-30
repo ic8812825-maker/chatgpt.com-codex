@@ -226,6 +226,23 @@ if __name__ == "__main__":
             self.assertEqual(result.l_pre_star, Decimal("11.1"))
             self.assertEqual(result.l_post_star, Decimal("10.1"))
 
+        def test_favorable_plus_plateau_mixture_fails_robust_epsilon(self):
+            scenarios = [
+                self.scenario("favorable", 1, "0.2", "1.1", "0.9"),
+                self.scenario("plateau", 0, "0.2", "1.1", "0.9"),
+            ]
+            result = evaluate_candidate(
+                d_pre=Decimal("10"),
+                scenarios=scenarios,
+                epsilon=Decimal("0.5"),
+                delta=Decimal("0.5"),
+                budget=Decimal("20"),
+                scenario_set_verified=True,
+                candidate_set_verified=True,
+            )
+            self.assertEqual(result["decision"], "HOLD")
+            self.assertEqual(result["reason"], "ROBUST_EPS_NOT_MET")
+
         def test_old_inconsistent_example_cannot_be_encoded(self):
             # D_pre=10 and absolute L*_pre=2.1 are incompatible when
             # immediate liquidation is an admissible outcome. The model
