@@ -376,3 +376,17 @@ FT-001 завершён как спецификация. FT-002 и FT-003 ост
 
 
 - **PLAN-004.18 — Независимый interval-PnL oracle и проверка budget arithmetic.** Статус: PARTIAL. Создан отдельный `experiments/independent_oracle/interval_transition_oracle.py` вне `research_core`; он пересчитывает market PnL по exposure segments, actual deficit change, absolute pre/post worst-case loss и явную разность delta_l_worst, budget headroom, промежуточную маржу и лимит 5 позиций на конечном наборе сценариев. Синтетические проверки независимого зеркального расчёта расширены до 11 случаев; добавлены fail-closed проверки отсутствующих transition price/margin/position traces и явное поле delta_l_worst; отсутствие price trace отдельно проверено. это проверка арифметики/Fail-Closed, не доказательство полноты Ω или broker execution. Обнаружено противоречие старого примера: при D_pre=10 абсолютный L_pre*=2.10 невозможен, если немедленная ликвидация включена в Ω. Пример исправлен на L_pre*=12.00, L_post*=10.20, B=13.00. Следом — независимая exhaustive enumeration и adversarial paths.
+
+### PLAN-004.19 — Геометрия неизменной трёхпозиционной корзины T1–T2–T3
+
+Статус: PARTIAL — аналитическая формула и ограниченный ценовой участок выведены; денежная модель, маржа и VERIFIED worst-case risk не подтверждены.
+
+- Первый BUY 1.00 остаётся открытым на всём участке.
+- В T2 добавляются BUY 0.20 и SELL s∈{0.90,0.80,0.70}; позиции не закрываются на T2/T3.
+- Для A=T2−T1, y∈[0,A], K — стоимость пункта/лота: G_s(y)=K[A−(1.20−s)y].
+- Минимум на [T1,T2] достигается у T1 и равен KA(s−0.20): 0.70KA / 0.60KA / 0.50KA.
+- Условие покрытия прежнего дефицита D0 и дополнительных расходов C на всём отрезке: D0+C < KA(s−0.20).
+- Результат ограничен идеализированной линейной моделью; ниже T1 net exposure остаётся BUY и adverse loss растёт.
+- SELL 0.90 лучше только по сохранению валового PnL на откате внутри T1–T2; gross lots выше (2.10), поэтому маржа не выводится из net exposure.
+- См. experiments/FIXED_THREE_LEG_T1_T2_T3_GEOMETRY.md; PROP-20261130-013; HIST-20261130-035.
+- Следом: включить actual Bid/Ask, D0, расходы и margin schedule; сравнить VERIFIED L* трёх книг. Не переносить в research_core до независимой проверки.
