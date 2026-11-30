@@ -118,7 +118,7 @@
   - [92185fd](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/92185fd73a9281ef5db5bd9145ba0573ed656afc) — уточнить текущий статус плана;  
   - [39bece3](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/39bece34067e462f607c90506455ae928efc6701) — связать предложения с коммитами;  
   - [4a40346](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/4a403462f3d7d46cb78f87c54d67a8d5bb424192) — добавить навигацию в README;  
-  - [3cb1326](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/3cb13269b6a7853c4121577ac2d383f5f8cbc283] — зафиксировать систему в CHANGELOG;  
+  - [3cb1326](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/3cb13269b6a7853c4121577ac2d383f5f8cbc283) — зафиксировать систему в CHANGELOG;  
   - [353c9a8](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/353c9a8e13b9cdc49969834fdfcb34f071be3056) — закрепить правила в главной спецификации.
-- **Commit этой записи истории:** фиксируется commit, в котором данная запись впервые добавлена.
+- **Commit этой записи истории:** [fd80132184d36fb7af1d12763f83e4b7a9e47603](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/fd80132184d36fb7af1d12763f83e4b7a9e47603) — commit, в котором HIST-20261130-004 впервые добавлена.
 - **Следующий шаг:** PLAN-001.1 — определить Recovery Capital (R_0), его источник и условия доступности.
