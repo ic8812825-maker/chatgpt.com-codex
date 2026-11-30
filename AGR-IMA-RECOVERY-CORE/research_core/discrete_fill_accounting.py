@@ -31,6 +31,8 @@ class FillEvent:
     def __post_init__(self) -> None:
         if not self.event_id or not self.event_id.strip():
             raise ValueError("event_id must be non-empty")
+        if not self.timestamp or not self.timestamp.strip():
+            raise ValueError("timestamp must be non-empty")
         if self.action not in ("OPEN", "CLOSE", "SWAP_COST"):
             raise ValueError("unsupported action")
         if self.side not in ("BUY", "SELL"):
@@ -104,10 +106,9 @@ class DiscreteFillAccountant:
             self._events[event.event_id] = event
             return True
 
-        # CLOSE: opposite-side execution closes an existing position side.
-        close_side: Side = "BUY" if event.side == "BUY" else "SELL"
+        # CLOSE side identifies the position being closed, not the transaction side.
         remaining = event.volume
-        candidates = [i for i, lot in enumerate(self._lots) if lot.side == close_side]
+        candidates = [i for i, lot in enumerate(self._lots) if lot.side == event.side]
         if sum((self._lots[i].remaining_volume for i in candidates), Decimal("0")) < remaining:
             raise ValueError("close volume exceeds open volume on requested side")
 
