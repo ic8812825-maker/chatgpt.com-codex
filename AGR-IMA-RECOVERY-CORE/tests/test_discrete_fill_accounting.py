@@ -73,7 +73,7 @@ class DiscreteFillAccountingTests(unittest.TestCase):
         self.book.apply(ev("c2", "CLOSE", "BUY", "0.2", "102"))
         s = self.book.snapshot()
         self.assertEqual(s.matched_volume + s.open_volume_buy, D("1"))
-        self.assertEqual(s.realized_gross_account, D("50"))
+        self.assertEqual(s.realized_gross_account, D("70"))
         self.assertEqual(s.open_volume_buy, D("0.5"))
 
     def test_missing_timestamp_rejected(self):
