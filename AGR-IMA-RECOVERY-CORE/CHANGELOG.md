@@ -88,3 +88,10 @@
 - Формализованы net exposure, область допустимых цен, adverse integral и различие между net=0, остановкой риска и восстановлением Recovery Capital.
 - Добавлены PLAN-004.8–PLAN-004.11 и PLAN-005.8–PLAN-005.9; предложение PROP-20261130-009; запись HIST-20261130-014.
 - Результат аналитический и частичный: независимая верификация, исполнение, тесты и гарантия T1/T2/T3 не подтверждены.
+
+## 2026-11-30 — Дискретный учёт фактических исполнений
+
+- Добавлен FIFO accountant research_core/discrete_fill_accounting.py для частичных OPEN/CLOSE fills и отдельного учёта SWAP_COST.
+- Добавлены 9 тестовых методов для FIFO, направлений BUY/SELL, FX, расходов, идемпотентности и over-close.
+- Добавлена спецификация mathematics/DISCRETE_FILL_ACCOUNTING.md с PnL и volume identity.
+- Результат PARTIAL: тесты и CI не подтверждены запуском; интеграция с RecoveryLedger и TransitionProtocol не выполнена.
