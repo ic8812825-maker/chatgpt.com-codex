@@ -639,3 +639,16 @@
 - **Изменены:** STEP_GRID_SELECTOR_RESEARCH_SPEC.md §10.5; STEP_GRID_ADVERSARIAL_MATRIX.md §6.2; DEVELOPMENT_PLAN.md.
 - **Проверка:** логическое уточнение выведено из conservation identity; executable oracle не запускался.
 - **Следующий шаг:** сформировать численные траектории t0→t1 с adverse/flat/favorable price paths и посчитать robust interval PnL отдельно от causal transaction costs.
+
+
+### HIST-20261130-030 — Исправить budget arithmetic и добавить численный interval example
+
+- **Дата:** 2026-11-30
+- **Статус:** DONE — формула абсолютного risk budget уточнена; условный численный пример внесён.
+- **Обнаруженная ошибка:** \(L_{post}^*\) — абсолютная worst-case потеря относительно \(R_0\), поэтому сравнение \(L_{post}^*\le B_{remaining,pre}=B-L_{pre}^*\) некорректно размерностно/смыслово смешивало абсолютную потерю и свободный остаток лимита.
+- **Исправление:** проверять \(L_{post}^*\le B\); после перехода \(B_{remaining,post}=B-L_{post}^*\). Для промежуточных execution states проверять абсолютный \(L_k^*\le B\), если bound VERIFIED.
+- **Новый расчёт:** добавлен условный численный сценарий t0→t1: favorable move +1.00, transition costs 0.20, фактическое уменьшение D на 0.80; L* уменьшается с 2.10 до 1.10; ε=0.50, δ=0.50, абсолютный бюджет B=2.50. Пример проходит только при контрактно гарантированном favorable path и bounded future adverse move; plateau/adverse path отвергает переход.
+- **Формула интервала:** \(G_{market}(ω)=\\sum_k N_k(ω)\\Delta P_k(ω)\); достаточное robust условие \(\inf_ω(G_{market}(ω)-C_{transition}(ω))\\ge ε\).
+- **Изменены:** STEP_GRID_SELECTOR_RESEARCH_SPEC.md §§10.8–10.9; STEP_GRID_ADVERSARIAL_MATRIX.md §§6.4–6.5.
+- **Проверка:** арифметика примера проверена вручную; это иллюстративный синтетический сценарий, не executable test, не реальная рыночная гарантия и не PASS селектора.
+- **Следующий этап:** построить независимый executable oracle на синтетических ограниченных сценариях и отдельно доказать/опровергнуть контрактную допустимость favorable path bounds.
