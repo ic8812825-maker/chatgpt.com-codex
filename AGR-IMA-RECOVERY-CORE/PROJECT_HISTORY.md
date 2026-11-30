@@ -254,3 +254,50 @@
 - **Commit:** [b9fc1c1](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/b9fc1c1c894df50dfa22a9f7ec8996555f38e5d7).
 - **Следующий шаг:** выполнить и независимо перепроверить все тесты PnL и ledger.
 - **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
+
+
+### HIST-20261130-010 — CI и исследовательский протокол полного перехода A
+
+- **Дата и время (UTC):** 2026-11-30 14:20
+- **Статус:** PARTIAL
+- **Связанные пункты плана:** FT-004, FT-005, FT-007
+- **Связанные предложения:** PROP-20261130-008 и Core First
+- **Цель шага:** приблизить исследовательскую разработку к исполняемому алгоритмическому ядру и обеспечить повторяемый запуск тестов.
+- **Что фактически сделано:**
+  - добавлен GitHub Actions workflow для Python 3.12: compileall и unittest discovery по тестам AGR-IMA;
+  - создан research_core/transition_protocol.py — событийный протокол A: close old book → reconcile → open new book;
+  - добавлена fail-closed обработка REJECTED, UNKNOWN, некорректных action/status, повторных/конфликтных event ID и переполнения объёма;
+  - запрещено открывать новую книгу до полного закрытия старой; финансирование ограничено меткой RECOVERY_CAPITAL;
+  - добавлены 13 тестовых методов перехода A; совокупно PnL + ledger + transition содержат 35 тестовых методов;
+  - добавлена спецификация models/TRANSITION_PROTOCOL_A_V0_1.md;
+  - синхронизирован план разработки.
+- **Изменённые/созданные файлы:**
+  - .github/workflows/agr-ima-research-tests.yml;
+  - research_core/transition_protocol.py;
+  - tests/test_transition_protocol.py;
+  - models/TRANSITION_PROTOCOL_A_V0_1.md;
+  - DEVELOPMENT_PLAN.md.
+- **Проверки и результаты:**
+  - GitHub подтвердил создание/обновление файлов;
+  - содержимое workflow и тестов проверено чтением из ветки work;
+  - workflow настроен на push/pull_request/workflow_dispatch, но результат его запуска через доступные инструменты не получен;
+  - 35 тестов написаны, но успешное выполнение НЕ ПОДТВЕРЖДЕНО.
+- **Ограничения:**
+  - протокол не отправляет реальные ордера и не моделирует цены/комиссии/margin;
+  - нет lot sizing, min/max/step, tick rounding и интеграции execution events с PnL/Recovery ledger;
+  - не покрыты все брокерские сценарии timeout, partial-fill reconciliation, netting/hedging и pending orders;
+  - метка RECOVERY_CAPITAL не доказывает происхождение/физическую изоляцию средств;
+  - T1/T2/T3 не доказаны.
+- **Вывод:** создан первый исполняемый контроллер порядка полного переворота A, но он является только протоколом приёма execution events. Он не является готовым торговым алгоритмом и не определяет экономически допустимые объёмы.
+- **Commit-группа:**
+  - [14b04b0](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/14b04b08fa35ff4c7aa1982dd8606a55664bf78d) — добавить CI;
+  - [2d69145](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/2d69145d0d45217715f4ba17006b2436404ab3e0) — создать протокол перехода A;
+  - [eb1ac7b](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/eb1ac7b7d19abee2467fcbe03bb0b1e26c03a1e3) — добавить тесты протокола;
+  - [9f31d66](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/9f31d66517db8e5fc606eccecbdbbc80da391d5f) — уточнить предусловия;
+  - [4af2f86](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/4af2f861944ea12fb381f82742921210a5dfc1fb) — исправить тест отказа открытия;
+  - [ed9a18a](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/ed9a18aa67b938109d0245ae80338c45a64cac8e) — усилить проверку событий;
+  - [0e8712f](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/0e8712fe1312b6d7fddfc09fb4f263c152761459) — добавить проверки некорректных событий;
+  - [12e1804](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/12e1804d7eab3e74fcc8ac3318dadeb832cb6387) — описать протокол A;
+  - [8d3ff40](https://github.com/ic8812825-maker/chatgpt.com-codex/commit/8d3ff4025f45dcf4a91440f538719016c2971cb0) — обновить план.
+- **Следующий шаг:** получить результат CI; затем связать fills с PnL и Recovery ledger и построить виртуальный event executor.
+- **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
