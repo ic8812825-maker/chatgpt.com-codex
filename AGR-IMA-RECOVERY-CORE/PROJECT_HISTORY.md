@@ -652,3 +652,17 @@
 - **Изменены:** STEP_GRID_SELECTOR_RESEARCH_SPEC.md §§10.8–10.9; STEP_GRID_ADVERSARIAL_MATRIX.md §§6.4–6.5.
 - **Проверка:** арифметика примера проверена вручную; это иллюстративный синтетический сценарий, не executable test, не реальная рыночная гарантия и не PASS селектора.
 - **Следующий этап:** построить независимый executable oracle на синтетических ограниченных сценариях и отдельно доказать/опровергнуть контрактную допустимость favorable path bounds.
+
+
+### HIST-20261130-031 — Независимый interval oracle и исправление абсолютного risk bound
+
+- **Дата:** 2026-11-30
+- **Статус:** PARTIAL — арифметика oracle проверена на синтетических сценариях; полнота сценариев/кандидатов и исполнимость не сертифицированы.
+- **Связанные пункты:** PLAN-004.18; PROP-20261130-012; HIST-20261130-029–030.
+- **Независимо обнаруженное противоречие:** в прежнем численном примере было одновременно указано (D_pre=10.00), (L_pre^*=2.10), (B=2.50). При определении L* как абсолютной worst-case потери относительно того же R0 и включении немедленной ликвидации в Ω обязательно L_pre^*≥D_pre; следовательно, прежний пример не мог пройти корректную абсолютную budget-проверку.
+- **Исправление примера:** сохранён временной результат D_pre=10.00 → D_post=9.20 при market PnL +1.00 и затратах 0.20. При bounded adverse move 2.00: L_pre^*=12.00, L_post^*=10.20, δ-улучшение 1.80; B=13.00, budget headroom 1.00 до и 2.80 после перехода. Это условный synthetic path, не гарантия рынка.
+- **Создано:** experiments/independent_oracle/interval_transition_oracle.py вне research_core. Oracle использует Decimal, считает market PnL по exposure segments, actual deficit, absolute L* до/после, budget headroom, промежуточную маржу и позиционный лимит. При incomplete scenario/candidate declaration, UNKNOWN, margin shortfall или >5 positions работает fail-closed.
+- **Проверка:** 8 синтетических unit cases подготовлены/выполнены локально в независимом расчётном прототипе; фактический запуск именно GitHub-файла и CI ещё не подтверждён. CONDITIONAL_RECOVERY_PASS не является VERIFIED approval: полнота Ω и candidate set остаётся внешним доказательством.
+- **Изменены:** models/STEP_GRID_SELECTOR_RESEARCH_SPEC.md §10.10; experiments/STEP_GRID_ADVERSARIAL_MATRIX.md §6.4; DEVELOPMENT_PLAN.md PLAN-004.18; PROPOSALS_AND_REMARKS.md PROP-20261130-012; создан independent oracle.
+- **Следующий шаг:** проверить точный файл oracle запуском CI, расширить adversarial набор (plateau + adverse + favorable mixture, gaps, spread widening, partial fills, risk budget edge), затем реализовать независимый exhaustive candidate enumeration. Не переносить в research_core до прохождения всех критериев.
+- **Торговый допуск:** LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO.
