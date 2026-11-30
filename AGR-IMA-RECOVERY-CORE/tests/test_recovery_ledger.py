@@ -92,6 +92,20 @@ class RecoveryLedgerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.ledger.snapshot(Dec("Infinity"))
 
+    def test_conservation_failure_does_not_partially_apply_event(self):
+        # With the default Decimal precision, adding 1 to 1e28 rounds away.
+        # The later loss exposes a cash-vs-ledger mismatch; rejection must be atomic.
+        self.ledger.apply(event("large-seed", "SEED", "1e28", "RECOVERY_EXTERNAL_SEED"))
+        self.ledger.apply(event("small-external", "EXTERNAL_DEPOSIT", "1", "EXTERNAL_NON_RECOVERY"))
+        before = self.ledger.snapshot()
+        before_count = self.ledger.event_count
+
+        with self.assertRaises(AssertionError):
+            self.ledger.apply(event("precision-loss", "REALIZED_PNL", "-1e28", "RECOVERY_OPERATION"))
+
+        self.assertEqual(self.ledger.snapshot(), before)
+        self.assertEqual(self.ledger.event_count, before_count)
+
     def test_independent_conservation_oracle_on_mixed_event_stream(self):
         events = [
             event("s", "SEED", "700", "RECOVERY_EXTERNAL_SEED"),
