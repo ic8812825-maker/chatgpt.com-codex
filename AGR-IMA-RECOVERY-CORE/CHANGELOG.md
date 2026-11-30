@@ -160,3 +160,5 @@
 - Торговый допуск остаётся закрытым.
 
 - Основной commit математического результата: `eb9d7a649b18bcbdf500e4e35b678678ca37a3a9`; append-only запись: [HIST-20261130-023](PROJECT_HISTORY.md).
+
+- Исправлена LaTeX-запись раздела 14 и уточнён robust-критерий на общем reference quote snapshot; история: HIST-20261130-025; commit раздела: `53cffebd7e897f5e5ca3a19e57d551cebf29d84c`.
