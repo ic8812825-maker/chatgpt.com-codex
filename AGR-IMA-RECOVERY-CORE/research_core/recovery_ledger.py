@@ -100,31 +100,55 @@ class RecoveryLedger:
         if event.kind == "COMMITMENT_RELEASE" and event.amount > self._commitments:
             raise ValueError("commitment release exceeds outstanding commitments")
 
-        # Mutate only after all validations pass.
-        if event.kind == "SEED":
-            self._seed += event.amount
-            self._cash += event.amount
-        elif event.kind == "REALIZED_PNL":
-            self._realized_pnl += event.amount
-            self._cash += event.amount
-            self._operations_started = True
-        elif event.kind == "COST":
-            self._costs += event.amount
-            self._cash -= event.amount
-            self._operations_started = True
-        elif event.kind == "EXTERNAL_DEPOSIT":
-            self._external_net += event.amount
-            self._cash += event.amount
-        elif event.kind == "EXTERNAL_WITHDRAWAL":
-            self._external_net -= event.amount
-            self._cash -= event.amount
-        elif event.kind == "COMMITMENT_ADD":
-            self._commitments += event.amount
-        elif event.kind == "COMMITMENT_RELEASE":
-            self._commitments -= event.amount
+        # Stage the complete next state first. Decimal context rounding can make
+        # an algebraically valid conservation identity fail at runtime; such a
+        # failure must not leave partially applied balances or a consumed ID.
+        new_seed = self._seed
+        new_realized_pnl = self._realized_pnl
+        new_costs = self._costs
+        new_external_net = self._external_net
+        new_cash = self._cash
+        new_commitments = self._commitments
+        new_operations_started = self._operations_started
 
+        if event.kind == "SEED":
+            new_seed += event.amount
+            new_cash += event.amount
+        elif event.kind == "REALIZED_PNL":
+            new_realized_pnl += event.amount
+            new_cash += event.amount
+            new_operations_started = True
+        elif event.kind == "COST":
+            new_costs += event.amount
+            new_cash -= event.amount
+            new_operations_started = True
+        elif event.kind == "EXTERNAL_DEPOSIT":
+            new_external_net += event.amount
+            new_cash += event.amount
+        elif event.kind == "EXTERNAL_WITHDRAWAL":
+            new_external_net -= event.amount
+            new_cash -= event.amount
+        elif event.kind == "COMMITMENT_ADD":
+            new_commitments += event.amount
+        elif event.kind == "COMMITMENT_RELEASE":
+            new_commitments -= event.amount
+
+        new_recovery_capital = new_seed + new_realized_pnl - new_costs
+        expected_cash = new_recovery_capital + new_external_net
+        if new_cash != expected_cash:
+            raise AssertionError(
+                f"cash conservation failed: {new_cash} != {expected_cash}"
+            )
+
+        # Commit only after every staged value passes the conservation check.
+        self._seed = new_seed
+        self._realized_pnl = new_realized_pnl
+        self._costs = new_costs
+        self._external_net = new_external_net
+        self._cash = new_cash
+        self._commitments = new_commitments
+        self._operations_started = new_operations_started
         self._events[event.event_id] = event
-        self.assert_conservation()
         return True
 
     @property
