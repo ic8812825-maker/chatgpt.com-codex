@@ -90,6 +90,10 @@ class TransitionProtocolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             leg("nan", "BUY", "NaN")
 
+    def test_fixed_system_limit_cannot_be_raised(self):
+        with self.assertRaises(ValueError):
+            TransitionProtocol(self.old, self.new, max_positions=6)
+
     def test_unknown_status_spelling_fails_safe(self):
         self.protocol.begin()
         bad = ExecutionEvent("bad-status", "old-buy", "CLOSE", "DONE", Dec("1.0"))
