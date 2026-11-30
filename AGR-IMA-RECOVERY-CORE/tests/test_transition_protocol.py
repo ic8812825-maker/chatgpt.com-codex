@@ -64,10 +64,43 @@ class TransitionProtocolTests(unittest.TestCase):
         self.assertFalse(self.protocol.apply(e))
         self.assertEqual(self.protocol.remaining_old["old-buy"], Dec("0"))
 
+    def test_final_close_event_replay_after_reconciliation_is_idempotent(self):
+        self.protocol.begin()
+        self.protocol.apply(event("c1", "old-buy", "CLOSE", "FILLED", "1.0"))
+        final_close = event("c2", "old-sell", "CLOSE", "FILLED", "1.0")
+        self.assertTrue(self.protocol.apply(final_close))
+        self.assertEqual(self.protocol.phase, "OLD_BOOK_RECONCILED")
+        self.assertFalse(self.protocol.apply(final_close))
+        self.assertEqual(self.protocol.phase, "OLD_BOOK_RECONCILED")
+        self.assertEqual(self.protocol.remaining_old["old-sell"], Dec("0"))
+
+    def test_final_open_event_replay_after_complete_is_idempotent(self):
+        self.protocol.begin()
+        self.protocol.apply(event("c1", "old-buy", "CLOSE", "FILLED", "1.0"))
+        self.protocol.apply(event("c2", "old-sell", "CLOSE", "FILLED", "1.0"))
+        self.protocol.apply(event("o1", "new-buy", "OPEN", "FILLED", "0.9"))
+        final_open = event("o2", "new-sell", "OPEN", "FILLED", "0.2")
+        self.assertTrue(self.protocol.apply(final_open))
+        self.assertEqual(self.protocol.phase, "COMPLETE")
+        self.assertFalse(self.protocol.apply(final_open))
+        self.assertEqual(self.protocol.phase, "COMPLETE")
+        self.assertEqual(self.protocol.filled_new["new-sell"], Dec("0.2"))
+
     def test_event_id_collision_fails_safe(self):
         self.protocol.begin()
         self.protocol.apply(event("same", "old-buy", "CLOSE", "PARTIAL", "0.2"))
         self.assertFalse(self.protocol.apply(event("same", "old-buy", "CLOSE", "PARTIAL", "0.3")))
+        self.assertEqual(self.protocol.phase, "SAFE_HALT")
+
+    def test_event_id_collision_after_complete_fails_safe(self):
+        self.protocol.begin()
+        self.protocol.apply(event("c1", "old-buy", "CLOSE", "FILLED", "1.0"))
+        self.protocol.apply(event("c2", "old-sell", "CLOSE", "FILLED", "1.0"))
+        self.protocol.apply(event("o1", "new-buy", "OPEN", "FILLED", "0.9"))
+        final_open = event("o2", "new-sell", "OPEN", "FILLED", "0.2")
+        self.protocol.apply(final_open)
+        collision = event("o2", "new-sell", "OPEN", "FILLED", "0.1")
+        self.assertFalse(self.protocol.apply(collision))
         self.assertEqual(self.protocol.phase, "SAFE_HALT")
 
     def test_overfill_fails_safe(self):
