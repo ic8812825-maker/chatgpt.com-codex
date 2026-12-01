@@ -20,13 +20,10 @@ class PathPoint:
     estimated_exit_costs: Decimal
     swap_cashflow: Decimal = ZERO
     other_cashflow: Decimal = ZERO
-    closed_leg_exit_fx: Decimal = D("1")
 
     def validate(self) -> None:
         if self.mid <= ZERO or self.spread < ZERO or self.mark_fx <= ZERO:
             raise ValueError("mid/FX must be positive and spread non-negative")
-        if self.closed_leg_exit_fx <= ZERO:
-            raise ValueError("closed-leg exit FX must be positive")
         if self.incurred_costs < ZERO or self.estimated_exit_costs < ZERO:
             raise ValueError("costs must be non-negative")
 
@@ -55,6 +52,7 @@ def evaluate_four_leg_ledger_path(
     retained_entry: Decimal,
     aligned_entry: Decimal,
     counter_entry: Decimal,
+    closed_leg_exit_fx: Decimal,
     points: Sequence[PathPoint],
 ) -> tuple[NetPoint, ...]:
     """Evaluate the realized closed leg plus the three unchanged open legs.
@@ -68,6 +66,8 @@ def evaluate_four_leg_ledger_path(
         raise ValueError("first_move_direction must be +1 or -1")
     if p1 <= ZERO or p2 <= ZERO or k <= ZERO or p1 == p2:
         raise ValueError("p1/p2/k must be positive and p1 must differ from p2")
+    if closed_leg_exit_fx <= ZERO:
+        raise ValueError("closed-leg exit FX at T2 must be positive")
     actual_direction = 1 if p2 > p1 else -1
     if actual_direction != first_move_direction:
         raise ValueError("first_move_direction disagrees with P2-P1")
@@ -96,7 +96,8 @@ def evaluate_four_leg_ledger_path(
             + aligned_sign * D("0.20") * (aligned_liquidation - aligned_entry)
             + counter_sign * D("0.90") * (counter_liquidation - counter_entry)
         ) * k * point.mark_fx
-        realized_closed = closed_gross_quote * point.closed_leg_exit_fx
+        # The T2 realized leg is converted once at its close-time FX, not re-marked.
+        realized_closed = closed_gross_quote * closed_leg_exit_fx
         gross = realized_closed + floating_quote
         net = (
             gross - point.incurred_costs - point.estimated_exit_costs
@@ -144,7 +145,7 @@ def demo() -> None:
         PathPoint("H2", D("112"), D("0.02"), D("1"), D("4"), D("0.3")),
         PathPoint("H3", D("113"), D("0.02"), D("1"), D("1.3"), D("0.3")),
     )
-    path = evaluate_four_leg_ledger_path(1, p1, p2, k, p1, p2, p2, rows)
+    path = evaluate_four_leg_ledger_path(1, p1, p2, k, p1, p2, p2, D("1"), rows)
     extrema = inspect_extrema(path)
     assert path[-1].gross > path[0].gross
     assert extrema.minimum.label == "H2"
