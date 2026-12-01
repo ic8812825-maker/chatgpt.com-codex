@@ -145,6 +145,26 @@ class NetLedger:
     other_fees: tuple[Fee, ...] = ()
     other_cashflow_account: Decimal = ZERO
 
+    def validate_t2_three_leg_book(self, first_move_direction: int) -> None:
+        """Validate the exact T2 book without placing or modifying any orders."""
+        if first_move_direction not in (-1, 1):
+            raise ValueError("first_move_direction must be +1 or -1")
+        expected_aligned = Side.BUY if first_move_direction == 1 else Side.SELL
+        expected_counter = Side.SELL if first_move_direction == 1 else Side.BUY
+        if len(self.closed_legs) != 1 or len(self.open_legs) != 3:
+            raise ValueError("T2 book requires one closed original leg and exactly three open legs")
+        closed = self.closed_legs[0]
+        if closed.entry.side is not expected_counter or closed.entry.lots != D("1.00"):
+            raise ValueError("T2 closed leg must be the losing original 1.00 opposite-side leg")
+        expected = (
+            (expected_aligned, D("1.00")),
+            (expected_aligned, D("0.20")),
+            (expected_counter, D("0.90")),
+        )
+        actual = tuple((leg.entry.side, leg.entry.lots) for leg in self.open_legs)
+        if actual != expected:
+            raise ValueError(f"Unexpected T2 open book: {actual!r}; expected {expected!r}")
+
     def snapshot(self) -> NetSnapshot:
         if not self.open_legs:
             raise ValueError("At least one open leg is required for a liquidation snapshot")
@@ -268,6 +288,7 @@ def demo_four_branches() -> None:
             expected_exit_commission=_fee("0.18"),
         )
         ledger = NetLedger((closed,), (retained, aligned, counter))
+        ledger.validate_t2_three_leg_book(s)
         snap = ledger.snapshot()
         assert snap.net_liquidation_estimate_account < snap.realized_gross_account + snap.floating_liquidation_gross_account
         assert len(ledger.open_legs) == 3
