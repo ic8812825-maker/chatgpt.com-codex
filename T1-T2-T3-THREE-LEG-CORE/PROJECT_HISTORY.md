@@ -303,8 +303,9 @@
   2. BUY маркируется по Bid, SELL — по Ask; PnL котируемой валюты конвертируется по отдельному FX для момента реализации/оценки.
   3. Разделены net_liquidation_estimate и actual_full_close: прогнозная exit commission заменяется фактической комиссией и фактическим fill при полном закрытии.
   4. Spread остаётся в фактических fills и ликвидационных котировках; slippage считается только для аудита относительно executable reference и не вычитается второй раз.
-  5. Добавлены синтетические тесты tests/test_plan011_net_ledger.py для Bid/Ask, spread, FX/fees/swap, slippage, направлений обеих веток, actual close и невалидных котировок.
-  6. Исправлен знак slippage-аудита отдельно для entry и exit fills; вызовы аудита сверены по ролям.\n  7. Добавлен валидатор точной T2-книги: одна закрытая исходная нога 1.00 и ровно три открытые ноги 1.00/0.20/0.90 с правильными BUY/SELL сторонами в каждой ветке. Добавлен tests/__init__.py для unittest discovery.
+  5. Добавлены 9 синтетических test methods в tests/test_plan011_net_ledger.py для Bid/Ask, spread, FX/fees/swap, slippage, направлений обеих веток, exact T2 book, actual close и невалидных котировок.
+  6. Исправлен знак slippage-аудита отдельно для entry и exit fills; вызовы аудита сверены по ролям.
+  7. Добавлен валидатор точной T2-книги: одна закрытая исходная нога 1.00 и ровно три открытые ноги 1.00/0.20/0.90 с правильными BUY/SELL сторонами в каждой ветке. Добавлен tests/__init__.py для unittest discovery.
 - Файлы: reports/PLAN-011_PARAMETERIZED_NET_LEDGER.md; verification/plan011_net_ledger.py; tests/test_plan011_net_ledger.py; DEVELOPMENT_PLAN.md; CHANGELOG.md; README.md.
 - Проверки: файлы повторно прочитаны из GitHub; статический просмотр выявил и исправил неуказанную роль entry/exit в нескольких slippage audit вызовах. Фактический запуск Python/Unit tests не состоялся в этой среде; PASS не заявляется.
 - Ограничения: нет брокерских параметров, временных рядов Bid/Ask/FX, actual fills, contract/tick values, fee schedule, margin/stop-out или account-wide BE. Не является broker-verified.
