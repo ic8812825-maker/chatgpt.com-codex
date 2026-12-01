@@ -2,7 +2,7 @@
 - PLAN-011: добавлена параметрическая Decimal net-ledger модель с реализованным PnL закрытой ноги, floating PnL трёх открытых ног по Bid/Ask, FX, комиссиями, swap, оценочными и фактическими exit costs.
 - Зафиксировано правило: spread уже отражён в исполнимых fill/liq prices; slippage — диагностический audit по reference executable quote, не повторное списание.
 - Разделены net liquidation estimate и actual full-close result.
-- Добавлен набор синтетических тестов; их запуск пока не подтверждён (NOT EXECUTED).
+- Добавлен набор синтетических тестов и строгий валидатор точной T2-книги (одна закрытая нога, три открытые 1.00/0.20/0.90); каталог tests подготовлен для unittest discovery. Запуск тестов пока не подтверждён (NOT EXECUTED).
 - Реальные брокерские параметры, margin, stop-out и live execution не проверялись; REAL_TRADING_ALLOWED=NO.
 
 ## 1.7.0 — 2026-12-02
