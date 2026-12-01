@@ -71,6 +71,24 @@ class Plan011NetLedgerTests(unittest.TestCase):
             self.assertEqual(legs[1].entry.side, aligned)
             self.assertEqual(legs[2].entry.side, counter)
 
+    def test_t2_book_validator_enforces_exact_three_leg_contract(self):
+        for direction in (1, -1):
+            aligned = Side.BUY if direction == 1 else Side.SELL
+            counter = Side.SELL if direction == 1 else Side.BUY
+            closed = ClosedLeg(
+                fill(counter, "1", "100"),
+                fill(counter, "1", "110" if direction == 1 else "90"),
+            )
+            open_legs = (
+                OpenLeg(fill(aligned, "1", "100"), D("99"), D("101"), D("1")),
+                OpenLeg(fill(aligned, "0.2", "100"), D("99"), D("101"), D("1")),
+                OpenLeg(fill(counter, "0.9", "100"), D("99"), D("101"), D("1")),
+            )
+            NetLedger((closed,), open_legs).validate_t2_three_leg_book(direction)
+        wrong = NetLedger((), (OpenLeg(fill(Side.BUY, "1", "100"), D("99"), D("101"), D("1")),))
+        with self.assertRaises(ValueError):
+            wrong.validate_t2_three_leg_book(1)
+
     def test_actual_full_close_uses_actual_exit_fee_not_estimate(self):
         buy = OpenLeg(
             fill(Side.BUY, "1", "100", commission="1"),
