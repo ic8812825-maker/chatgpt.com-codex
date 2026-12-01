@@ -114,7 +114,7 @@ def check_falling_branch() -> None:
         close(restricted, 0.70 * K * y, "falling restricted bucket")
         close(l1 + l2 + l3, full, "falling leg sum")
         assert y < B
-    h = 1e-5
+    h = 1.0
     g0 = post_t2_fall(0.0)[3]
     gh = post_t2_fall(h)[3]
     r0 = post_t2_fall(0.0)[4]
