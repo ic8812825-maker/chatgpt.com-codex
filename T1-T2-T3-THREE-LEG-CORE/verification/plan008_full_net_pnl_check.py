@@ -11,7 +11,7 @@ def ledger(s,x):
 checks=0
 for s in (-1,1):
     q_directional=1.00+0.20-0.90
-    q_market=s*1.00-s*0.20+s*0.90
+    q_market=s*(1.00-0.70)
     assert isclose(q_directional,0.30)
     assert isclose(q_market,0.30*s)
     assert isclose(q_market,s*q_directional)
