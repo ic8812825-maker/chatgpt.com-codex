@@ -326,3 +326,20 @@
 - Ограничения: synthetic-only, не broker-verified; нет конкретных contract specs, реальных котировок, FX/fees/swap schedules, margin или stop-out.
 - Scope: только T1-T2-T3-THREE-LEG-CORE/; позиции и объёмы не менялись; REAL_TRADING_ALLOWED=NO.
 - Следующий шаг: получить фактический запуск Python/unittest, затем проверить внутренние net-экстремумы на adversarial рядах без предположения gross-монотонности.
+
+
+## HIST-20261202-020 — Анализ внутренних net-экстремумов PLAN-013
+
+- Дата: 2026-12-02.
+- Статус: PARTIAL — анализатор и синтетические тесты добавлены; NOT EXECUTED; broker validation NOT_ESTABLISHED.
+- План: PLAN-013.
+- Цель: проверить, способны ли переменные Bid/Ask, FX, начисленные/ожидаемые расходы, swap и прочие cashflows создавать внутренние net экстремумы при монотонном gross.
+- Добавлен verification/plan013_net_path_extrema.py: Decimal-based evaluator трёх неизменных открытых ног плюс realized gross закрытой в T2 ноги; BUY ликвидируется по Bid, SELL по Ask; расходы и денежные потоки вводятся по временным точкам.
+- Выведено дискретное тождество ΔN=ΔG−ΔC_inc−ΔC_exit+ΔS+ΔO. Строгий внутренний минимум определяется сменой знака приращений net с отрицательного на положительное; максимум — с положительного на отрицательное.
+- Синтетический контрпример демонстрирует растущий gross и внутренний минимум net при локальном скачке incurred costs. Это только математическая иллюстрация, не рыночная статистика.
+- Добавлены 7 test methods: net trough при монотонном gross; зеркальная нисходящая ветка; отсутствие экстремумов при постоянных параметрах; несколько строгих zero-crossings; отказ некорректного направления/отрицательных costs; тождество ΔN; обе ветки разворота к T3.
+- Добавлен reports/PLAN-013_NET_PATH_EXTREMA.md; обновлены DEVELOPMENT_PLAN.md, CHANGELOG.md, README.md.
+- Проверки: файлы записаны в GitHub; тесты не запускались, PASS не заявляется.
+- Ограничения: synthetic-only; нет instrument/broker specs, реальных quotes, fees/swap schedule, slippage, margin/stop-out и account-wide BE. Не broker-verified.
+- Scope: только T1-T2-T3-THREE-LEG-CORE/; три позиции и их размеры не менялись; REAL_TRADING_ALLOWED=NO.
+- Следующий шаг: фактически запустить тесты PLAN-011—013; затем получить contract specs и построить bounded sensitivity/risk model.
