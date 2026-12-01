@@ -63,7 +63,7 @@ def check_pre_t2() -> None:
         q = A * i / 10_000
         l1, full, residual = pre_t2(q)
         close(full, K * q, "pre-T2 full book")
-        close(residual, H - K * q, "pre-T2 full residual")
+        close(residual, H_RISE - K * q, "pre-T2 full residual")
         # There are no L2/L3 trades on this interval.
         assert math.isfinite(l1)
     close(pre_t2(0.0)[1], 0.0, "T1 PnL")
