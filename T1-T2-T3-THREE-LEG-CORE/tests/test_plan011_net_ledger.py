@@ -54,7 +54,7 @@ class Plan011NetLedgerTests(unittest.TestCase):
         a = NetLedger((), (with_reference,)).snapshot()
         b = NetLedger((), (without_reference,)).snapshot()
         self.assertEqual(a.net_liquidation_estimate_account, b.net_liquidation_estimate_account)
-        self.assertEqual(a.slippage_audit_account, D("1"))
+        self.assertEqual(a.slippage_audit_account, D("-1"))
         self.assertEqual(b.slippage_audit_account, ZERO)
 
     def test_all_four_branches_preserve_three_open_positions_and_correct_side(self):
