@@ -70,7 +70,7 @@
 
 ## 1.2.1 — 2026-12-02
 - PLAN-012 PARTIAL: усилен валидатор T2 — закрытая исходная нога должна иметь отрицательный realized gross PnL; прибыльная/нулевая нога отклоняется.
-- Добавлены 4 синтетических теста: profitable-close rejection, равенство estimate/actual close при одинаковых quotes/FX/fees, обе ветки с искусственными рядами Bid/Ask/FX и отклонение неполных/неверных exit fills; всего 13 test methods.
+- Добавлены 5 синтетических тестов: profitable-close rejection, равенство estimate/actual close при одинаковых quotes/FX/fees, обе ветки с искусственными рядами Bid/Ask/FX и отклонение неполных/неверных exit fills; всего 14 test methods; валидатор дополнительно проверяет корректность Bid/Ask и mark FX всех трёх открытых ног.
 - Добавлен отчёт PLAN-012. Фактический запуск Python/unittest не выполнен; PASS не заявляется, broker validation NOT_ESTABLISHED.
 - Только исследовательские проверки; структура трёх позиций и REAL_TRADING_ALLOWED=NO не менялись.
 
