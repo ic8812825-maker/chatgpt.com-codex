@@ -175,7 +175,7 @@ class NetLedger:
         slippage_audit = (
             sum((leg.entry.slippage_pnl_audit(is_entry=True) for leg in self.closed_legs), ZERO)
             + sum((leg.exit.slippage_pnl_audit(is_entry=False) for leg in self.closed_legs), ZERO)
-            + sum((leg.entry.slippage_pnl_audit() for leg in self.open_legs), ZERO)
+            + sum((leg.entry.slippage_pnl_audit(is_entry=True) for leg in self.open_legs), ZERO)
         )
 
         net = (
@@ -224,7 +224,7 @@ class NetLedger:
         entry_slippage = (
             sum((leg.entry.slippage_pnl_audit() for leg in self.closed_legs), ZERO)
             + sum((leg.entry.slippage_pnl_audit() for leg in self.open_legs), ZERO)
-            + sum((leg.exit.slippage_pnl_audit() for leg in self.closed_legs), ZERO)
+            + sum((leg.exit.slippage_pnl_audit(is_entry=False) for leg in self.closed_legs), ZERO)
         )
         swaps = (
             sum((leg.swap_cashflow_account for leg in self.closed_legs), ZERO)
