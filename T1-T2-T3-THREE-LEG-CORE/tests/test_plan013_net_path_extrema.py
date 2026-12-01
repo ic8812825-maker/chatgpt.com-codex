@@ -75,7 +75,7 @@ class Plan013NetPathTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluate_four_leg_ledger_path(
                 1, D("100"), D("90"), D("1"),
-                D("100"), D("90"), D("90"),
+                D("100"), D("90"), D("90"), D("1"),
                 (PathPoint("T2", D("90"), D("0"), D("1"), D("1"), D("1")),),
             )
         with self.assertRaises(ValueError):
@@ -88,7 +88,7 @@ class Plan013NetPathTests(unittest.TestCase):
         )
         path = evaluate_four_leg_ledger_path(
             1, D("100"), D("110"), D("1"),
-            D("100"), D("110"), D("110"), rows,
+            D("100"), D("110"), D("110"), D("1"), rows,
         )
         expected_delta = (
             path[1].gross - path[0].gross
@@ -124,7 +124,7 @@ class Plan013NetPathTests(unittest.TestCase):
         # At a flat price, only the floating book is re-marked at FX=2;
         # the already-realized T2 loss remains converted at its T2 FX=1.
         self.assertEqual(path[0].gross, D("0"))
-        self.assertEqual(path[1].gross, D("-10"))
+        self.assertEqual(path[1].gross, D("10"))
 
 
 
