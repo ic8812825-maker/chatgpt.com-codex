@@ -136,7 +136,11 @@ Reference должна быть именно исполнимой стороно
 - verification/plan011_net_ledger.py — Decimal-based модель закрытых и открытых ног, Fee/FX, Bid/Ask liquidation, swap, ожидаемых exit fees, actual full close и slippage audit;
 - tests/test_plan011_net_ledger.py — синтетические тесты направления ликвидации, spread, FX/fees/swap, отсутствия двойного вычитания slippage, четырёх ориентаций, actual full close и проверки некорректных котировок.
 
-Добавлен validate_t2_three_leg_book(first_move_direction), который проверяет одну закрытую исходную ногу и точную открытую книгу: 1.00 + 0.20 в направлении первого движения и 0.90 против него. Он не размещает и не меняет ордера.\n\nКоманды для запуска из корня checkout:\n\n    python3 verification/plan011_net_ledger.py\n    python3 -m unittest discover -s tests -t . -p 'test_plan011_net_ledger.py'\n\n**Статус тестов: NOT EXECUTED в этой среде.** Файлы созданы в GitHub, но локальный запуск из checkout и CI-run не подтверждены. Наличие тестового файла не означает, что тесты прошли.
+Добавлен validate_t2_three_leg_book(first_move_direction), который проверяет одну закрытую исходную ногу и точную открытую книгу: 1.00 + 0.20 в направлении первого движения и 0.90 против него. Он не размещает и не меняет ордера.
+
+Команды для запуска из корня checkout:
+
+    python3 verification/plan011_net_ledger.py\n    python3 -m unittest discover -s tests -t . -p 'test_plan011_net_ledger.py'\n\n**Статус тестов: NOT EXECUTED в этой среде.** Файлы созданы в GitHub, но локальный запуск из checkout и CI-run не подтверждены. Наличие тестового файла не означает, что тесты прошли.
 
 ## 11. Ограничения
 
