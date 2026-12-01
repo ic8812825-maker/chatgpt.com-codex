@@ -140,7 +140,10 @@ Reference должна быть именно исполнимой стороно
 
 Команды для запуска из корня checkout:
 
-    python3 verification/plan011_net_ledger.py\n    python3 -m unittest discover -s tests -t . -p 'test_plan011_net_ledger.py'\n\n**Статус тестов: NOT EXECUTED в этой среде.** Файлы созданы в GitHub, но локальный запуск из checkout и CI-run не подтверждены. Наличие тестового файла не означает, что тесты прошли.
+    python3 verification/plan011_net_ledger.py
+    python3 -m unittest discover -s tests -t . -p 'test_plan011_net_ledger.py'
+
+**Статус тестов: NOT EXECUTED в этой среде.** Файлы созданы в GitHub, но локальный запуск из checkout и CI-run не подтверждены. Наличие тестового файла не означает, что тесты прошли.
 
 ## 11. Ограничения
 
