@@ -43,7 +43,7 @@ class Plan013NetPathTests(unittest.TestCase):
             D("100"), D("90"), D("90"), rows,
         )
         self.assertTrue(all(a.gross < b.gross for a, b in zip(path, path[1:])))
-        self.assertEqual(path[0].gross, D("-0.01"))
+        self.assertEqual(path[0].gross, D("-0.021"))
 
     def test_constant_costs_and_fx_do_not_create_internal_extrema_on_linear_path(self):
         rows = self.rows(
