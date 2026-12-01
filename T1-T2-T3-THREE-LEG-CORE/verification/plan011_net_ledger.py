@@ -161,6 +161,8 @@ class NetLedger:
             raise ValueError("T2 closed leg must be the losing original 1.00 opposite-side leg")
         if closed.gross_realized_account() >= ZERO:
             raise ValueError("T2 closed original leg must have a realized gross loss")
+        for leg in self.open_legs:
+            leg.validate()
         expected = (
             (expected_aligned, D("1.00")),
             (expected_aligned, D("0.20")),
