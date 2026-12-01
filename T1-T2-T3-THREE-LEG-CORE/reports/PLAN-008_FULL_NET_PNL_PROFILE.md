@@ -21,8 +21,9 @@
 Для P=P2+x:
 - R_close=−K·A;
 - F_keep=K·s·(P−P1)=K·(A+s·x);
-- F_020=K·(−0.70s)·x, поскольку обе новые позиции открыты по P2 и их signed lots суммируются в −0.70s;
-- F_new,aggregate=−0.70K·s·x.
+- F_020=+0.20K·s·x для ноги объёмом 0.20;
+- F_090=−0.90K·s·x для ноги объёмом 0.90;
+- F_new,aggregate=F_020+F_090=−0.70K·s·x.
 
 Полный gross ledger:
 G(P)=R_close+F_keep+F_new,aggregate
