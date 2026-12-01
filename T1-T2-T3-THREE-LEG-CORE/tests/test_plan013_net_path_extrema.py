@@ -13,7 +13,7 @@ class Plan013NetPathTests(unittest.TestCase):
         return tuple(
             PathPoint(
                 f"P{i}", D(mid), D(spread), D(fx),
-                D(cost), D("0.3"), D("0"), D("0"), D(fx),
+                D(cost), D("0.3"), D("0"), D("0"),
             )
             for i, (mid, cost) in enumerate(zip(mids, costs))
         )
@@ -25,7 +25,7 @@ class Plan013NetPathTests(unittest.TestCase):
         )
         path = evaluate_four_leg_ledger_path(
             1, D("100"), D("110"), D("1"),
-            D("100"), D("110"), D("110"), rows,
+            D("100"), D("110"), D("110"), D("1"), rows,
         )
         self.assertTrue(all(a.gross < b.gross for a, b in zip(path, path[1:])))
         extrema = inspect_extrema(path)
@@ -40,7 +40,7 @@ class Plan013NetPathTests(unittest.TestCase):
         )
         path = evaluate_four_leg_ledger_path(
             -1, D("100"), D("90"), D("1"),
-            D("100"), D("90"), D("90"), rows,
+            D("100"), D("90"), D("90"), D("1"), rows,
         )
         self.assertTrue(all(a.gross < b.gross for a, b in zip(path, path[1:])))
         self.assertEqual(path[0].gross, D("-0.021"))
@@ -52,7 +52,7 @@ class Plan013NetPathTests(unittest.TestCase):
         )
         path = evaluate_four_leg_ledger_path(
             1, D("100"), D("110"), D("1"),
-            D("100"), D("110"), D("110"), rows,
+            D("100"), D("110"), D("110"), D("1"), rows,
         )
         extrema = inspect_extrema(path)
         self.assertEqual(extrema.local_minima, ())
@@ -83,8 +83,8 @@ class Plan013NetPathTests(unittest.TestCase):
 
     def test_gross_to_net_step_identity_includes_every_cashflow_component(self):
         rows = (
-            PathPoint("T2", D("110"), D("0.02"), D("1"), D("1"), D("0.3"), D("0"), D("0"), D("1")),
-            PathPoint("T3", D("109"), D("0.06"), D("1.1"), D("2"), D("0.4"), D("-0.2"), D("0.1"), D("1.1")),
+            PathPoint("T2", D("110"), D("0.02"), D("1"), D("1"), D("0.3"), D("0"), D("0")),
+            PathPoint("T3", D("109"), D("0.06"), D("1.1"), D("2"), D("0.4"), D("-0.2"), D("0.1")),
         )
         path = evaluate_four_leg_ledger_path(
             1, D("100"), D("110"), D("1"),
@@ -105,10 +105,26 @@ class Plan013NetPathTests(unittest.TestCase):
             rows = self.rows(mids, ("1", "1", "1", "1"))
             path = evaluate_four_leg_ledger_path(
                 direction, D(p1), D(p2), D("1"),
-                D(p1), D(p2), D(p2), rows,
+                D(p1), D(p2), D(p2), D("1"), rows,
             )
             self.assertTrue(all(a.gross > b.gross for a, b in zip(path, path[1:])))
             self.assertEqual(len(path), 4)
+
+
+
+    def test_closed_leg_fx_is_fixed_at_t2_not_revalued_with_later_mark_fx(self):
+        rows = (
+            PathPoint("T2", D("110"), D("0"), D("1"), D("0"), D("0")),
+            PathPoint("T3", D("110"), D("0"), D("2"), D("0"), D("0")),
+        )
+        path = evaluate_four_leg_ledger_path(
+            1, D("100"), D("110"), D("1"),
+            D("100"), D("110"), D("110"), D("1"), rows,
+        )
+        # At a flat price, only the floating book is re-marked at FX=2;
+        # the already-realized T2 loss remains converted at its T2 FX=1.
+        self.assertEqual(path[0].gross, D("0"))
+        self.assertEqual(path[1].gross, D("-10"))
 
 
 
