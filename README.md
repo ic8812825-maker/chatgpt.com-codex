@@ -1,27 +1,26 @@
-# work
+# T1–T2–T3 Three-Leg Core
 
-Внутри репозитория создан отдельный проект:
+> **Нормативное исправление PLAN-007 (2026-12-01):** исходная книга в T1 — одновременно BUY 1.00 и SELL 1.00. T2 может быть выше или ниже T1. При T2 выше T1 закрывается убыточный SELL 1.00 и сохраняется BUY 1.00; при T2 ниже T1 закрывается убыточный BUY 1.00 и сохраняется SELL 1.00. В T2 открываются две новые позиции объёмов 0.20 и 0.90. После их исполнения остаются три открытые ноги без закрытий/изменений/переоткрытий до T3 включительно. Полный результат включает realized PnL закрытой ноги, floating PnL открытых ног и все расходы без двойного учёта. T3 включён; за T3 не выходим. Расстояния T1–T2 и T2–T3 — параметры.
+>
+> **Направления T2-ног подтверждены:** при T2 выше T1 открываются BUY 0.20 + SELL 0.90; при T2 ниже T1 — зеркально SELL 0.20 + BUY 0.90. После T2 суммарная signed exposure равна +0.30 лота для первого восходящего участка и −0.30 лота для первого нисходящего участка. Старые формулы с одним BUY в T1 не доказывают новую конструкцию.
 
-- `Adaptive-Lock-Expansion-ALE` — `Adaptive Lock Expansion (ALE)`.
+---
 
-Для ALE используется только одна выделенная ветка проекта: `ale` (опубликована в GitHub-репозитории).
+**Статус:** RESEARCH ONLY · **Ветка:** work · **REAL_TRADING_ALLOWED=NO**
 
-## MQL5 проекты
+## Нормативная последовательность
+1. T1: открыть замок BUY 1.00 + SELL 1.00.
+2. T2 выше T1: закрыть убыточный SELL 1.00, оставить BUY 1.00. T2 ниже T1: закрыть убыточный BUY 1.00, оставить SELL 1.00.
+3. В T2 открыть BUY 0.20 + SELL 0.90 при T2>T1; при T2<T1 открыть зеркально SELL 0.20 + BUY 0.90.
+4. После подтверждения обоих fills три позиции неизменны до T3 включительно. За T3 текущий анализ не продолжается.
+5. Прибыльность определяется по полному net ledger: реализованный PnL + плавающий PnL − расходы + начисленные доходы/swap.
 
-- [MinusLock BigHarvest EA](MinusLock_BigHarvest_EA/) — MQL5-советник для разруливания минусовой позиции через Big-Harvest, реализованный на основе `manual/big_harvest_system_manual_ru.md`.
+## Текущий план
+- PLAN-007: [Отчёт](reports/PLAN-007_CORRECTED_INITIAL_LOCK_LIFECYCLE.md), [проверка](verification/plan007_corrected_lock_lifecycle_check.py).
+- PLAN-008: [Полный параметрический PnL-профиль](reports/PLAN-008_FULL_NET_PNL_PROFILE.md), [проверка](verification/plan008_full_net_pnl_check.py).
+- PLAN-001—006 относятся к прежней неполной модели (один BUY в T1). Их выводы требуют повторной проверки и не переносятся автоматически на исходный замок.
 
-## Мануалы
+## Карта проекта
+contracts/ — нормативные правила; mathematics/ — формулы; models/ — состояния; experiments/ — сценарии; counterexamples/ — контрпримеры; verification/ — проверки; reports/ — отчёты; diagrams/ — схемы; implementation/ — только будущая реализация после математического допуска.
 
-- [Адаптивная Самосжимающаяся Система Разруливания Минусового Замка](manual/adaptive_self_compressing_minus_lock_manual_ru.md) — полный русский мануал по логике Big/Small, самосжатию хвоста, резерву, марже и аварийным режимам.
-- [MinusLock SelfCompressing BigSmall v2](MinusLock_SelfCompressing_BigSmall_v2.xlsx) — новый Excel-калькулятор v2 с листами Settings, Calculator, Trend_UP, Trend_DOWN, Risk_Analysis, Tests, Manual и Examples.
-- [TEST_REPORT MinusLock SelfCompressing BigSmall v2](TEST_REPORT_MinusLock_SelfCompressing_BigSmall_v2.md) — подробный отчёт тестирования Excel-калькулятора v2.
-
-## Отчёты тестирования
-
-- [Big-Harvest MQL5 EA final local verification](reports/tests/big_harvest_ea_final_report.md) — локальный отчёт статических и математических проверок советника; MetaEditor/Strategy Tester требуют отдельного запуска на Windows/MetaTrader.
-
-## Small-at-Far Scenario
-
-Small-сценарий больше не исполняется сразу при первом движении в сторону Small. Если Small достиг защитного движения, советник переводит цикл в `STATE_WAIT_SMALL_TO_FAR` и ждёт, пока текущая цена дойдёт до цены открытия старого `Far` с учётом `SmallFarTouchOffsetPoints`. Для `Small=BUY` условие касания: `CurrentPrice >= OldFarOpenPrice + offset`; для `Small=SELL`: `CurrentPrice <= OldFarOpenPrice - offset`.
-
-После касания старого Far выполняется `ProcessSmallAtFarTouch`: Small закрывается на 100%, старый Far закрывается на 100%, Big закрывается только на `CloseBigOnSmall`, а остаток Big становится новым Far. Затем обязательно сначала проверяется `FinalCloseAllowed` для нового Far. Если резерва хватает, новый Far закрывается полностью и состояние становится `STATE_CLOSED_PROFIT`; если резерва не хватает, только тогда открывается новый Big/Small от нового Far. В нормальном Small-at-Far сценарии `DUAL_TAIL` не должен появляться, потому что старый Far ликвидируется до назначения нового Far.
+LIVE_TRADING_APPROVAL=CLOSED; REAL_TRADING_ALLOWED=NO; PRODUCTION_READY=NOT_ESTABLISHED.
