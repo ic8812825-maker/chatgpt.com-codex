@@ -19,7 +19,8 @@ B = 100.0
 K = 2.5
 D = 120.0
 C = 5.0
-H = D + C
+H_RISE = D + C + 175.0  # Must exceed K*A to exercise a positive upward BE distance.
+H_FALL = D + C  # Chosen below 0.70*K*B to exercise restricted recovery before T3.
 N_RISE = 50_001
 N_FALL = 10_001
 
@@ -32,7 +33,7 @@ def close(actual: float, expected: float, label: str) -> None:
 def pre_t2(q: float) -> tuple[float, float, float]:
     """Only L1 exists before T2; L2/L3 are not zero-valued open trades."""
     l1 = K * q
-    return l1, l1, H - l1
+    return l1, l1, H_RISE - l1
 
 
 def post_t2_rise(x: float) -> tuple[float, float, float, float, float]:
@@ -99,8 +100,8 @@ def check_rising_branch() -> None:
     close((gh - g0) / h, 0.30 * K, "rising full slope")
     close((rh - r0) / h, -0.70 * K, "rising restricted slope")
     # FULL-BOOK BE is conditional on H > K*A; this test fixture is above T2 BE.
-    x_be = (H - K * A) / (0.30 * K)
-    close(H - K * (A + 0.30 * x_be), 0.0, "rising full-book residual at BE")
+    x_be = (H_RISE - K * A) / (0.30 * K)
+    close(H_RISE - K * (A + 0.30 * x_be), 0.0, "rising full-book residual at BE")
     assert x_be > 0.0
 
 
@@ -121,14 +122,14 @@ def check_falling_branch() -> None:
     close((gh - g0) / h, -0.30 * K, "falling full slope")
     close((rh - r0) / h, 0.70 * K, "falling restricted slope")
     # Restricted recovery reaches zero strictly before T3 only for H < 0.70*K*B.
-    y_be = H / (0.70 * K)
-    assert H < 0.70 * K * B
+    y_be = H_FALL / (0.70 * K)
+    assert H_FALL < 0.70 * K * B
     assert 0.0 < y_be < B
-    close(H - 0.70 * K * y_be, 0.0, "restricted residual at BE")
+    close(H_FALL - 0.70 * K * y_be, 0.0, "restricted residual at BE")
     # FULL-BOOK residual can re-cross zero on the fall only if this level is < B.
-    y_rebreak = (K * A - H) / (0.30 * K)
+    y_rebreak = (K * A - H_FALL) / (0.30 * K)
     if 0.0 < y_rebreak < B:
-        close(H - K * A + 0.30 * K * y_rebreak, 0.0, "full-book rebreak")
+        close(H_FALL - K * A + 0.30 * K * y_rebreak, 0.0, "full-book rebreak")
 
 
 def check_geometry_boundary() -> None:
