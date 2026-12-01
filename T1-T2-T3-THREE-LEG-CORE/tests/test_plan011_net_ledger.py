@@ -117,5 +117,102 @@ class Plan011NetLedgerTests(unittest.TestCase):
             bad.validate()
 
 
+    def test_t2_validator_rejects_a_closed_leg_that_was_not_losing(self):
+        for direction in (1, -1):
+            aligned = Side.BUY if direction == 1 else Side.SELL
+            counter = Side.SELL if direction == 1 else Side.BUY
+            profitable_close = ClosedLeg(
+                fill(counter, "1", "100"),
+                fill(counter, "90" if direction == 1 else "110"),
+            )
+            open_legs = (
+                OpenLeg(fill(aligned, "1", "100"), D("99"), D("101"), D("1")),
+                OpenLeg(fill(aligned, "0.2", "100"), D("99"), D("101"), D("1")),
+                OpenLeg(fill(counter, "0.9", "100"), D("99"), D("101"), D("1")),
+            )
+            with self.assertRaises(ValueError):
+                NetLedger((profitable_close,), open_legs).validate_t2_three_leg_book(direction)
+
+    def test_estimated_liquidation_equals_actual_close_at_identical_quotes_fx_and_fees(self):
+        closed = ClosedLeg(
+            fill(Side.SELL, "1", "100", commission="0.2"),
+            fill(Side.SELL, "1", "110", commission="0.3"),
+        )
+        entries = (
+            fill(Side.BUY, "1", "100", commission="0.2"),
+            fill(Side.BUY, "0.2", "110.1", commission="0.04"),
+            fill(Side.SELL, "0.9", "109.9", commission="0.18"),
+        )
+        bid, ask, fx = D("112.3"), D("112.5"), D("1.25")
+        exit_fee = Fee(D("0.15"), D("1.1"))
+        open_legs = tuple(
+            OpenLeg(entry, bid, ask, fx, expected_exit_commission=exit_fee)
+            for entry in entries
+        )
+        ledger = NetLedger((closed,), open_legs, other_cashflow_account=D("-0.07"))
+        estimate = ledger.snapshot().net_liquidation_estimate_account
+        actual_exits = tuple(
+            Fill(entry.side, entry.lots,
+                 bid if entry.side is Side.BUY else ask,
+                 K, fx, exit_fee)
+            for entry in entries
+        )
+        actual = ledger.actual_full_close(actual_exits)
+        self.assertEqual(estimate, actual)
+
+    def test_four_scenario_quote_series_estimate_matches_same_instant_actual_close(self):
+        # Synthetic time-series rows; all three positions remain unchanged.
+        for direction in (1, -1):
+            aligned = Side.BUY if direction == 1 else Side.SELL
+            counter = Side.SELL if direction == 1 else Side.BUY
+            p2 = D("110") if direction == 1 else D("90")
+            closed = ClosedLeg(
+                fill(counter, "1", "100", commission="0.2"),
+                fill(counter, "1", str(p2), commission="0.2"),
+            )
+            aligned_new_price = p2 + D("0.01") * direction
+            counter_new_price = p2 - D("0.01") * direction
+            entries = (
+                fill(aligned, "1", "100", commission="0.2"),
+                fill(aligned, "0.2", str(aligned_new_price), commission="0.04"),
+                fill(counter, "0.9", str(counter_new_price), commission="0.18"),
+            )
+            # Four trajectories: reversal and continuation from each T2 orientation.
+            offsets = (D("0"), D("-2"), D("2")) if direction == 1 else (D("0"), D("2"), D("-2"))
+            for offset in offsets:
+                mid = p2 + offset
+                bid, ask = mid - D("0.05"), mid + D("0.05")
+                fx = D("1.1") + abs(offset) / D("100")
+                exit_fee = Fee(D("0.12"), D("1.05"))
+                open_legs = tuple(
+                    OpenLeg(entry, bid, ask, fx, expected_exit_commission=exit_fee)
+                    for entry in entries
+                )
+                ledger = NetLedger((closed,), open_legs)
+                ledger.validate_t2_three_leg_book(direction)
+                estimated = ledger.snapshot().net_liquidation_estimate_account
+                exits = tuple(
+                    Fill(entry.side, entry.lots,
+                         bid if entry.side is Side.BUY else ask,
+                         K, fx, exit_fee)
+                    for entry in entries
+                )
+                self.assertEqual(estimated, ledger.actual_full_close(exits))
+                self.assertEqual(len(ledger.open_legs), 3)
+                self.assertEqual(
+                    tuple(leg.entry.side for leg in ledger.open_legs),
+                    (aligned, aligned, counter),
+                )
+
+    def test_actual_full_close_rejects_missing_or_wrong_side_exit_fills(self):
+        buy = OpenLeg(fill(Side.BUY, "1", "100"), D("99"), D("101"), D("1"))
+        ledger = NetLedger((), (buy,))
+        with self.assertRaises(ValueError):
+            ledger.actual_full_close(())
+        with self.assertRaises(ValueError):
+            ledger.actual_full_close((fill(Side.SELL, "1", "100"),))
+
+
+
 if __name__ == "__main__":
     unittest.main()
