@@ -62,3 +62,6 @@ REAL_TRADING_ALLOWED=NO
 PRODUCTION_READY=NOT_ESTABLISHED
 MATHEMATICAL_PROOF=PARTIAL
 ~~~
+
+
+- PLAN-006 PARTIAL: добавлена параметризованная Bid/Ask-модель и тест; конкретные брокерские параметры и источник trigger price ещё не заданы. См. reports/PLAN-006_BID_ASK_EXECUTION_COST_MODEL.md.

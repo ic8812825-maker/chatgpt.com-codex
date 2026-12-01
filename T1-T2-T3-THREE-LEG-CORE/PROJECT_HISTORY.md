@@ -163,3 +163,22 @@
 - Проверка: независимый Python-прогон прошёл 10 001 точку до T2, 50 001 точку на росте и 10 001 строго внутреннюю точку на снижении; проверены непрерывность T2, сумма ног, наклоны, BE и геометрическая граница.
 - Ограничения: прогон проверяет идеализированную модель, а не broker/execution, spread, fees, FX или margin. Текущий диапазон не включает T3.
 - Следующий шаг: PLAN-006 в пределах исходных двух ветвей.
+
+
+## HIST-20261201-010 — Параметризованная Bid/Ask-модель PLAN-006
+
+- Дата: 2026-12-01
+- Статус: PARTIAL — модель и синтетический regression-check созданы и локально пройдены; broker-specific validation не выполнена.
+- План: PLAN-006.
+- Цель: заменить идеализированную оценку открытых позиций на оценку по исполнимым сторонам Bid/Ask и отделить spread, fills, commissions, swap, FX и rounding.
+- Фактически сделано:
+  1. Для открытых BUY введена оценка по Bid, для SELL — по Ask.
+  2. Введены фактические fill prices: исходный BUY по Ask+adverse slippage; BUY в T2 по Ask+slippage; SELL в T2 по Bid−slippage.
+  3. Выведена формула трёхногого PnL с фактическими fills и spread; показано, что T2 legs имеют немедленный отрицательный floating PnL из-за spread, в отличие от идеализированного нулевого старта.
+  4. Разделены gross floating PnL, entry commissions/other costs, accrued swap и estimated exit commission; estimated close-out не является фактическим закрытием.
+  5. Добавлены FX conversion, adverse tick rounding, проверка volume min/max/step без автоматического изменения лотов и тесты промежуточных partial-fill состояний.
+  6. Bid выбран только как временная координата тестовой модели; trigger price T1/T2/T3 (Bid/Ask/Last/Mid) не зафиксирован без спецификации платформы.
+- Файлы: reports/PLAN-006_BID_ASK_EXECUTION_COST_MODEL.md; verification/plan006_bid_ask_execution_check.py; DEVELOPMENT_PLAN.md; README.md; MASTER_SYSTEM_SPECIFICATION.md; contracts/THREE_LEG_POSITION_CONTRACT.md; CHANGELOG.md; PROJECT_HISTORY.md.
+- Проверки: синтетический Python regression-check прошёл: T1→T2 lifecycle, T2 spread drag, обе ветви, ledger separation, FX, tick/volume constraints и partial fills; нисходящие точки строго y<B.
+- Ограничения: не выбраны broker/instrument/account; не заданы контракт, tick value, FX source, spreads, commission/swap schedules, slippage, trigger-price source, fill/requote policy. Нет маржинальной модели и broker adapter. Не доказан реальный BE, profitability или safety. T3 не достигается; no close/reopen; REAL_TRADING_ALLOWED=NO.
+- Следующий шаг: собрать точную спецификацию конкретного broker/instrument либо продолжить параметрические adversarial tests без присвоения им статуса broker-verified.

@@ -115,7 +115,7 @@ x_BE_full=(D+C-KA)/(0.30K), если числитель положителен; 
 - Не использовать прибыль других/начальных позиций как Recovery Capital без отдельного явного разрешения; в этом проекте такая прибыль не предполагается.
 - Не объявлять прибыльность/безопасность по одной лишь положительной net exposure.
 - Не смешивать mark-to-market PnL, realized PnL, общий дефицит, equity, маржу и worst-case loss.
-- Учитывать Bid/Ask, spread, commission, swap, slippage, FX, tick/lot rounding и margin rules до заявления о реальной исполнимости.
+- Учитывать Bid/Ask, spread, commission, swap, slippage, FX, tick/lot rounding и margin rules до заявления о реальной исполнимости. PLAN-006 использует Bid как временную координату тестового расчёта, но не утверждает, что trigger price платформы равен Bid; trigger source остаётся параметром.
 
 ## 6. Обязательные вопросы исследования
 
@@ -146,3 +146,8 @@ x_BE_full=(D+C-KA)/(0.30K), если числитель положителен; 
 LIVE_TRADING_APPROVAL=CLOSED,
 REAL_TRADING_ALLOWED=NO,
 PRODUCTION_READY=NOT_ESTABLISHED.
+
+
+## 9. Статус исполнения PLAN-006
+
+Параметризованная модель открытых позиций и тест находятся в reports/PLAN-006_BID_ASK_EXECUTION_COST_MODEL.md и verification/plan006_bid_ask_execution_check.py. Пока не выбраны брокер, инструмент, тип счёта, trigger-price source, спецификация tick/contract, FX, комиссия, swap и slippage. Поэтому PLAN-006 PARTIAL, не broker-verified. Целевые лоты и границы T1→T2 / T2 вверх / T2 вниз строго до T3 не меняются.
