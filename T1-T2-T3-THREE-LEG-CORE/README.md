@@ -25,4 +25,6 @@ Q_directional=+0.30 в обеих ветках:
 
 [PLAN-012 — контрпримеры и временные ряды net-ledger](reports/PLAN-012_NET_LEDGER_COUNTEREXAMPLES.md) (PARTIAL; 13 тестов подготовлены, но ещё не запускались)
 
+[PLAN-013 — поиск внутренних net-экстремумов](reports/PLAN-013_NET_PATH_EXTREMA.md) · [Analyzer](verification/plan013_net_path_extrema.py) · [Tests](tests/test_plan013_net_path_extrema.py) (7 тестов, NOT EXECUTED)
+
 RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
