@@ -290,3 +290,23 @@
 - Ограничения: gross-only; не проверены Bid/Ask, fills, spread, commissions, swap, slippage, FX, margin, stop-out, округления, account-wide BE или фактическая исполнимость. Переменные расходы могут создать внутренние net экстремумы. За контрольные точки не выходили.
 - Scope: только T1-T2-T3-THREE-LEG-CORE; production/trading code не менялся; REAL_TRADING_ALLOWED=NO.
 - Следующий шаг: PLAN-011 — параметрический net-ledger без двойного учёта расходов; оставить его не брокерским до получения спецификации инструмента, счёта и брокера.
+
+
+## HIST-20261202-018 — Параметрический net-ledger PLAN-011
+
+- Дата: 2026-12-02.
+- Статус: MODEL DRAFT; синтетические тесты добавлены, но NOT EXECUTED; broker validation NOT_ESTABLISHED.
+- План: PLAN-011.
+- Цель: разнести realized gross закрытой в T2 ноги, floating gross трёх открытых позиций по исполнимым Bid/Ask, уже начисленные комиссии, ожидаемые комиссии закрытия, swap, прочие cashflows и FX.
+- Реализовано:
+  1. Добавлена Decimal-based модель verification/plan011_net_ledger.py с типами Side, Fee, Fill, ClosedLeg, OpenLeg, NetSnapshot и NetLedger.
+  2. BUY маркируется по Bid, SELL — по Ask; PnL котируемой валюты конвертируется по отдельному FX для момента реализации/оценки.
+  3. Разделены net_liquidation_estimate и actual_full_close: прогнозная exit commission заменяется фактической комиссией и фактическим fill при полном закрытии.
+  4. Spread остаётся в фактических fills и ликвидационных котировках; slippage считается только для аудита относительно executable reference и не вычитается второй раз.
+  5. Добавлены синтетические тесты tests/test_plan011_net_ledger.py для Bid/Ask, spread, FX/fees/swap, slippage, направлений обеих веток, actual close и невалидных котировок.
+  6. Исправлен знак slippage-аудита отдельно для entry и exit fills; вызовы аудита сверены по ролям.
+- Файлы: reports/PLAN-011_PARAMETERIZED_NET_LEDGER.md; verification/plan011_net_ledger.py; tests/test_plan011_net_ledger.py; DEVELOPMENT_PLAN.md; CHANGELOG.md; README.md.
+- Проверки: файлы повторно прочитаны из GitHub; статический просмотр выявил и исправил неуказанную роль entry/exit в нескольких slippage audit вызовах. Фактический запуск Python/Unit tests не состоялся в этой среде; PASS не заявляется.
+- Ограничения: нет брокерских параметров, временных рядов Bid/Ask/FX, actual fills, contract/tick values, fee schedule, margin/stop-out или account-wide BE. Не является broker-verified.
+- Scope: только T1-T2-T3-THREE-LEG-CORE/; никаких торговых/production действий; REAL_TRADING_ALLOWED=NO.
+- Следующий шаг: PLAN-012 — выполнить тесты в checkout, исправить дефекты, добавить временные ряды четырёх сценариев и сравнение liquidation estimate с actual full-close. Затем отдельно определить спецификацию инструмента и брокера.
