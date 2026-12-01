@@ -23,7 +23,7 @@ Q_directional=+0.30 в обеих ветках:
 
 [PLAN-011 — параметрический net-ledger](reports/PLAN-011_PARAMETERIZED_NET_LEDGER.md) · [Model](verification/plan011_net_ledger.py) · [Synthetic tests](tests/test_plan011_net_ledger.py) (ещё не запускались)
 
-[PLAN-012 — контрпримеры и временные ряды net-ledger](reports/PLAN-012_NET_LEDGER_COUNTEREXAMPLES.md) (PARTIAL; 13 тестов подготовлены, но ещё не запускались)
+[PLAN-012 — контрпримеры и временные ряды net-ledger](reports/PLAN-012_NET_LEDGER_COUNTEREXAMPLES.md) (PARTIAL; 14 тестовых методов, запуск не выполнен)
 
 [PLAN-013 — поиск внутренних net-экстремумов](reports/PLAN-013_NET_PATH_EXTREMA.md) · [Analyzer](verification/plan013_net_path_extrema.py) · [Tests](tests/test_plan013_net_path_extrema.py) (8 тестов, NOT EXECUTED)
 
