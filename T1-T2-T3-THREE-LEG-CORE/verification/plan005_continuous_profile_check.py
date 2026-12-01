@@ -92,7 +92,7 @@ def check_rising_branch() -> None:
         close(restricted, -0.70 * K * x, "rising restricted bucket")
         close(l1 + l2 + l3, full, "rising leg sum")
     # Exact branch slopes.
-    h = 1e-5
+    h = 1.0
     g0 = post_t2_rise(0.0)[3]
     gh = post_t2_rise(h)[3]
     r0 = post_t2_rise(0.0)[4]
