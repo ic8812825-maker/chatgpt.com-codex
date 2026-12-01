@@ -19,7 +19,7 @@ Q_directional=+0.30 в обеих ветках. Рыночная экспози�
 - PLAN-009: частная геометрия P3=P2−B — DONE только для этого частного участка; не трактовать как полный sweep разворота в обеих ветках.
 - PLAN-009B: нормативная фиксация четырёх сценариев и направлений экспозиции — DONE.
 - PLAN-010: независимый непрерывный gross sweep всех четырёх траекторий — PASS; 1 201 200 сравнений промежуточных точек, max absolute error 2.2737367544323206e-12. См. reports/PLAN-010_FOUR_SCENARIO_CONTINUOUS_SWEEP.md и verification/plan010_four_scenario_continuous_sweep.py.
-- PLAN-011 NEXT: параметрический net-ledger с раздельными cash/floating составляющими и явным учётом Bid/Ask, fills, spread, commissions, swap, slippage и FX без двойного учёта. Не объявлять broker-verified без спецификации инструмента/счёта/брокера.
-- PLAN-012: независимые контрпримеры и margin/risk checks после определения параметров инструмента/счёта.
+- PLAN-011: параметрическая net-ledger модель и синтетические тесты добавлены; статус DRAFT, тесты NOT EXECUTED, broker validation NOT_ESTABLISHED. См. reports/PLAN-011_PARAMETERIZED_NET_LEDGER.md, verification/plan011_net_ledger.py и tests/test_plan011_net_ledger.py.
+- PLAN-012 NEXT: запустить тесты, исправить найденные дефекты, расширить временными рядами Bid/Ask/FX и сравнить liquidation estimate с actual full-close; затем независимые контрпримеры. Margin/risk checks — только после определения инструмента/счёта/брокера.
 
 RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
