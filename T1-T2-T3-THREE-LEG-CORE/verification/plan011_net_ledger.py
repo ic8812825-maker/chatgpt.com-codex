@@ -228,6 +228,7 @@ class NetLedger:
         new_realized = ZERO
         new_exit_costs = ZERO
         for leg, exit_fill in zip(self.open_legs, exit_fills):
+            leg.validate()
             exit_fill.validate()
             if exit_fill.side is not leg.entry.side or exit_fill.lots != leg.entry.lots:
                 raise ValueError("Actual exit fill must match its open position")
