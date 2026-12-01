@@ -156,8 +156,11 @@ class NetLedger:
         if len(self.closed_legs) != 1 or len(self.open_legs) != 3:
             raise ValueError("T2 book requires one closed original leg and exactly three open legs")
         closed = self.closed_legs[0]
+        closed.validate()
         if closed.entry.side is not expected_counter or closed.entry.lots != D("1.00"):
             raise ValueError("T2 closed leg must be the losing original 1.00 opposite-side leg")
+        if closed.gross_realized_account() >= ZERO:
+            raise ValueError("T2 closed original leg must have a realized gross loss")
         expected = (
             (expected_aligned, D("1.00")),
             (expected_aligned, D("0.20")),
