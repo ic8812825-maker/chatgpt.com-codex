@@ -214,5 +214,20 @@ class Plan011NetLedgerTests(unittest.TestCase):
 
 
 
+    def test_t2_validator_rejects_invalid_open_leg_quotes(self):
+        closed = ClosedLeg(
+            fill(Side.SELL, "1", "100"),
+            fill(Side.SELL, "1", "110"),
+        )
+        open_legs = (
+            OpenLeg(fill(Side.BUY, "1", "100"), D("102"), D("101"), D("1")),
+            OpenLeg(fill(Side.BUY, "0.2", "110"), D("109"), D("111"), D("1")),
+            OpenLeg(fill(Side.SELL, "0.9", "110"), D("109"), D("111"), D("1")),
+        )
+        with self.assertRaises(ValueError):
+            NetLedger((closed,), open_legs).validate_t2_three_leg_book(1)
+
+
+
 if __name__ == "__main__":
     unittest.main()
