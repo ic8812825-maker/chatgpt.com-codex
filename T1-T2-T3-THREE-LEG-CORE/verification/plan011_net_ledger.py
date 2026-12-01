@@ -222,8 +222,8 @@ class NetLedger:
             new_slippage += exit_fill.slippage_pnl_audit(is_entry=False)
 
         entry_slippage = (
-            sum((leg.entry.slippage_pnl_audit() for leg in self.closed_legs), ZERO)
-            + sum((leg.entry.slippage_pnl_audit() for leg in self.open_legs), ZERO)
+            sum((leg.entry.slippage_pnl_audit(is_entry=True) for leg in self.closed_legs), ZERO)
+            + sum((leg.entry.slippage_pnl_audit(is_entry=True) for leg in self.open_legs), ZERO)
             + sum((leg.exit.slippage_pnl_audit(is_entry=False) for leg in self.closed_legs), ZERO)
         )
         swaps = (
