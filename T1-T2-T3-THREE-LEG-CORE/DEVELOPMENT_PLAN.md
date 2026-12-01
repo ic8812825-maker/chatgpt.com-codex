@@ -20,7 +20,7 @@ Q_directional=+0.30 в обеих ветках. Рыночная экспози�
 - PLAN-009B: нормативная фиксация четырёх сценариев и направлений экспозиции — DONE.
 - PLAN-010: независимый непрерывный gross sweep всех четырёх траекторий — PASS; 1 201 200 сравнений промежуточных точек, max absolute error 2.2737367544323206e-12. См. reports/PLAN-010_FOUR_SCENARIO_CONTINUOUS_SWEEP.md и verification/plan010_four_scenario_continuous_sweep.py.
 - PLAN-011: параметрическая net-ledger модель и 9 исходных синтетических тестов; модель DRAFT, тесты NOT EXECUTED, broker validation NOT_ESTABLISHED. См. reports/PLAN-011_PARAMETERIZED_NET_LEDGER.md.
-- PLAN-012: PARTIAL — при независимом просмотре усилен валидатор T2: закрытая исходная нога должна иметь отрицательный realized gross PnL. Добавлены 4 синтетических теста (всего 13) для profitable-close rejection, parity estimate/actual close, четырёх траекторий с меняющимися quotes/FX и некорректных exit fills. Тесты всё ещё NOT EXECUTED; см. reports/PLAN-012_NET_LEDGER_COUNTEREXAMPLES.md.
+- PLAN-012: PARTIAL — при независимом просмотре усилен валидатор T2: закрытая исходная нога должна иметь отрицательный realized gross PnL. Добавлены 5 синтетических тестов (всего 14) для profitable-close rejection, parity estimate/actual close, четырёх траекторий с меняющимися quotes/FX некорректных exit fills и Bid/Ask одной из открытых ног. Тесты всё ещё NOT EXECUTED; см. reports/PLAN-012_NET_LEDGER_COUNTEREXAMPLES.md.
 - Следующий шаг: получить фактический запуск Python/unittest в checkout или CI, исправить найденные ошибки; затем adversarial net-extrema sweep по Bid/Ask/FX/fees/swap. Margin/risk checks — только после определения инструмента/счёта/брокера.
 
 RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
