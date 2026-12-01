@@ -17,6 +17,10 @@ Q_directional=+0.30 в обеих ветках:
 
 При s=sign(P2−P1), x=P−P2 полный gross G=0.30Ksx. С u=sx: обратное движение к T3 (u=−B) даёт −0.30KB в обеих ветках; продолжение к заданному BE (u=+H) даёт +0.30KH. H требует целевого дефицита и модели расходов; T2 — gross BE до расходов.
 
-[PLAN-009B — четыре сценария и направления экспозиции](reports/PLAN-009B_FOUR_SCENARIO_DIRECTION_CONVENTION.md)\n\n[PLAN-010 — независимый непрерывный sweep четырёх сценариев](reports/PLAN-010_FOUR_SCENARIO_CONTINUOUS_SWEEP.md) · [Regression script](verification/plan010_four_scenario_continuous_sweep.py)\n\n[PLAN-011 — параметрический net-ledger](reports/PLAN-011_PARAMETERIZED_NET_LEDGER.md) · [Model](verification/plan011_net_ledger.py) · [Synthetic tests](tests/test_plan011_net_ledger.py) (ещё не запускались)
+[PLAN-009B — четыре сценария и направления экспозиции](reports/PLAN-009B_FOUR_SCENARIO_DIRECTION_CONVENTION.md)
+
+[PLAN-010 — независимый непрерывный sweep четырёх сценариев](reports/PLAN-010_FOUR_SCENARIO_CONTINUOUS_SWEEP.md) · [Regression script](verification/plan010_four_scenario_continuous_sweep.py)
+
+[PLAN-011 — параметрический net-ledger](reports/PLAN-011_PARAMETERIZED_NET_LEDGER.md) · [Model](verification/plan011_net_ledger.py) · [Synthetic tests](tests/test_plan011_net_ledger.py) (ещё не запускались)
 
 RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
