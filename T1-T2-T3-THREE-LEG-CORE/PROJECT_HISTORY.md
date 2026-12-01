@@ -251,7 +251,7 @@
   2. Выведен полный realized+floating ledger: G(z)=−0.30KsBz.
   3. Доказана монотонность: при s=+1 результат падает от 0 до −0.30KB; при s=−1 растёт от 0 до +0.30KB. Gross min/max находятся на концах; внутреннего gross экстремума нет.
   4. Проверено положение T1: при s=+1 он попадает на отрезок только если B≥A, а при s=−1 T1 выше T2 и не лежит на нисходящем участке.
-  5. Созданы PLAN-009 report и 1 001-point-per-scenario regression sweep; независимая арифметическая проверка логики прошла 560 916 assertions на обеих ветвях, независимых A/B и нескольких K.
+  5. Созданы PLAN-009 report и 1 001-point-per-scenario regression sweep; независимый прогон логики regression-check прошёл 841 196 assertions (файл из GitHub checkout здесь не запускался) на обеих ветвях, независимых A/B и нескольких K.
 - Файлы: reports/PLAN-009_T2_T3_GEOMETRY_SWEEP.md; verification/plan009_t2_t3_geometry_sweep.py; DEVELOPMENT_PLAN.md; MASTER_SYSTEM_SPECIFICATION.md; README.md; CHANGELOG.md; PROJECT_HISTORY.md.
 - Проверки: алгебраическая сумма четырёх ledger-компонентов сверена с закрытой формулой на каждой точке; проверены монотонность, T2/T3 и пересечение T1 при B≥A. Скрипт создан для GitHub; запуск именно файла из GitHub checkout не заявляется.
 - Ограничения: gross-only идеальная модель с постоянным K; переменные spread/fees/swap/FX/time могут создать внутренний net экстремум. Broker fills, margin, stop-out и account-wide BE не проверялись. T3 включена, за T3 не выходим. REAL_TRADING_ALLOWED=NO.
