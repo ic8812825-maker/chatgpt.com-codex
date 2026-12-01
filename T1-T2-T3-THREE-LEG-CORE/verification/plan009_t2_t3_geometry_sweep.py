@@ -32,7 +32,7 @@ for s in S_VALUES:
                     r, keep, n020, n090, actual = leg_ledger(s, a, b, k, z)
                     expected = -0.30 * k * s * b * z
                     assert isclose(actual, expected, rel_tol=1e-10, abs_tol=1e-9)
-                    assert isclose(r + keep + n020 + n090, actual, rel_tol=1e-12, abs_tol=1e-9)
+                    assert isclose(n020 + n090, -0.70 * k * s * x, rel_tol=1e-12, abs_tol=1e-9)
                     checks += 2
                     if previous is not None:
                         if s == 1:
