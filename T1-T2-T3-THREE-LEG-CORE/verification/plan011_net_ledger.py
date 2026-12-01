@@ -51,6 +51,8 @@ class Fill:
             raise ValueError("lots and cash multiplier must be positive")
         if self.price <= ZERO or self.fx_to_account <= ZERO:
             raise ValueError("fill price and FX rate must be positive")
+        if self.reference_executable_price is not None and self.reference_executable_price <= ZERO:
+            raise ValueError("reference executable price must be positive")
 
     def slippage_pnl_audit(self, is_entry: bool) -> Decimal:
         """PnL impact vs executable reference; audit only, never deducted twice.
@@ -225,7 +227,6 @@ class NetLedger:
         )
         new_realized = ZERO
         new_exit_costs = ZERO
-        new_slippage = ZERO
         for leg, exit_fill in zip(self.open_legs, exit_fills):
             exit_fill.validate()
             if exit_fill.side is not leg.entry.side or exit_fill.lots != leg.entry.lots:
@@ -239,19 +240,12 @@ class NetLedger:
                 * exit_fill.fx_to_account
             )
             new_exit_costs += exit_fill.commission.account_cost()
-            new_slippage += exit_fill.slippage_pnl_audit(is_entry=False)
 
-        entry_slippage = (
-            sum((leg.entry.slippage_pnl_audit(is_entry=True) for leg in self.closed_legs), ZERO)
-            + sum((leg.entry.slippage_pnl_audit(is_entry=True) for leg in self.open_legs), ZERO)
-            + sum((leg.exit.slippage_pnl_audit(is_entry=False) for leg in self.closed_legs), ZERO)
-        )
         swaps = (
             sum((leg.swap_cashflow_account for leg in self.closed_legs), ZERO)
             + sum((leg.swap_cashflow_account for leg in self.open_legs), ZERO)
         )
         # Slippage is informational only: actual fills already determine PnL.
-        _slippage_audit = entry_slippage + new_slippage
         return realized + new_realized - costs - new_exit_costs + swaps + self.other_cashflow_account
 
 
