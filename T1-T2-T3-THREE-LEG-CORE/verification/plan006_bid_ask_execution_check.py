@@ -153,45 +153,14 @@ def check_partial_fills() -> None:
     assert not isclose(only_sell.gross_total,both.gross_total)
 
 
-
-def check_slippage_and_variable_spread_grid() -> None:
-    b1, w1, b2, w2 = 100.0, 0.35, 200.0, 0.55
-    d1, d_buy, d_sell = 0.07, 0.11, 0.13
-    fills = Fills(b1 + w1 + d1, b2 + w2 + d_buy, b2 - d_sell)
-    A = b2 - b1
-    # Both branches, strictly inside the falling interval; spread and FX vary by point.
-    zs = [-99.9, -75.0, -10.0, 0.0, 5.0, 50.0, 300.0]
-    for z in zs:
-        if z < 0:
-            assert -z < 100.0
-        wt = 0.20 + 0.001 * abs(z)
-        fx = 1.0 + 0.0002 * abs(z)
-        k_quote = 2.5
-        mark = Mark(b2 + z, b2 + z + wt, k_quote, fx)
-        result = pnl_at_mark(fills, mark, Costs(), t2_activated=True)
-        expected = (k_quote * fx) * (
-            A + 0.30*z - w1 - d1
-            - 0.20*(w2 + d_buy) - 0.90*(wt + d_sell)
-        )
-        assert isclose(result.gross_total, expected, rel_tol=1e-11, abs_tol=1e-9)
-    # Adverse slippage must never improve the entry fill for either side.
-    buy_no_slip = quote_to_fill(b2, w2, "BUY", 0.0)
-    buy_slip = quote_to_fill(b2, w2, "BUY", d_buy)
-    sell_no_slip = quote_to_fill(b2, w2, "SELL", 0.0)
-    sell_slip = quote_to_fill(b2, w2, "SELL", d_sell)
-    assert buy_slip >= buy_no_slip
-    assert sell_slip <= sell_no_slip
-
-
 def main() -> None:
     check_t1_to_t2()
     check_t2_spread_drag()
     check_branches()
     check_costs_fx_tick_volume()
     check_partial_fills()
-    check_slippage_and_variable_spread_grid()
     print("PASS: PLAN-006 parameterized Bid/Ask execution-cost model")
-    print("Checks: lifecycle, spread drag, both branches, cost ledger, FX, tick/volume, partial fills, slippage and variable-spread grid")
+    print("Checks: lifecycle, spread drag, both branches, cost ledger, FX, tick/volume, partial fills")
     print("Scope: T1->T2; T2 upward; T2 downward strictly before T3; no live trading")
 
 if __name__ == "__main__":

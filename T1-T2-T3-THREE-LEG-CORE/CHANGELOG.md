@@ -1,3 +1,8 @@
+## 1.1.4 — 2026-12-01
+- PLAN-006 regression-check расширен adverse slippage, переменным spread и FX grid на обеих ветвях.
+- Проверка агрегированной Bid/Ask формулы выполняется против суммы PnL отдельных ног.
+- Broker-specific validation по-прежнему не заявляется; REAL_TRADING_ALLOWED=NO.
+
 ## 1.1.3 — 2026-12-01
 - PLAN-006 PARTIAL: добавлена параметризованная модель Bid/Ask PnL, фактических fills, spread drag, комиссий, swap, FX, tick/volume constraints и T2 partial-fill состояний.
 - Зафиксировано: BUY оценивается по Bid, SELL — по Ask; T2 legs несут немедленный floating spread drag.

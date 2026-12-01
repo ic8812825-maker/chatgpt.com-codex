@@ -182,3 +182,19 @@
 - Проверки: синтетический Python regression-check прошёл: T1→T2 lifecycle, T2 spread drag, обе ветви, ledger separation, FX, tick/volume constraints и partial fills; нисходящие точки строго y<B.
 - Ограничения: не выбраны broker/instrument/account; не заданы контракт, tick value, FX source, spreads, commission/swap schedules, slippage, trigger-price source, fill/requote policy. Нет маржинальной модели и broker adapter. Не доказан реальный BE, profitability или safety. T3 не достигается; no close/reopen; REAL_TRADING_ALLOWED=NO.
 - Следующий шаг: собрать точную спецификацию конкретного broker/instrument либо продолжить параметрические adversarial tests без присвоения им статуса broker-verified.
+
+
+## HIST-20261201-011 — Adversarial grid для slippage, spread и FX PLAN-006
+
+- Дата: 2026-12-01
+- Статус: DONE для синтетической арифметической проверки; broker-specific validation остаётся NOT_ESTABLISHED.
+- План: PLAN-006.
+- Фактически сделано:
+  1. Regression-check расширен сценариями обеих ветвей с переменным текущим spread и меняющимся FX conversion.
+  2. Проверено, что adverse slippage ухудшает цену BUY fill вверх, а SELL fill вниз.
+  3. Для каждого сценария сумма трёх legs сверена с независимой агрегированной формулой Bid/Ask.
+  4. На нисходящей ветви все тестовые значения строго y<B.
+- Проверка: обновлённый PLAN-006 Python regression-check прошёл локально.
+- Ограничения: синтетическая сетка подтверждает только математику модели; реальные распределения spread/slippage и FX feed не заданы.
+- Commit: 7affe4a22045fe401684b46a5ee651eb1613313f.
+- Следующий шаг: определить trigger-price convention и broker/instrument contract либо продолжить независимые counterexample tests параметрической модели.

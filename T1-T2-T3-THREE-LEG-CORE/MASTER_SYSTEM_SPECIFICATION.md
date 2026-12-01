@@ -1,6 +1,6 @@
 # Главная спецификация — T1–T2–T3 Three-Leg Core
 
-- Версия: 1.0.4
+- Версия: 1.0.5
 - Статус: INITIAL BASELINE / RESEARCH ONLY
 - Ветка: work
 - Реальная торговля: REAL_TRADING_ALLOWED=NO

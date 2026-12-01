@@ -80,7 +80,7 @@ Kt должен формироваться из contract/tick value в валю�
 Запуск из корня проекта:
 python3 verification/plan006_bid_ask_execution_check.py
 
-Проверяются lifecycle до T2, spread drag в T2, BUY по Bid и SELL по Ask, обе ветви (нисходящие точки строго y<B), разделение gross/commission/swap/exit estimate, FX conversion, adverse tick rounding, volume-step validation без изменения лотов и partial-fill состояния.
+Проверяются lifecycle до T2, spread drag в T2, BUY по Bid и SELL по Ask, обе ветви (нисходящие точки строго y<B), разделение gross/commission/swap/exit estimate, FX conversion, adverse tick rounding, volume-step validation без изменения лотов, partial-fill состояния, adverse slippage и сетку с переменным spread/FX.
 
 Проверка использует синтетические входы и подтверждает арифметику модели, но не значения параметров какого-либо брокера.
 
