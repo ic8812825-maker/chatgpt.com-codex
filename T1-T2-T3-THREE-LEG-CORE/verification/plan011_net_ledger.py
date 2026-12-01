@@ -52,17 +52,19 @@ class Fill:
         if self.price <= ZERO or self.fx_to_account <= ZERO:
             raise ValueError("fill price and FX rate must be positive")
 
-    def slippage_pnl_audit(self) -> Decimal:
-        """Signed execution difference vs executable reference; audit only.
+    def slippage_pnl_audit(self, is_entry: bool) -> Decimal:
+        """PnL impact vs executable reference; audit only, never deducted twice.
 
-        This amount is already embedded in the actual fill price and MUST NOT
-        be deducted again from the ledger.
+        Entry: adverse buy is a higher fill, adverse sell a lower fill.
+        Exit: adverse buy-to-close is higher, adverse sell-to-close is lower.
+        The role changes the sign. The actual fill already embeds this impact.
         """
         if self.reference_executable_price is None:
             return ZERO
         self.validate()
+        role_sign = -self.side.sign if is_entry else self.side.sign
         return (
-            self.side.sign
+            role_sign
             * self.lots
             * (self.price - self.reference_executable_price)
             * self.cash_per_price_unit_per_lot
@@ -171,8 +173,8 @@ class NetLedger:
             + sum((leg.swap_cashflow_account for leg in self.open_legs), ZERO)
         )
         slippage_audit = (
-            sum((leg.entry.slippage_pnl_audit() for leg in self.closed_legs), ZERO)
-            + sum((leg.exit.slippage_pnl_audit() for leg in self.closed_legs), ZERO)
+            sum((leg.entry.slippage_pnl_audit(is_entry=True) for leg in self.closed_legs), ZERO)
+            + sum((leg.exit.slippage_pnl_audit(is_entry=False) for leg in self.closed_legs), ZERO)
             + sum((leg.entry.slippage_pnl_audit() for leg in self.open_legs), ZERO)
         )
 
@@ -217,7 +219,7 @@ class NetLedger:
                 * exit_fill.fx_to_account
             )
             new_exit_costs += exit_fill.commission.account_cost()
-            new_slippage += exit_fill.slippage_pnl_audit()
+            new_slippage += exit_fill.slippage_pnl_audit(is_entry=False)
 
         entry_slippage = (
             sum((leg.entry.slippage_pnl_audit() for leg in self.closed_legs), ZERO)
