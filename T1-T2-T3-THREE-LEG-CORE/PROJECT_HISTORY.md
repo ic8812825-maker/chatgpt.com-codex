@@ -311,3 +311,18 @@
 - Ограничения: нет брокерских параметров, временных рядов Bid/Ask/FX, actual fills, contract/tick values, fee schedule, margin/stop-out или account-wide BE. Не является broker-verified.
 - Scope: только T1-T2-T3-THREE-LEG-CORE/; никаких торговых/production действий; REAL_TRADING_ALLOWED=NO.
 - Следующий шаг: PLAN-012 — выполнить тесты в checkout, исправить дефекты, добавить временные ряды четырёх сценариев и сравнение liquidation estimate с actual full-close. Затем отдельно определить спецификацию инструмента и брокера.
+
+
+## HIST-20261202-019 — Усиление валидатора T2 и PLAN-012
+
+- Дата: 2026-12-02.
+- Статус: PARTIAL — обнаруженный дефект в условии валидности T2 исправлен; новые синтетические тесты добавлены, но NOT EXECUTED; broker validation NOT_ESTABLISHED.
+- План: PLAN-012.
+- Независимая проверка выявила, что прежний validate_t2_three_leg_book проверял направление и объём закрытой исходной ноги, но не требовал отрицательного realized gross PnL. Это допускало синтетическую книгу с прибыльной закрытой ногой, противоречащую правилу «закрыть убыточную исходную сторону».
+- Исправлено: закрытая нога валидируется; её realized gross PnL должен быть строго меньше нуля. Нулевой или положительный результат отклоняется.
+- Добавлены 4 теста: отклонение прибыльной закрытой ноги; точное совпадение estimate и actual full-close при идентичных quotes/FX/fees; обе ориентации и синтетические временные ряды Bid/Ask/FX; отказ для неполных и неверно ориентированных actual exit fills. Всего 13 test methods.
+- Добавлен reports/PLAN-012_NET_LEDGER_COUNTEREXAMPLES.md; обновлены DEVELOPMENT_PLAN.md, CHANGELOG.md, README.md.
+- Проверки: GitHub-файлы повторно прочитаны после изменений; тесты не запускались в checkout/CI, поэтому PASS не заявляется.
+- Ограничения: synthetic-only, не broker-verified; нет конкретных contract specs, реальных котировок, FX/fees/swap schedules, margin или stop-out.
+- Scope: только T1-T2-T3-THREE-LEG-CORE/; позиции и объёмы не менялись; REAL_TRADING_ALLOWED=NO.
+- Следующий шаг: получить фактический запуск Python/unittest, затем проверить внутренние net-экстремумы на adversarial рядах без предположения gross-монотонности.
