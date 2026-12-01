@@ -97,5 +97,20 @@ class Plan013NetPathTests(unittest.TestCase):
         self.assertEqual(path[1].net - path[0].net, expected_delta)
 
 
+    def test_both_reversal_branches_have_decreasing_gross_path(self):
+        for direction, p1, p2, mids in (
+            (1, "100", "110", ("110", "109", "108", "107")),
+            (-1, "100", "90", ("90", "91", "92", "93")),
+        ):
+            rows = self.rows(mids, ("1", "1", "1", "1"))
+            path = evaluate_four_leg_ledger_path(
+                direction, D(p1), D(p2), D("1"),
+                D(p1), D(p2), D(p2), rows,
+            )
+            self.assertTrue(all(a.gross > b.gross for a, b in zip(path, path[1:])))
+            self.assertEqual(len(path), 4)
+
+
+
 if __name__ == "__main__":
     unittest.main()
