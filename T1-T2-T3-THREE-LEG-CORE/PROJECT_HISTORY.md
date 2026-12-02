@@ -369,3 +369,18 @@
 - Скрипт и тесты добавлены, но не запускались в GitHub checkout/CI; PASS не заявляется. Не проверялись Bid/Ask, fills, costs, FX, margin, stop-out или реальная исполнимость.
 - Действия после T3/направленных маркеров не моделировались. REAL_TRADING_ALLOWED=NO.
 
+
+## HIST-20261202-023 — PLAN-016: независимый аудит инвариантов текущей открытой книги
+
+- Дата: 2026-12-02.
+- Статус: ANALYTIC DERIVATION COMPLETE; verification artifacts added, NOT EXECUTED; broker validation NOT_ESTABLISHED.
+- План: PLAN-016.
+- Цель: независимо проверить свойства трёх открытых позиций в четырёх сценариях PLAN-015, не возвращая первоначальный закрытый минус в текущий регистр.
+- Выведено из суммы PnL каждой ноги: G_open=K(A+0.30u), где u — направленное движение от T2.
+- Сценарии 1/3 при P3=P1, B=A: G(B)=K(A−0.30B), 0≤B≤A. Производная по B −0.30K; минимум в T3 равен +0.70KA. Значит open-book gross остаётся положительным на всём участке при идеальных предпосылках.
+- Сценарии 2/4: G(H)=K(A+0.30H), производная +0.30K; open-book gross растёт при продолжении.
+- Добавлены reports/PLAN-016_OPEN_BOOK_INVARIANT_AUDIT.md, verification/plan016_open_book_invariants.py, tests/test_plan016_open_book_invariants.py.
+- Уточнены нормативные приоритеты в DEVELOPMENT_PLAN.md, MASTER_SYSTEM_SPECIFICATION.md и contracts/THREE_LEG_POSITION_CONTRACT.md: ранние full-ledger формулы сохранены как история, но не заменяют текущую базу PLAN-015.
+- Проверки: независимый алгебраический вывод и симметричная сверка веток; автоматические проверки добавлены, но не запускались. Не заявлять PASS.
+- Ограничения: constant K, линейный PnL, идеальные fills, без spread/costs/FX/cashflows; full ledger, BE, margin и реальная исполнимость не проверялись.
+- REAL_TRADING_ALLOWED=NO.
