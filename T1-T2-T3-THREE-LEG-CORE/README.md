@@ -93,3 +93,7 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 
 ## PLAN-026 — предельные и численные границы
 Отчёт: [PLAN-026](reports/PLAN-026_ASYMPTOTIC_AND_NUMERIC_BOUNDARIES.md) · [Decimal verifier](verification/plan026_asymptotic_numeric_boundaries.py) · [Unit tests](tests/test_plan026_asymptotic_numeric_boundaries.py). Разобраны пределы A→0+, A→∞, K→0+ и K→∞, совместное масштабирование KA/KH и область допустимости возврата при фиксированном B. При A→0+ и фиксированном H>0 continuation L/P→0.75 и L/N→3, но эти пределы не достигаются при конечном A. При фиксированных B/H и A→∞ обе доли стремятся к нулю. В PLAN-025 добавлена проверка конечности Decimal-входов. Тесты добавлены, CI не заявляется. REAL_TRADING_ALLOWED=NO.
+
+
+## PLAN-027 — устойчивость OPEN net
+Отчёт: [PLAN-027](reports/PLAN-027_NET_SUBTRACTION_STABILITY.md) · [Fraction/Decimal verifier](verification/plan027_net_subtraction_stability.py) · [Unit tests](tests/test_plan027_net_subtraction_stability.py). Важное уточнение: в разрешённых траекториях P и L не могут стать сколь угодно близкими. Для возврата κ=(P+L)/N≤11/7; для continuation κ<7 (супремум 7 при H/A→∞). Поэтому cancellation amplification ограничено геометрией, хотя округление входов, арифметика и переполнение остаются отдельными рисками. Добавлен независимый Fraction oracle для проверки Decimal вычислений. Запуск/CI не заявляется; REAL_TRADING_ALLOWED=NO.
