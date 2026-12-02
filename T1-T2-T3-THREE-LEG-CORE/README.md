@@ -65,3 +65,8 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 
 ## PLAN-020
 Отчёт: [PLAN-020](reports/PLAN-020_GROSS_LOSS_PROFIT_RATIOS.md). Для тех же четырёх сценариев выведены gross loss/gross profit и gross loss/net OPEN ratios, граничные значения возврата и порог H=5A/3. Добавлены независимая Decimal-проверка и unit tests. Конструкция, объёмы и сценарии не меняются. REAL_TRADING_ALLOWED=NO.
+
+
+## PLAN-021 — точная карта порогов continuation
+
+Для сценариев 2/4 при h=H/A: P/(KA)=1+1.20h, L/(KA)=0.90h, N/(KA)=1+0.30h. Обратные зависимости: для r=L/P, h=r/(0.90−1.20r), 0≤r<0.75; для q=L/N, h=q/(0.90−0.30q), 0≤q<3. Пороговые значения и предельные границы описаны в [PLAN-021](reports/PLAN-021_CONTINUATION_RATIO_THRESHOLDS.md). 75% от P и 300% от N — недостижимые при конечном H супремумы. Состав и объёмы трёх позиций и четыре сценария не меняются. RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.

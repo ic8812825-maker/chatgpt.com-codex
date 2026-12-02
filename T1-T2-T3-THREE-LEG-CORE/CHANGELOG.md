@@ -167,3 +167,11 @@
 - PLAN-019: зафиксирована изолированная runtime-проверка: 19 unit tests passed, 1 616 PLAN-015 Decimal checks и 15 015 PLAN-016 invariant checks.
 - Указано ограничение: git clone не состоялся из-за DNS; это не полный checkout и не CI. Repository execution NOT CONFIRMED.
 - Broker/execution validation не заявляется; REAL_TRADING_ALLOWED=NO.
+
+
+## 2.0.5 — 2026-12-02
+- PLAN-021: выведены точные обратные пороги H/A для долей валового убытка к валовой прибыли и чистому OPEN результату в сценариях 2/4.
+- Зафиксированы пороги 25% и 50% для L/P, 50%, 100% и 200% для L/N; 75% и 300% доказаны как недостижимые конечным H пределы.
+- Выведена взаимосвязь L/N=(L/P)/(1−L/P) и доказана монотонность обеих долей.
+- Добавлен отчёт PLAN-021 и синхронизированы README, DEVELOPMENT_PLAN и PROJECT_HISTORY.
+- Только аналитическая идеализированная OPEN-модель; код/лоты/сценарии не менялись; REAL_TRADING_ALLOWED=NO.
