@@ -80,3 +80,11 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 - Добавлены тесты обеих веток, T2, P3=P1, continuation и параметрической сетки A/K/u.
 - Тесты в GitHub не запускались; PASS не заявляется. Broker/execution validation NOT_ESTABLISHED.
 - Следующий шаг: выполнить реальный запуск unittest PLAN-015—018 в контролируемом checkout и исправить все найденные расхождения до дальнейшего расширения модели.
+
+
+## PLAN-019 — изолированная runtime-проверка PLAN-015—018
+
+- Временная локальная среда, собранная из содержимого файлов, полученного из GitHub: 19 unit tests passed; PLAN-015: 1 616 Decimal path checks; PLAN-016: 15 015 Decimal invariant checks.
+- Ограничение: git clone недоступен из-за DNS; это не запуск непосредственно из полного checkout и не CI. Статус: isolated validation PASS / repository execution NOT CONFIRMED.
+- Broker/execution validation NOT_ESTABLISHED; REAL_TRADING_ALLOWED=NO.
+- Следующий шаг: выполнить точные файлы ветки work в полном checkout/CI runner и сопоставить результат с изолированной проверкой. Только после этого расширять модель.
