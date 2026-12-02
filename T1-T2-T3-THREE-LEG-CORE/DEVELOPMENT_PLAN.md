@@ -163,3 +163,14 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 - K→0+ даёт нулевые денежные значения; K=0 не допускается и ratios 0/0 не определены. K→∞ линейно увеличивает денежные величины.
 - Совместные пределы зависят от KA, а при фиксированном H также от KH. Decimal finite precision и exponent context имеют ограничения; Decimal не означает бесконечную точность.
 - Исправлен PLAN-025 verifier: NaN и ±Infinity отклоняются как ValueError. Добавлены PLAN-026 report/verifier/tests; CI и broker validation не заявляются. REAL_TRADING_ALLOWED=NO.
+
+
+## PLAN-027 — устойчивость вычитания P−L (аналитика DONE; исполнение отдельно)
+- Проверена условная обусловленность N=P−L на полной разрешённой области всех четырёх сценариев.
+- Возврат: κ=(P+L)/N=(1+0.1t)/(1−0.3t), 0≤t≤1; максимум 11/7 на T3.
+- Continuation: κ=(1+2.1h)/(1+0.3h)<7 для конечного h; супремум 7 при h→∞.
+- Следствие: в текущих четырёх траекториях P и L не могут стать сколь угодно близкими; прежнее общее опасение неограниченного cancellation amplification к этой геометрии не относится.
+- Добавлен независимый Fraction oracle и Decimal precision sweep; три способа расчёта N должны сверяться независимо: signed legs, P−L, K(A+0.30u).
+- Это не задаёт денежный/tick tolerance: универсальный абсолютный epsilon запрещён; реальный допуск требует контракта инструмента и правил округления.
+- Следующие критические вопросы до net/broker модели: Bid/Ask, tick/contract/value/FX, commissions/swap, price/volume rounding, fills/slippage, margin/stop-out. Не включены в текущий gross scope.
+- Tests добавлены; запуск/CI не подтверждён. Broker validation NOT ESTABLISHED. REAL_TRADING_ALLOWED=NO.
