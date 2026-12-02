@@ -27,7 +27,7 @@ class Plan018PerLegLedgerTests(unittest.TestCase):
     def test_continuation_scenarios_2_and_4(self):
         for branch in ("UP", "DOWN"):
             x = build_ledger(branch, D("1000"), D("500"), D("100"), D("2"))
-            self.assertEqual(x.open_total, D("1060"))
+            self.assertEqual([p.pnl(x.mark, D("2")) for p in x.legs],\n                             [D("1200"), D("40"), D("-180")])\n            self.assertEqual(x.open_total, D("1060"))
             self.assertEqual(x.full_total, D("60"))
 
     def test_leg_sum_matches_closed_form_over_grid(self):
