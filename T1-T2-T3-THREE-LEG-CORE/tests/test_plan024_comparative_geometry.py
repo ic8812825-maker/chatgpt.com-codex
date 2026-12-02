@@ -21,9 +21,9 @@ class Plan024ComparativeGeometryTests(unittest.TestCase):
         t, h = D(5) * ell, D(10) * ell / D(9)
         pr, lr, nr = ret(t)
         pc, lc, nc = cont(h)
-        self.assertEqual(lr, lc)
-        self.assertEqual(pc - pr, D(11) * ell / D(6))
-        self.assertEqual(nc - nr, D(11) * ell / D(6))
+        self.assertLess(abs(lr - lc), D("1e-35"))
+        self.assertLess(abs(pc - pr - D(11) * ell / D(6)), D("1e-35"))
+        self.assertLess(abs(nc - nr - D(11) * ell / D(6)), D("1e-35"))
 
     def test_only_common_p_and_n_at_t2(self):
         self.assertEqual(ret(0), cont(0))

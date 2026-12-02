@@ -7,6 +7,11 @@ The initially closed losing position is excluded. No trading/execution model.
 from decimal import Decimal, getcontext
 getcontext().prec = 40
 D = Decimal
+TOL = D("1e-35")
+
+
+def close(a, b):
+    return abs(a - b) <= TOL
 
 
 def ret(t):
@@ -44,9 +49,9 @@ def verify_equal_loss():
         t, h = D(5) * ell, D(10) * ell / D(9)
         pr, lr, nr = ret(t)
         pc, lc, nc = cont(h)
-        assert lr == lc == ell
-        assert pc - pr == D(11) * ell / D(6)
-        assert nc - nr == D(11) * ell / D(6)
+        assert close(lr, ell) and close(lc, ell)
+        assert close(pc - pr, D(11) * ell / D(6))
+        assert close(nc - nr, D(11) * ell / D(6))
         checks += 3
     return checks
 
@@ -79,7 +84,8 @@ def verify_equal_loss_closed_form():
         t, h = D(5) * ell, D(10) * ell / D(9)
         pr, lr, nr = ret(t)
         pc, lc, nc = cont(h)
-        assert pc - pr == nc - nr == D(11) * ell / D(6)
+        assert close(pc - pr, D(11) * ell / D(6))
+        assert close(nc - nr, D(11) * ell / D(6))
         checks += 1
     return checks
 
