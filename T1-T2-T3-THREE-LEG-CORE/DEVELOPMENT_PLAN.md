@@ -50,3 +50,13 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 - PLAN-016 независимо доказывает монотонность и нижнюю границу текущего open-book ledger.
 
 Подробно: reports/PLAN-015_FOUR_SCENARIOS_OPEN_BOOK_LEDGER.md и reports/PLAN-016_OPEN_BOOK_INVARIANT_AUDIT.md.
+
+## PLAN-016 — независимый аудит инвариантов open-book
+
+- Выведена общая формула текущего регистра только трёх открытых позиций: G_open=K(A+0.30u).
+- Для сценариев 1/3 доказано: при P3=P1 и 0≤B≤A функция G=K(A−0.30B) монотонно убывает, но остаётся строго положительной; минимум на участке = +0.70KA в T3.
+- Для сценариев 2/4 доказано: G=K(A+0.30H) монотонно растёт при H≥0; в T2 = +KA.
+- Уточнены ограничения: это gross open-book результат, не full-operation/account result и не BE.
+- Добавлены отчёт PLAN-016, Decimal verification и unit tests. Фактический запуск не выполнен; PASS не заявляется.
+- Нормативные уточнения добавлены в MASTER_SYSTEM_SPECIFICATION, DEVELOPMENT_PLAN и THREE_LEG_POSITION_CONTRACT, чтобы явно отделить исторические формулы от текущего PLAN-015/016.
+- Следующий этап: отдельно разработать full-operation ledger с отложенным realized loss; BE не определять, пока пользователь не зафиксирует его базу/критерий.
