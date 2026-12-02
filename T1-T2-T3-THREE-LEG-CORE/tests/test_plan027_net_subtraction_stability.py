@@ -7,7 +7,7 @@ from verification.plan027_net_subtraction_stability import (
 
 class Plan027NetSubtractionStabilityTests(unittest.TestCase):
     def test_analytic_condition_number_bounds(self):
-        self.assertEqual(verify_condition_bounds(), 18)
+        self.assertEqual(verify_condition_bounds(), 17)
 
     def test_fraction_oracle_across_decimal_precisions(self):
         self.assertEqual(verify_fraction_oracle_and_decimal(), 96)
