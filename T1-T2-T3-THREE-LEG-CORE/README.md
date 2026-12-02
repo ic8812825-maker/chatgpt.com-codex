@@ -47,3 +47,6 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 Подробности: [PLAN-015](reports/PLAN-015_FOUR_SCENARIOS_OPEN_BOOK_LEDGER.md) · [Decimal regression script](verification/plan015_open_three_leg_scenarios.py) · [Tests](tests/test_plan015_open_three_leg_scenarios.py).
 
 RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
+
+## PLAN-016 — независимая проверка инвариантов
+Подробный отчёт: [PLAN-016](reports/PLAN-016_OPEN_BOOK_INVARIANT_AUDIT.md). Для сценариев 1/3 доказано, что текущий open-book gross на всём участке T2→T3=P1 не опускается ниже +0.70KA; для сценариев 2/4 он растёт на +0.30K за каждый пункт продолжения. Первоначальный закрытый минус по-прежнему исключён. Проверочные артефакты добавлены, но не запускались. См. verification/plan016_open_book_invariants.py и tests/test_plan016_open_book_invariants.py.
