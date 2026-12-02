@@ -32,8 +32,11 @@ def allocate_shared_cost(shared_cost, shares):
     if len(shares) != 3:
         raise ValueError("exactly three allocation shares are required")
     weights = tuple(nonnegative(x, "allocation share") for x in shares)
-    if sum(weights, D(0)) != D(1):
-        raise ValueError("allocation shares must sum exactly to 1")
+    weight_total = sum(weights, D(0))
+    if shared == 0 and weight_total == 0:
+        return (D(0), D(0), D(0))
+    if weight_total != D(1):
+        raise ValueError("positive shared cost requires allocation shares summing exactly to 1")
     return tuple(shared * weight for weight in weights)
 
 
