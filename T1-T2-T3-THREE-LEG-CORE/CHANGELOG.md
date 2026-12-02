@@ -156,3 +156,9 @@
 - Исправлено описание continuation-примера: при A=500, H=100, K=2 по ногам +1200, +40, −180; OPEN +1060, FULL +60.
 - Синхронизированы README и DEVELOPMENT_PLAN, чтобы верхние формулы не конфликтовали с текущим разграничением регистров.
 - Тесты добавлены, но не запускались; broker validation NOT_ESTABLISHED; REAL_TRADING_ALLOWED=NO.
+
+
+## 2.0.4 — 2026-12-02
+- PLAN-019: зафиксирована изолированная runtime-проверка: 19 unit tests passed, 1 616 PLAN-015 Decimal checks и 15 015 PLAN-016 invariant checks.
+- Указано ограничение: git clone не состоялся из-за DNS; это не полный checkout и не CI. Repository execution NOT CONFIRMED.
+- Broker/execution validation не заявляется; REAL_TRADING_ALLOWED=NO.
