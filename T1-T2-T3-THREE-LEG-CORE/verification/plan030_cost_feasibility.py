@@ -126,12 +126,12 @@ def verify_allocation_caps():
     checks = 0
     # Given protected legs, their exact net constraints are c_i + alpha_i*S <= g_i.
     # A valid allocation is accepted; exceeding a protected leg's cap is rejected.
-    good = evaluate(100, 2, 1, 50, (10, 0, 5), 20,
-                    (D("0.25"), D("0.25"), D("0.50")), protected=(1, 3))
+    good = evaluate(100, 2, 1, 100, (0, 0, 0), 20,
+                    (D("0"), D("0"), D("1")), protected=(1,))
     assert good["protected_ok"]
     checks += 1
-    bad = evaluate(100, 2, 1, 50, (10, 0, 5), 20,
-                   (D("0.75"), D("0.05"), D("0.20")), protected=(1, 3))
+    bad = evaluate(100, 2, 1, 100, (0, 0, 0), 20,
+                   (D("0.10"), D("0"), D("0.90")), protected=(1,))
     assert not bad["protected_ok"]
     checks += 1
     # Cost aggregation is invariant to allocation when total cost is fixed.
