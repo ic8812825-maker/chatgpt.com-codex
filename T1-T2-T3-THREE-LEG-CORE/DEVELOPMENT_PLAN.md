@@ -174,3 +174,13 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 - Это не задаёт денежный/tick tolerance: универсальный абсолютный epsilon запрещён; реальный допуск требует контракта инструмента и правил округления.
 - Следующие критические вопросы до net/broker модели: Bid/Ask, tick/contract/value/FX, commissions/swap, price/volume rounding, fills/slippage, margin/stop-out. Не включены в текущий gross scope.
 - Tests добавлены; запуск/CI не подтверждён. Broker validation NOT ESTABLISHED. REAL_TRADING_ALLOWED=NO.
+
+
+## PLAN-028 — символическая граница расходов (аналитика DONE; фактический C неизвестен)
+- Введена абстрактная стоимость C≥0, относимая только к трём текущим OPEN ногам; N_net=N_gross−C. Исторический первый realized loss исключён и не дублируется.
+- Возврат: N_net/(KA)=1−0.30t−C/(KA); BE headroom C_BE=KA(1−0.30t), минимум на T3 равен 0.70KA.
+- Continuation: N_net/(KA)=1+0.30h−C/(KA); headroom C_BE=KA(1+0.30h).
+- Условия строго положительного/нулевого/отрицательного результата выведены для каждого из четырёх сценариев.
+- C не объявляется постоянным в реальной торговле; spread, комиссии, swap и FX нельзя подставлять без правил начисления. Двойной счёт расходов запрещён.
+- Добавлены report/verifier/tests; фактический запуск/CI не подтверждён. Broker validation NOT ESTABLISHED. REAL_TRADING_ALLOWED=NO.
+- Следующий критический шаг до численного net/BE: зафиксировать спецификацию инструмента, Bid/Ask convention, tick/contract/FX, charges, rounding, fills/slippage и margin/stop-out.
