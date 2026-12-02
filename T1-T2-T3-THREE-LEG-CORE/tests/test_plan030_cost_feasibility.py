@@ -32,5 +32,5 @@ class Plan030CostFeasibilityTests(unittest.TestCase):
                      (D("0.2"), D("0.2"), D("0.2")))
 
 
-if __ (name__ == "__main__"):
+if __name__ == "__main__":
     unittest.main()
