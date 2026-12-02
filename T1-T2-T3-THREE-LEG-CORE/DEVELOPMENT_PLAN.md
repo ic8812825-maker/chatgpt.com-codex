@@ -130,3 +130,15 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 - Объёмы, позиции, четыре сценария и исключение первого realized loss сохранены. REAL_TRADING_ALLOWED=NO.
 
 Отчёт: reports/PLAN-023_PER_LEG_FOUR_SCENARIOS.md.
+
+
+## PLAN-024 — сравнительная геометрия четырёх сценариев
+
+- Scope: только четыре утверждённых сценария; три открытые позиции после T2; первая закрытая убыточная позиция исключена из OPEN.
+- Нормированные формулы: возврат p=1−0.1t, l=0.2t, n=1−0.3t при 0≤t≤1; продолжение p=1+1.2h, l=0.9h, n=1+0.3h при h≥0.
+- При одинаковом нормированном расстоянии x: continuation минус return даёт Δp=1.3x, Δl=0.7x, Δn=0.6x; continuation имеет больший P и N, но также больший L.
+- При одинаковом общем gross loss ℓ=L/(KA)∈[0,0.2]: t=5ℓ, h=10ℓ/9, ΔP=ΔN=(11/6)L.
+- Диапазоны P и N двух типов траекторий пересекаются только в T2; равенство любых двух из P/L/N также возможно только там.
+- Сценарии 1↔3 и 2↔4 зеркальны в идеальной модели.
+- Отчёт: reports/PLAN-024_COMPARATIVE_GEOMETRY_FOUR_SCENARIOS.md; verifier: verification/plan024_comparative_geometry.py; tests: tests/test_plan024_comparative_geometry.py.
+- Файлы verifier/tests добавлены; полный запуск checkout/CI не подтверждён. Broker validation не выполнялась. REAL_TRADING_ALLOWED=NO.
