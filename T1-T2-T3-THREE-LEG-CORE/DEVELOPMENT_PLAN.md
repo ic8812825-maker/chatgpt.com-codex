@@ -60,3 +60,14 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 - Добавлены отчёт PLAN-016, Decimal verification и unit tests. Фактический запуск не выполнен; PASS не заявляется.
 - Нормативные уточнения добавлены в MASTER_SYSTEM_SPECIFICATION, DEVELOPMENT_PLAN и THREE_LEG_POSITION_CONTRACT, чтобы явно отделить исторические формулы от текущего PLAN-015/016.
 - Следующий этап: отдельно разработать full-operation ledger с отложенным realized loss; BE не определять, пока пользователь не зафиксирует его базу/критерий.
+
+## PLAN-017 — мост двух ledger (раздельная модель)
+
+- OPEN-THREE-LEG остаётся базой PLAN-015/016: только плавающий результат трёх открытых позиций.
+- FULL-OPERATION отдельно включает realized loss закрытой ноги ровно один раз: R_closed=−KA.
+- Связь: G_full=−KA+G_open=0.30Ku.
+- T2: OPEN=+KA, FULL=0 gross до расходов.
+- T3 сценариев 1/3 при B=A: OPEN=+0.70KA, FULL=−0.30KA.
+- Продолжение сценариев 2/4: OPEN=K(A+0.30H), FULL=+0.30KH.
+- Это два разных регистра; запрещено выдавать OPEN за полную прибыль или дважды вычитать realized loss.
+- Отчёт PLAN-017 и тесты добавлены; тесты NOT EXECUTED.
