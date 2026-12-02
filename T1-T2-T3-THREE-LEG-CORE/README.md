@@ -97,3 +97,7 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 
 ## PLAN-027 — устойчивость OPEN net
 Отчёт: [PLAN-027](reports/PLAN-027_NET_SUBTRACTION_STABILITY.md) · [Fraction/Decimal verifier](verification/plan027_net_subtraction_stability.py) · [Unit tests](tests/test_plan027_net_subtraction_stability.py). Важное уточнение: в разрешённых траекториях P и L не могут стать сколь угодно близкими. Для возврата κ=(P+L)/N≤11/7; для continuation κ<7 (супремум 7 при H/A→∞). Поэтому cancellation amplification ограничено геометрией, хотя округление входов, арифметика и переполнение остаются отдельными рисками. Добавлен независимый Fraction oracle для проверки Decimal вычислений. Запуск/CI не заявляется; REAL_TRADING_ALLOWED=NO.
+
+
+## PLAN-028 — символическая граница расходов
+Отчёт: [PLAN-028](reports/PLAN-028_SYMBOLIC_COST_ENVELOPE.md) · [Decimal verifier](verification/plan028_symbolic_cost_envelope.py) · [Unit tests](tests/test_plan028_symbolic_cost_envelope.py). Введён только символический совокупный расход C≥0 для трёх OPEN ног: N_net=N_gross−C. Возврат: cost headroom KA(1−0.30t), минимум на T3 — 0.70KA. Continuation: KA(1+0.30h). Фактические расходы и брокерские параметры не подставлены; первый закрытый убыток исключён. Тесты добавлены, запуск/CI не заявляется. REAL_TRADING_ALLOWED=NO.
