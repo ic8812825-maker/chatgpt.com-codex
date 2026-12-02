@@ -52,11 +52,9 @@ def per_leg_ledger(A, K, scenario, distance, individual_costs,
     if scenario in (1, 3):
         if distance > A:
             raise ValueError("return distance B must satisfy 0<=B<=A")
-        t = distance / A
-        gross = (K*A*(1-t), -D("0.20")*K*A*t, D("0.90")*K*A*t)
+        gross = (K*(A-distance), -D("0.20")*K*distance, D("0.90")*K*distance)
     else:
-        h = distance / A
-        gross = (K*A*(1+h), D("0.20")*K*A*h, -D("0.90")*K*A*h)
+        gross = (K*(A+distance), D("0.20")*K*distance, -D("0.90")*K*distance)
 
     net = tuple(gross[i] - costs[i] for i in range(3))
     gross_total = sum(gross, D(0))
