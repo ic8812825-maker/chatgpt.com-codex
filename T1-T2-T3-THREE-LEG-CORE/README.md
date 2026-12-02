@@ -50,3 +50,6 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 
 ## PLAN-016 — независимая проверка инвариантов
 Подробный отчёт: [PLAN-016](reports/PLAN-016_OPEN_BOOK_INVARIANT_AUDIT.md). Для сценариев 1/3 доказано, что текущий open-book gross на всём участке T2→T3=P1 не опускается ниже +0.70KA; для сценариев 2/4 он растёт на +0.30K за каждый пункт продолжения. Первоначальный закрытый минус по-прежнему исключён. Проверочные артефакты добавлены, но не запускались. См. verification/plan016_open_book_invariants.py и tests/test_plan016_open_book_invariants.py.
+
+## PLAN-017 — раздельный open/full ledger
+Отчёт: [PLAN-017](reports/PLAN-017_OPEN_VS_FULL_LEDGER_BRIDGE.md). Первоначальный закрытый минус возвращён только в отдельный FULL регистр и учитывается один раз. На T3 сценариев 1/3 OPEN=+0.70KA, FULL=−0.30KA. На T2 OPEN=+KA, FULL=0 gross до расходов. Тесты сверки добавлены, но не запускались.
