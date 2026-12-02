@@ -75,3 +75,8 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 ## PLAN-022 — сравнение при одинаковом валовом убытке
 
 Для тех же четырёх сценариев общий диапазон абсолютного OPEN gross loss возврата 1/3 и продолжения 2/4 равен 0≤L≤0.20KA. При ℓ=L/(KA): возврат даёт P/(KA)=1−0.5ℓ и N/(KA)=1−1.5ℓ; продолжение — P/(KA)=1+(4/3)ℓ и N/(KA)=1+(1/3)ℓ. Поэтому при одинаковом L: **P_cont−P_ret=N_cont−N_ret=(11/6)L**. При одинаковом положительном N нет нетривиальной общей точки: диапазоны пересекаются только при N=KA, L=0. Подробности и ограничения — [PLAN-022](reports/PLAN-022_EQUAL_GROSS_LOSS_COMPARISON.md). Только идеализированный OPEN gross ledger; первоначальный закрытый убыток исключён; REAL_TRADING_ALLOWED=NO.
+
+
+## PLAN-023 — независимый по-ноговый аудит четырёх сценариев
+
+Отчёт: [PLAN-023](reports/PLAN-023_PER_LEG_FOUR_SCENARIOS.md) · [Decimal verifier](verification/plan023_per_leg_four_scenarios.py) · [Unit tests](tests/test_plan023_per_leg_four_scenarios.py). Проверяются знаки и PnL каждой из трёх открытых ног, P/L/N, зеркальность сценариев 1↔3 и 2↔4, граница сохранённой ноги в T3 и контрольные точки. Первая закрытая убыточная позиция исключена. Фактический запуск отражается отдельно от наличия тестовых файлов; broker validation не заявляется. REAL_TRADING_ALLOWED=NO.

@@ -118,3 +118,15 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 - Runtime/unit tests для PLAN-022 не запускались; broker validation не заявляется. REAL_TRADING_ALLOWED=NO.
 
 Отчёт: reports/PLAN-022_EQUAL_GROSS_LOSS_COMPARISON.md.
+
+
+## PLAN-023 — по-ноговая декомпозиция четырёх сценариев
+
+- Для трёх открытых ног выведены отдельные signed PnL: g1=K(A+u), g2=0.20Ku, g3=−0.90Ku.
+- Возврат 1/3: (g1,g2,g3)=(K(A−B),−0.20KB,+0.90KB), 0≤B≤A; сохранённая нога 1.00 обнуляется только в T3=P1.
+- Продолжение 2/4: (g1,g2,g3)=(K(A+H),+0.20KH,−0.90KH), H≥0; знаки при H>0 фиксированы.
+- Повторно собраны P/L/N из положительных и отрицательных ног; доказаны зеркальность 1↔3 и 2↔4, а также P−L=N.
+- Добавлены независимые Decimal verifier и unit tests. Статус исполнения определяется только фактическим запуском; broker validation не заявляется.
+- Объёмы, позиции, четыре сценария и исключение первого realized loss сохранены. REAL_TRADING_ALLOWED=NO.
+
+Отчёт: reports/PLAN-023_PER_LEG_FOUR_SCENARIOS.md.
