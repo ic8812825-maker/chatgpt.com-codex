@@ -142,3 +142,13 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 - Сценарии 1↔3 и 2↔4 зеркальны в идеальной модели.
 - Отчёт: reports/PLAN-024_COMPARATIVE_GEOMETRY_FOUR_SCENARIOS.md; verifier: verification/plan024_comparative_geometry.py; tests: tests/test_plan024_comparative_geometry.py.
 - Файлы verifier/tests добавлены; полный запуск checkout/CI не подтверждён. Broker validation не выполнялась. REAL_TRADING_ALLOWED=NO.
+
+
+## PLAN-025 — чувствительность к A и K
+- Только четыре утверждённых сценария и неизменная OPEN-книга; первый закрытый realized loss исключён.
+- При фиксированных t=B/A и h=H/A все per-leg PnL и агрегаты P/L/N нормируются на KA; геометрия не зависит от абсолютных A>0 и K>0.
+- При фиксированных абсолютных B/H: ∂P/∂A=K, ∂L/∂A=0, ∂N/∂A=K; возврат требует 0≤B≤A.
+- Положительное изменение постоянного K одинаково масштабирует денежные значения, не меняя знаки, нулевые точки, безразмерные отношения и зеркальность.
+- Выводы PLAN-021/022/024 сохраняются в нормированной форме; денежная граница равного loss 0.20KA масштабируется вместе с KA.
+- Переменный K, FX-конверсия, Bid/Ask, spread, расходы и execution не добавлены.
+- Добавлены отчёт, Decimal verifier и unit tests; запуск checkout/CI и broker validation не подтверждены. REAL_TRADING_ALLOWED=NO.
