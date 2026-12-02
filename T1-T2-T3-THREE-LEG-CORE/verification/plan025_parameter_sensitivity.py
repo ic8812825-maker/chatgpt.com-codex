@@ -4,18 +4,27 @@ from decimal import Decimal, getcontext
 getcontext().prec = 40
 D = Decimal
 
+def finite_decimal(x, name):
+    try:
+        value = D(x)
+    except Exception as exc:
+        raise ValueError(f"{name} must be a finite Decimal-compatible value") from exc
+    if not value.is_finite():
+        raise ValueError(f"{name} must be finite")
+    return value
+
 def positive(x, name):
-    x = D(x)
+    x = finite_decimal(x, name)
     if x <= 0: raise ValueError(f"{name} must be positive")
     return x
 
 def return_legs(A, K, B):
-    A, K, B = positive(A, "A"), positive(K, "K"), D(B)
+    A, K, B = positive(A, "A"), positive(K, "K"), finite_decimal(B, "B")
     if B < 0 or B > A: raise ValueError("B must be in [0, A]")
     return K*(A-B), -D("0.20")*K*B, D("0.90")*K*B
 
 def continuation_legs(A, K, H):
-    A, K, H = positive(A, "A"), positive(K, "K"), D(H)
+    A, K, H = positive(A, "A"), positive(K, "K"), finite_decimal(H, "H")
     if H < 0: raise ValueError("H must be non-negative")
     return K*(A+H), D("0.20")*K*H, -D("0.90")*K*H
 
@@ -25,12 +34,12 @@ def aggregates(legs):
     return p, loss, p-loss
 
 def normalized_return(t):
-    t = D(t)
+    t = finite_decimal(t, "t")
     if not D(0) <= t <= D(1): raise ValueError("t must be in [0, 1]")
     return D(1)-D("0.10")*t, D("0.20")*t, D(1)-D("0.30")*t
 
 def normalized_continuation(h):
-    h = D(h)
+    h = finite_decimal(h, "h")
     if h < 0: raise ValueError("h must be non-negative")
     return D(1)+D("1.20")*h, D("0.90")*h, D(1)+D("0.30")*h
 
@@ -76,7 +85,7 @@ def verify_fixed_distance_a_derivatives():
 
 def oriented_legs(A, K, u, direction):
     """Direct BUY/SELL PnL; direction is +1 for UP and -1 for DOWN."""
-    A, K, u = positive(A, "A"), positive(K, "K"), D(u)
+    A, K, u = positive(A, "A"), positive(K, "K"), finite_decimal(u, "u")
     if direction not in (-1, 1):
         raise ValueError("direction must be +1 or -1")
     # Current price P=P2+direction*u; entries are P1=P2-direction*A and P2.
