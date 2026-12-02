@@ -89,3 +89,7 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 
 ## PLAN-025 — чувствительность к A и K
 Отчёт: [PLAN-025](reports/PLAN-025_A_K_PARAMETER_SENSITIVITY.md) · [Decimal verifier](verification/plan025_parameter_sensitivity.py) · [Unit tests](tests/test_plan025_parameter_sensitivity.py). При любых A>0 и постоянном K>0 безразмерная геометрия четырёх сценариев неизменна; при фиксированных t=B/A или h=H/A все per-leg PnL и P/L/N пропорциональны KA. При фиксированном абсолютном B/H увеличение A меняет P и N с производной K, но не L. Изменение K масштабирует все денежные значения одинаково. Переменный K по пути не моделируется. Первый закрытый убыток исключён; сценарии, позиции и лоты не меняются. Файлы тестов добавлены, запуск/CI не заявляется. REAL_TRADING_ALLOWED=NO.
+
+
+## PLAN-026 — предельные и численные границы
+Отчёт: [PLAN-026](reports/PLAN-026_ASYMPTOTIC_AND_NUMERIC_BOUNDARIES.md) · [Decimal verifier](verification/plan026_asymptotic_numeric_boundaries.py) · [Unit tests](tests/test_plan026_asymptotic_numeric_boundaries.py). Разобраны пределы A→0+, A→∞, K→0+ и K→∞, совместное масштабирование KA/KH и область допустимости возврата при фиксированном B. При A→0+ и фиксированном H>0 continuation L/P→0.75 и L/N→3, но эти пределы не достигаются при конечном A. При фиксированных B/H и A→∞ обе доли стремятся к нулю. В PLAN-025 добавлена проверка конечности Decimal-входов. Тесты добавлены, CI не заявляется. REAL_TRADING_ALLOWED=NO.
