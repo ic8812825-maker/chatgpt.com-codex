@@ -343,3 +343,16 @@
 - Ограничения: synthetic-only; нет instrument/broker specs, реальных quotes, fees/swap schedule, slippage, margin/stop-out и account-wide BE. Не broker-verified.
 - Scope: только T1-T2-T3-THREE-LEG-CORE/; три позиции и их размеры не менялись; REAL_TRADING_ALLOWED=NO.
 - Следующий шаг: фактически запустить тесты PLAN-011—013; затем получить contract specs и построить bounded sensitivity/risk model.
+
+
+## HIST-20261202-021 — Интервальные net-гарантии PLAN-014
+
+- Дата: 2026-12-02.
+- Статус: PARTIAL — интервальный анализатор и 8 синтетических тестов добавлены; NOT EXECUTED; broker validation NOT_ESTABLISHED.
+- План: PLAN-014.
+- Добавлен `verification/plan014_bounded_net_guarantees.py`: Decimal bounds для `N=G-C_inc-C_exit+S+O`, гарантированный BE на точке и строгое условие гарантированного пересечения при непрерывном пути.
+- Для интервальных входов выведено `N_min=G_min-C_inc_max-C_exit_max+S_min+O_min`, `N_max=G_max+S_max+O_max`. BE гарантирован только если `N_min>=0`; само `N_max>=0` означает лишь возможность.
+- Доказано ограничение по горизонту: конечный per-step expense cap не даёт конечного cumulative cost cap при неограниченном числе шагов. Без cumulative cap или иного доказанного общего ограничения универсальная чистая BE-гарантия не выводится.
+- Добавлены `reports/PLAN-014_BOUNDED_NET_GUARANTEES.md` и `tests/test_plan014_bounded_net_guarantees.py` (8 test methods).
+- Нормативная T2-книга, направления BUY/SELL, три неизменные позиции и четыре сценария не менялись. Нет broker-specific значений; `REAL_TRADING_ALLOWED=NO`.
+- Следующий шаг: выполнить тесты PLAN-011—014 в checkout/CI; после получения contract specs исследовать tight bounds при совместных ограничениях и минимальный H для покрытия заданного cumulative expense cap.
