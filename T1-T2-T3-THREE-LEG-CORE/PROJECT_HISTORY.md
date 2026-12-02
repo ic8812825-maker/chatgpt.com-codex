@@ -356,3 +356,16 @@
 - Добавлены `reports/PLAN-014_BOUNDED_NET_GUARANTEES.md` и `tests/test_plan014_bounded_net_guarantees.py` (8 test methods).
 - Нормативная T2-книга, направления BUY/SELL, три неизменные позиции и четыре сценария не менялись. Нет broker-specific значений; `REAL_TRADING_ALLOWED=NO`.
 - Следующий шаг: выполнить тесты PLAN-011—014 в checkout/CI; после получения contract specs исследовать tight bounds при совместных ограничениях и минимальный H для покрытия заданного cumulative expense cap.
+## HIST-20261202-022 — PLAN-015: текущий open-three-leg ledger и смысл BE-маркеров
+
+- Дата: 2026-12-02.
+- Статус: DOCUMENTATION + ANALYTIC MODEL FIXED; verification artifacts added, NOT EXECUTED; broker/execution validation NOT_ESTABLISHED.
+- Пользователь уточнил: первоначальный закрытый убыточный ордер пока не включать в текущий результат; его loss потребуется в дальнейшем. Надписи «Верхний/Нижний безубыток» на схеме сейчас показывают только направление продолжения цены вверх/вниз; настоящий BE будет рассмотрен позже.
+- Текущий open-three-leg ledger суммирует только три плавающих результата; прежний full-operation ledger PLAN-008—014 включает realized loss закрытой ноги и сохранён как отдельная база/история.
+- Сценарии 1 и 3 зафиксированы с T3=P1, то есть B=A. В T3 сохранённая первоначальная нога равна нулю, новые ноги дают −0.20KA и +0.90KA; сумма трёх открытых ног +0.70KA.
+- Сценарии 1/3: G(B)=K(A−0.30B). Сценарии 2/4: G(H)=K(A+0.30H), где H — только расстояние продолжения до направленного маркера, не вычисленный BE.
+- В T2 текущая открытая книга имеет +KA; T2 не является BE open-three-leg ledger. Прежний full-ledger G(T2)=0 включает закрытый минус и не переносится на текущую базу.
+- Добавлены reports/PLAN-015_FOUR_SCENARIOS_OPEN_BOOK_LEDGER.md, verification/plan015_open_three_leg_scenarios.py и tests/test_plan015_open_three_leg_scenarios.py.
+- Скрипт и тесты добавлены, но не запускались в GitHub checkout/CI; PASS не заявляется. Не проверялись Bid/Ask, fills, costs, FX, margin, stop-out или реальная исполнимость.
+- Действия после T3/направленных маркеров не моделировались. REAL_TRADING_ALLOWED=NO.
+
