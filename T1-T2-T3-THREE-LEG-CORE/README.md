@@ -57,3 +57,7 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 
 ## PLAN-018 — по-ноговый параметрический gross ledger
 Отчёт: [PLAN-018](reports/PLAN-018_PER_LEG_PARAMETERIZED_LEDGER.md). Добавлены Decimal-модель отдельных ног и тесты сверки прямой суммы с OPEN/FULL формулами. Тесты пока NOT EXECUTED; runtime PASS не заявляется.
+
+
+## PLAN-019 — результаты изолированной runtime-проверки
+Отчёт: [PLAN-019](reports/PLAN-019_ISOLATED_RUNTIME_VALIDATION.md). В локальной изолированной копии: 19 unit tests passed, PLAN-015 — 1 616 Decimal checks, PLAN-016 — 15 015 Decimal checks. Это не полный Git checkout: clone остановился на DNS, GitHub Actions не подтверждён. Статус: isolated validation PASS / repository execution NOT CONFIRMED.
