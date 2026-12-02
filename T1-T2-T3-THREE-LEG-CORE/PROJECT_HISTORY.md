@@ -412,3 +412,15 @@
 - Проверки: артефакты добавлены в GitHub; фактический запуск Python/unittest не выполнялся, PASS не заявляется.
 - Ограничения: идеализированный gross ledger; расходы, fills, FX и broker validation не установлены; REAL_TRADING_ALLOWED=NO.
 - Следующий шаг: выполнить unittest PLAN-015—018 в контролируемом checkout, зафиксировать фактические результаты и исправить расхождения до расширения модели.
+
+
+## HIST-20261202-019 — Изолированная runtime-проверка PLAN-015—018
+
+- Дата: 2026-12-02.
+- Статус: PARTIAL — isolated validation PASS; repository execution NOT CONFIRMED.
+- План: PLAN-019.
+- Фактически сделано: проверены полученные из GitHub версии расчётных/тестовых файлов; в временной среде выполнены 19 unit tests (19 passed), PLAN-015 sweep (1 616 Decimal checks) и PLAN-016 invariant sweep (15 015 Decimal checks).
+- Ограничение среды: git clone завершился DNS-ошибкой, поэтому локальная проверочная среда собрана из полученного содержимого файлов и не является полным git checkout. GitHub Actions не подтверждён.
+- Файлы проекта: reports/PLAN-019_ISOLATED_RUNTIME_VALIDATION.md; README.md; DEVELOPMENT_PLAN.md; PROJECT_HISTORY.md; CHANGELOG.md.
+- Broker/execution validation не выполнялась; REAL_TRADING_ALLOWED=NO.
+- Следующий шаг: выполнить точные файлы ветки work в полном checkout/CI runner.
