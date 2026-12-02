@@ -15,7 +15,7 @@ Q_directional=+0.30 в обеих ветках:
 3. Вниз → вверх к T3=P2+B.
 4. Вниз → дальше вниз к нижнему BE=P2−H.
 
-При s=sign(P2−P1), x=P−P2 полный gross G=0.30Ksx. С u=sx: обратное движение к T3 (u=−B) даёт −0.30KB в обеих ветках; продолжение к заданному BE (u=+H) даёт +0.30KH. H требует целевого дефицита и модели расходов; T2 — gross BE до расходов.
+Текущий OPEN ledger (только три открытые ноги): при u=s(P−P2), G_open=K(A+0.30u). На T3=P1 (B=A) сценариев 1/3 OPEN=+0.70KA; при продолжении на H сценариев 2/4 OPEN=K(A+0.30H). Отдельный FULL ledger добавляет первоначальный realized loss −KA ровно один раз: G_full=0.30Ku. Поэтому на T3 FULL=−0.30KA, а на T2 FULL=0 gross до расходов. H — заданное расстояние продолжения, не вычисленный BE.
 
 [PLAN-009B — четыре сценария и направления экспозиции](reports/PLAN-009B_FOUR_SCENARIO_DIRECTION_CONVENTION.md)
 
@@ -53,3 +53,7 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 
 ## PLAN-017 — раздельный open/full ledger
 Отчёт: [PLAN-017](reports/PLAN-017_OPEN_VS_FULL_LEDGER_BRIDGE.md). Первоначальный закрытый минус возвращён только в отдельный FULL регистр и учитывается один раз. На T3 сценариев 1/3 OPEN=+0.70KA, FULL=−0.30KA. На T2 OPEN=+KA, FULL=0 gross до расходов. Тесты сверки добавлены, но не запускались.
+
+
+## PLAN-018 — по-ноговый параметрический gross ledger
+Отчёт: [PLAN-018](reports/PLAN-018_PER_LEG_PARAMETERIZED_LEDGER.md). Добавлены Decimal-модель отдельных ног и тесты сверки прямой суммы с OPEN/FULL формулами. Тесты пока NOT EXECUTED; runtime PASS не заявляется.
