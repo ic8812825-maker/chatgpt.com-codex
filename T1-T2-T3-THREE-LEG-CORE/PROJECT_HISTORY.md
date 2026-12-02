@@ -398,3 +398,17 @@
 - Сценарии 2/4 при продолжении H: OPEN=K(A+0.30H), FULL=+0.30KH.
 - Добавлены reports/PLAN-017_OPEN_VS_FULL_LEDGER_BRIDGE.md и tests/test_plan017_ledger_bridge.py.
 - Ограничения: идеализированная модель, без расходов и реальных исполнений; BE не рассчитывался; тесты не запускались; REAL_TRADING_ALLOWED=NO.
+
+
+## HIST-20261202-018 — По-ноговый параметрический gross ledger
+
+- Дата: 2026-12-02.
+- Статус: ARTIFACTS ADDED; runtime tests NOT EXECUTED.
+- План: PLAN-018.
+- Цель: независимо пересчитать PnL каждой открытой позиции и сверить два регистра.
+- Фактически сделано: добавлена Decimal-модель трёх ног (сторона, лот, entry, mark), отдельного realized close и сумм OPEN/FULL; добавлены тесты обеих веток, T2, возврата к P1, continuation и сетки параметров.
+- В ходе по-ноговой сверки уточнены значения continuation-примера A=500, H=100, K=2: retained leg +1200, новая 0.20 +40, контр-нога 0.90 −180, OPEN +1060, FULL +60.
+- Файлы: reports/PLAN-018_PER_LEG_PARAMETERIZED_LEDGER.md; verification/plan018_per_leg_ledger.py; tests/test_plan018_per_leg_ledger.py; README.md; DEVELOPMENT_PLAN.md; PROJECT_HISTORY.md; CHANGELOG.md.
+- Проверки: артефакты добавлены в GitHub; фактический запуск Python/unittest не выполнялся, PASS не заявляется.
+- Ограничения: идеализированный gross ledger; расходы, fills, FX и broker validation не установлены; REAL_TRADING_ALLOWED=NO.
+- Следующий шаг: выполнить unittest PLAN-015—018 в контролируемом checkout, зафиксировать фактические результаты и исправить расхождения до расширения модели.
