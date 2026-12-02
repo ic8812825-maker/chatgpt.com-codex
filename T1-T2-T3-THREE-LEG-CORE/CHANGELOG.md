@@ -148,3 +148,11 @@
 - Подтверждено: на T3 сценариев 1/3 open-book +0.70KA, но full-operation gross −0.30KA.
 - На T2 open-book +KA, full-operation gross 0 до расходов.
 - Добавлены unit tests сверки; не запускались.
+
+
+## 2.0.3 — 2026-12-02
+- PLAN-018: добавлена Decimal-модель прямого PnL каждой из трёх открытых ног с отдельными entry/mark prices и BUY/SELL signs.
+- Добавлен отдельный realized close и раздельные OPEN/FULL суммы; добавлена параметрическая тестовая сетка обеих веток.
+- Исправлено описание continuation-примера: при A=500, H=100, K=2 по ногам +1200, +40, −180; OPEN +1060, FULL +60.
+- Синхронизированы README и DEVELOPMENT_PLAN, чтобы верхние формулы не конфликтовали с текущим разграничением регистров.
+- Тесты добавлены, но не запускались; broker validation NOT_ESTABLISHED; REAL_TRADING_ALLOWED=NO.
