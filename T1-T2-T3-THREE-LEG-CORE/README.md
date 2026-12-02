@@ -101,3 +101,7 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 
 ## PLAN-028 — символическая граница расходов
 Отчёт: [PLAN-028](reports/PLAN-028_SYMBOLIC_COST_ENVELOPE.md) · [Decimal verifier](verification/plan028_symbolic_cost_envelope.py) · [Unit tests](tests/test_plan028_symbolic_cost_envelope.py). Введён только символический совокупный расход C≥0 для трёх OPEN ног: N_net=N_gross−C. Возврат: cost headroom KA(1−0.30t), минимум на T3 — 0.70KA. Continuation: KA(1+0.30h). Фактические расходы и брокерские параметры не подставлены; первый закрытый убыток исключён. Тесты добавлены, запуск/CI не заявляется. REAL_TRADING_ALLOWED=NO.
+
+
+## PLAN-029 — по-ноговый net-ledger
+Отчёт: [PLAN-029](reports/PLAN-029_PER_LEG_NET_LEDGER.md) · [Decimal verifier](verification/plan029_per_leg_net_ledger.py) · [Unit tests](tests/test_plan029_per_leg_net_ledger.py). Раскрыты расходы e1/e2/e3 по трём неизменным OPEN ногам, включая документированное распределение общей стоимости. Агрегатный net зависит от суммы C=e1+e2+e3, но net-знак каждой ноги — от отдельной аллокации. На T3 нога 1.00 имеет gross=0 и становится net-отрицательной при любом e1>0, хотя агрегат может оставаться положительным; при B>0 нога 0.20 на возврате отрицательна, а при H>0 нога 0.90 отрицательна на продолжении. Первый закрытый убыток исключён; четыре сценария и лоты не меняются. Тесты добавлены, запуск/CI не заявляется. REAL_TRADING_ALLOWED=NO.
