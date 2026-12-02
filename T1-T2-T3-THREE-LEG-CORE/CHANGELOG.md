@@ -1,3 +1,8 @@
+## 1.9.0 — 2026-12-02
+- PLAN-014: добавлена Decimal interval model для консервативных net lower/upper bounds, гарантированного BE на точке и crossing только при непрерывном пути и строгих знаках endpoint bounds.
+- Зафиксировано: per-step expense cap не задаёт конечную cumulative cost bound на неограниченном числе шагов; универсальная net-BE гарантия без cumulative cap/другого доказанного ограничения не следует.
+- Добавлены 8 синтетических тестов и отчёт PLAN-014. Фактический запуск NOT EXECUTED; broker validation NOT_ESTABLISHED; REAL_TRADING_ALLOWED=NO.
+
 ## 1.8.0 — 2026-12-02
 - PLAN-011: добавлена параметрическая Decimal net-ledger модель с реализованным PnL закрытой ноги, floating PnL трёх открытых ног по Bid/Ask, FX, комиссиями, swap, оценочными и фактическими exit costs.
 - Зафиксировано правило: spread уже отражён в исполнимых fill/liq prices; slippage — диагностический audit по reference executable quote, не повторное списание.
