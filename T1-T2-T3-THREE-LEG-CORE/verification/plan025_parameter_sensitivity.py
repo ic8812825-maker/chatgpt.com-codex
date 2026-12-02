@@ -74,15 +74,32 @@ def verify_fixed_distance_a_derivatives():
         checks+=2
     return checks
 
+def oriented_legs(A, K, u, direction):
+    """Direct BUY/SELL PnL; direction is +1 for UP and -1 for DOWN."""
+    A, K, u = positive(A, "A"), positive(K, "K"), D(u)
+    if direction not in (-1, 1):
+        raise ValueError("direction must be +1 or -1")
+    # Current price P=P2+direction*u; entries are P1=P2-direction*A and P2.
+    p2 = D(0)
+    p1 = -D(direction)*A
+    price = p2 + D(direction)*u
+    return (
+        K * D(direction) * (price-p1),
+        K * D("0.20") * D(direction) * (price-p2),
+        K * D("0.90") * D(-direction) * (price-p2),
+    )
+
+
 def verify_mirror_pairs():
     checks=0
     for A,K,B,H in [(D(1),D("0.01"),D(0),D(0)),(D(100),D(2),D(50),D(50)),(D(500),D("0.5"),D(500),D(1000))]:
-        # Reflection BUY<->SELL changes labels, not cash PnL.
-        ur,dr=return_legs(A,K,B),return_legs(A,K,B)
-        uc,dc=continuation_legs(A,K,H),continuation_legs(A,K,H)
-        assert ur==dr and aggregates(ur)==aggregates(dr)
-        assert uc==dc and aggregates(uc)==aggregates(dc)
-        checks+=4
+        for u, expected in ((-B, return_legs(A,K,B)), (H, continuation_legs(A,K,H))):
+            up=oriented_legs(A,K,u,1)
+            down=oriented_legs(A,K,u,-1)
+            assert up==expected
+            assert down==expected
+            assert aggregates(up)==aggregates(down)
+            checks+=3
     return checks
 
 def verify_domains_and_boundaries():
