@@ -28,3 +28,8 @@ Q_directional=+0.30 в обеих ветках:
 [PLAN-013 — поиск внутренних net-экстремумов](reports/PLAN-013_NET_PATH_EXTREMA.md) · [Analyzer](verification/plan013_net_path_extrema.py) · [Tests](tests/test_plan013_net_path_extrema.py) (8 тестов, NOT EXECUTED)
 
 RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
+
+
+## PLAN-014 — bounded net guarantees
+
+Добавлены консервативные интервальные границы чистого результата: `N_min = G_min - C_inc_max - C_exit_max + S_min + O_min`; гарантированный BE на контрольной точке доказан только при `N_min >= 0`. Гарантированное пересечение требует строго отрицательной верхней границы в начале, неотрицательной нижней границы в конце и непрерывности пути. Ограничение расхода на шаг не ограничивает совокупные расходы на неограниченном горизонте. См. `reports/PLAN-014_BOUNDED_NET_GUARANTEES.md`. Восемь тестов добавлены, но NOT EXECUTED; broker validation NOT_ESTABLISHED; `REAL_TRADING_ALLOWED=NO`.
