@@ -85,3 +85,7 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 ## PLAN-024 — сравнительная геометрия четырёх сценариев
 
 Отчёт: [PLAN-024](reports/PLAN-024_COMPARATIVE_GEOMETRY_FOUR_SCENARIOS.md) · [Decimal verifier](verification/plan024_comparative_geometry.py) · [Unit tests](tests/test_plan024_comparative_geometry.py). Сравнены возврат 1/3 и продолжение 2/4 при одинаковом нормированном расстоянии, одинаковом gross loss, одинаковой gross profit и одинаковом OPEN net. При одинаковом расстоянии x: continuation увеличивает P на 1.3x·KA, L на 0.7x·KA и N на 0.6x·KA. При одинаковом L: P и N continuation выше на (11/6)L. Равные P, равные N и равенство любых двух из P/L/N возможны только в T2. UP/DOWN пары остаются зеркальными. Только OPEN gross, без первого realized loss; тесты не объявляются запущенными без фактического запуска; REAL_TRADING_ALLOWED=NO.
+
+
+## PLAN-025 — чувствительность к A и K
+Отчёт: [PLAN-025](reports/PLAN-025_A_K_PARAMETER_SENSITIVITY.md) · [Decimal verifier](verification/plan025_parameter_sensitivity.py) · [Unit tests](tests/test_plan025_parameter_sensitivity.py). При любых A>0 и постоянном K>0 безразмерная геометрия четырёх сценариев неизменна; при фиксированных t=B/A или h=H/A все per-leg PnL и P/L/N пропорциональны KA. При фиксированном абсолютном B/H увеличение A меняет P и N с производной K, но не L. Изменение K масштабирует все денежные значения одинаково. Переменный K по пути не моделируется. Первый закрытый убыток исключён; сценарии, позиции и лоты не меняются. Файлы тестов добавлены, запуск/CI не заявляется. REAL_TRADING_ALLOWED=NO.
