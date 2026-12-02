@@ -384,3 +384,17 @@
 - Проверки: независимый алгебраический вывод и симметричная сверка веток; автоматические проверки добавлены, но не запускались. Не заявлять PASS.
 - Ограничения: constant K, линейный PnL, идеальные fills, без spread/costs/FX/cashflows; full ledger, BE, margin и реальная исполнимость не проверялись.
 - REAL_TRADING_ALLOWED=NO.
+
+## HIST-20261202-024 — PLAN-017: раздельная сверка open и full ledger
+
+- Дата: 2026-12-02.
+- Статус: ANALYTIC DERIVATION COMPLETE; unit tests added, NOT EXECUTED; broker validation NOT_ESTABLISHED.
+- План: PLAN-017.
+- Цель: вернуть первоначальный закрытый минус в отдельный full-operation ledger, не изменяя open-three-leg ledger PLAN-015.
+- В обеих ветках realized gross закрытой исходной убыточной ноги R_closed=−KA.
+- Выведено: G_open=K(A+0.30u); G_full=R_closed+G_open=0.30Ku.
+- T2: OPEN=+KA, FULL=0 gross до расходов.
+- T3 сценариев 1/3 при B=A: OPEN=+0.70KA, FULL=−0.30KA.
+- Сценарии 2/4 при продолжении H: OPEN=K(A+0.30H), FULL=+0.30KH.
+- Добавлены reports/PLAN-017_OPEN_VS_FULL_LEDGER_BRIDGE.md и tests/test_plan017_ledger_bridge.py.
+- Ограничения: идеализированная модель, без расходов и реальных исполнений; BE не рассчитывался; тесты не запускались; REAL_TRADING_ALLOWED=NO.
