@@ -1,3 +1,8 @@
+## 2.1.0 — 2026-12-02
+- PLAN-020: отношения gross loss/gross profit и gross loss/net OPEN выведены и независимо сверены для четырёх сценариев PLAN-015.
+- Возврат 1/3: L/P≤2/9 и L/N≤2/7, максимум при B=A. Продолжение 2/4: L/P<3/4 и L/N<3 для конечного H; L=N и L=P/2 при H=5A/3.
+- Добавлены Decimal verifier и unit tests; синхронизированы OPEN/FULL приоритеты и трактовка H-маркеров. Объёмы и сценарии не менялись; REAL_TRADING_ALLOWED=NO.
+
 ## 1.9.0 — 2026-12-02
 - PLAN-014: добавлена Decimal interval model для консервативных net lower/upper bounds, гарантированного BE на точке и crossing только при непрерывном пути и строгих знаках endpoint bounds.
 - Зафиксировано: per-step expense cap не задаёт конечную cumulative cost bound на неограниченном числе шагов; универсальная net-BE гарантия без cumulative cap/другого доказанного ограничения не следует.

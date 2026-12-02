@@ -8,9 +8,9 @@ Q_directional=+0.30 в обеих ветках. Рыночная экспози�
 
 ## Четыре сценария
 1. T1→T2 вверх, разворот вниз к T3=P2−B.
-2. T1→T2 вверх, продолжение вверх к верхнему BE=P2+H.
+2. T1→T2 вверх, продолжение вверх к направленному маркеру P2+H (не вычисленный BE).
 3. T1→T2 вниз, разворот вверх к T3=P2+B.
-4. T1→T2 вниз, продолжение вниз к нижнему BE=P2−H.
+4. T1→T2 вниз, продолжение вниз к направленному маркеру P2−H (не вычисленный BE).
 
 Текущая OPEN база: G_open=K(A+0.30u), где A=|P2−P1| и u=s(P−P2). Отдельная FULL база: G_full=−KA+G_open=0.30Ku. Не смешивать регистры. H — заданное расстояние продолжения, а не вычисленный BE; расходы не включены.
 
@@ -23,7 +23,7 @@ Q_directional=+0.30 в обеих ветках. Рыночная экспози�
 - PLAN-012: PARTIAL — при независимом просмотре усилен валидатор T2: закрытая исходная нога должна иметь отрицательный realized gross PnL. Добавлены 5 синтетических тестов (всего 14) для profitable-close rejection, parity estimate/actual close, четырёх траекторий с меняющимися quotes/FX, некорректных exit fills и Bid/Ask одной из открытых ног. Тесты всё ещё NOT EXECUTED; см. reports/PLAN-012_NET_LEDGER_COUNTEREXAMPLES.md.
 - PLAN-013: PARTIAL — добавлен Decimal-based evaluator временного net-профиля по Bid/Ask, FX, incurred/exit costs, swap и прочим cashflows; добавлены 8 синтетических тестов для четырёх траекторий, внутренних min/max, нескольких zero-crossings и фиксации realized FX на момент закрытия в T2. Тесты NOT EXECUTED; см. reports/PLAN-013_NET_PATH_EXTREMA.md и verification/plan013_net_path_extrema.py.
 - PLAN-014: PARTIAL — добавлена интервальная оценка net bounds при ограниченных gross/cumulative costs/swap/other cashflows; 8 синтетических тестов добавлены, NOT EXECUTED. Гарантированный BE на точке требует N_min≥0; гарантированное пересечение требует start N_max<0, end N_min≥0 и непрерывного пути. Per-step cost cap не ограничивает cumulative costs на неограниченном горизонте. См. reports/PLAN-014_BOUNDED_NET_GUARANTEES.md и verification/plan014_bounded_net_guarantees.py.
-- Следующий шаг: получить фактический запуск Python/unittest PLAN-011—014; затем определить instrument/account/broker contract specs и проверить чувствительность при доказанных совместных ограничениях. Margin/risk checks — только после определения инструмента/счёта/брокера.
+- Исторический пункт о PLAN-011—014 не является следующим шагом текущего четырёхсценарного OPEN-ledger этапа.
 
 RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 
@@ -34,7 +34,7 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 - Сценарии 2/4: продолжение первоначального направления; G(H)=K(A+0.30H). H — только расстояние продолжения к маркеру, не найденный BE.
 - BE-подписи схемы пока означают только верхнее/нижнее направление. Расчёт истинного BE не входит в PLAN-015.
 - T2 open-book PnL=+KA; прежний full-ledger T2=0 остаётся отдельной исторической моделью с закрытым минусом.
-- Добавлены отчёт, Decimal regression script и 6 unit tests. Скрипт/тесты добавлены в GitHub, но в этой операции не запускались; PASS не заявляется.
+- Добавлены отчёт и unit tests; по PLAN-019 соответствующие тесты вошли в 19 passed unit tests изолированной среды. Полный checkout/CI не подтверждён.
 - Следующий этап после проверки пользователем: отдельно определить BE-цель/базу учёта и вернуть сохранённый закрытый минус в отдельный полный ledger. Не менять позиции/лоты и не моделировать действия после контрольных ориентиров.
 
 
@@ -57,7 +57,7 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 - Для сценариев 1/3 доказано: при P3=P1 и 0≤B≤A функция G=K(A−0.30B) монотонно убывает, но остаётся строго положительной; минимум на участке = +0.70KA в T3.
 - Для сценариев 2/4 доказано: G=K(A+0.30H) монотонно растёт при H≥0; в T2 = +KA.
 - Уточнены ограничения: это gross open-book результат, не full-operation/account result и не BE.
-- Добавлены отчёт PLAN-016, Decimal verification и unit tests. Фактический запуск не выполнен; PASS не заявляется.
+- PLAN-019: 15 015 изолированных Decimal invariant checks; полный checkout/CI не подтверждён.
 - Нормативные уточнения добавлены в MASTER_SYSTEM_SPECIFICATION, DEVELOPMENT_PLAN и THREE_LEG_POSITION_CONTRACT, чтобы явно отделить исторические формулы от текущего PLAN-015/016.
 - Следующий этап: отдельно разработать full-operation ledger с отложенным realized loss; BE не определять, пока пользователь не зафиксирует его базу/критерий.
 
@@ -70,7 +70,7 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 - T3 сценариев 1/3 при B=A: OPEN=+0.70KA, FULL=−0.30KA.
 - Продолжение сценариев 2/4: OPEN=K(A+0.30H), FULL=+0.30KH.
 - Это два разных регистра; запрещено выдавать OPEN за полную прибыль или дважды вычитать realized loss.
-- Отчёт PLAN-017 и тесты добавлены; тесты NOT EXECUTED.
+- Тест PLAN-017 вошёл в 19 passed unit tests PLAN-019; полный checkout/CI не подтверждён.
 
 
 ## PLAN-018 — по-ноговый параметрический gross ledger
@@ -78,7 +78,7 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 - Добавлена независимая Decimal-модель, вычисляющая каждую открытую ногу по стороне, лоту, цене входа и mark price.
 - Сумма трёх ног сверяется с OPEN=K(A+0.30u); FULL отдельно добавляет realized loss −KA ровно один раз.
 - Добавлены тесты обеих веток, T2, P3=P1, continuation и параметрической сетки A/K/u.
-- Тесты в GitHub не запускались; PASS не заявляется. Broker/execution validation NOT_ESTABLISHED.
+- Тест PLAN-018 вошёл в 19 passed unit tests PLAN-019; полный checkout/CI не подтверждён. Broker validation NOT_ESTABLISHED.
 - Следующий шаг: выполнить реальный запуск unittest PLAN-015—018 в контролируемом checkout и исправить все найденные расхождения до дальнейшего расширения модели.
 
 
@@ -88,3 +88,7 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 - Ограничение: git clone недоступен из-за DNS; это не запуск непосредственно из полного checkout и не CI. Статус: isolated validation PASS / repository execution NOT CONFIRMED.
 - Broker/execution validation NOT_ESTABLISHED; REAL_TRADING_ALLOWED=NO.
 - Следующий шаг: выполнить точные файлы ветки work в полном checkout/CI runner и сопоставить результат с изолированной проверкой. Только после этого расширять модель.
+
+
+## PLAN-020 — текущий аналитический этап
+Только четыре сценария PLAN-015; только три открытые позиции; первоначальный закрытый минус исключён. Для 1/3: P=K(A−0.10B), L=0.20KB, N=K(A−0.30B), L/P≤2/9, L/N≤2/7 при B≤A. Для 2/4: P=K(A+1.20H), L=0.90KH, N=K(A+0.30H), L/P<3/4, L/N<3 при конечном H. Равенства L=N и L=P/2 при H=5A/3. Добавить независимую Decimal-сверку прямой суммы ног. Никаких новых сценариев/лотов/позиций. REAL_TRADING_ALLOWED=NO.

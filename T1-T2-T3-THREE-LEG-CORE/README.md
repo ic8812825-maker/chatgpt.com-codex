@@ -11,17 +11,17 @@ Q_directional=+0.30 в обеих ветках:
 
 ## Четыре сценария
 1. Вверх → вниз к T3=P2−B.
-2. Вверх → дальше вверх к верхнему BE=P2+H.
+2. Вверх → продолжение вверх к направленному маркеру P2+H (не вычисленный BE).
 3. Вниз → вверх к T3=P2+B.
-4. Вниз → дальше вниз к нижнему BE=P2−H.
+4. Вниз → продолжение вниз к направленному маркеру P2−H (не вычисленный BE).
 
-Текущий OPEN ledger (только три открытые ноги): при u=s(P−P2), G_open=K(A+0.30u). На T3=P1 (B=A) сценариев 1/3 OPEN=+0.70KA; при продолжении на H сценариев 2/4 OPEN=K(A+0.30H). Отдельный FULL ledger добавляет первоначальный realized loss −KA ровно один раз: G_full=0.30Ku. Поэтому на T3 FULL=−0.30KA, а на T2 FULL=0 gross до расходов. H — заданное расстояние продолжения, не вычисленный BE.
+**Нормативная база текущего этапа — только OPEN ledger трёх позиций после T2:** G_open=K(A+0.30u). На T3=P1 (B=A) сценариев 1/3 OPEN=+0.70KA; при продолжении H сценариев 2/4 OPEN=K(A+0.30H). Первоначальный закрытый убыток −KA исключён. FULL ledger PLAN-017 — отдельная сверочная база, не подмена OPEN. H — направленный маркер, не вычисленный BE.
 
 [PLAN-009B — четыре сценария и направления экспозиции](reports/PLAN-009B_FOUR_SCENARIO_DIRECTION_CONVENTION.md)
 
 [PLAN-010 — независимый непрерывный sweep четырёх сценариев](reports/PLAN-010_FOUR_SCENARIO_CONTINUOUS_SWEEP.md) · [Regression script](verification/plan010_four_scenario_continuous_sweep.py)
 
-[PLAN-011 — параметрический net-ledger](reports/PLAN-011_PARAMETERIZED_NET_LEDGER.md) · [Model](verification/plan011_net_ledger.py) · [Synthetic tests](tests/test_plan011_net_ledger.py) (ещё не запускались)
+[PLAN-011 — параметрический net-ledger](reports/PLAN-011_PARAMETERIZED_NET_LEDGER.md) · [Model](verification/plan011_net_ledger.py) · [Synthetic tests](tests/test_plan011_net_ledger.py) (изолированная проверка PLAN-019: 19 unit tests passed; полный checkout/CI не подтверждён)
 
 [PLAN-012 — контрпримеры и временные ряды net-ledger](reports/PLAN-012_NET_LEDGER_COUNTEREXAMPLES.md) (PARTIAL; 14 тестовых методов, запуск не выполнен)
 
@@ -49,15 +49,19 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 
 ## PLAN-016 — независимая проверка инвариантов
-Подробный отчёт: [PLAN-016](reports/PLAN-016_OPEN_BOOK_INVARIANT_AUDIT.md). Для сценариев 1/3 доказано, что текущий open-book gross на всём участке T2→T3=P1 не опускается ниже +0.70KA; для сценариев 2/4 он растёт на +0.30K за каждый пункт продолжения. Первоначальный закрытый минус по-прежнему исключён. Проверочные артефакты добавлены, но не запускались. См. verification/plan016_open_book_invariants.py и tests/test_plan016_open_book_invariants.py.
+Подробный отчёт: [PLAN-016](reports/PLAN-016_OPEN_BOOK_INVARIANT_AUDIT.md). Для сценариев 1/3 доказано, что текущий open-book gross на всём участке T2→T3=P1 не опускается ниже +0.70KA; для сценариев 2/4 он растёт на +0.30K за каждый пункт продолжения. Первоначальный закрытый минус по-прежнему исключён. PLAN-019: 15 015 изолированных Decimal invariant checks; полный Git checkout/CI не подтверждён. См. verification/plan016_open_book_invariants.py и tests/test_plan016_open_book_invariants.py.
 
 ## PLAN-017 — раздельный open/full ledger
-Отчёт: [PLAN-017](reports/PLAN-017_OPEN_VS_FULL_LEDGER_BRIDGE.md). Первоначальный закрытый минус возвращён только в отдельный FULL регистр и учитывается один раз. На T3 сценариев 1/3 OPEN=+0.70KA, FULL=−0.30KA. На T2 OPEN=+KA, FULL=0 gross до расходов. Тесты сверки добавлены, но не запускались.
+Отчёт: [PLAN-017](reports/PLAN-017_OPEN_VS_FULL_LEDGER_BRIDGE.md). Первоначальный закрытый минус возвращён только в отдельный FULL регистр и учитывается один раз. На T3 сценариев 1/3 OPEN=+0.70KA, FULL=−0.30KA. На T2 OPEN=+KA, FULL=0 gross до расходов. Тесты вошли в 19 passed unit tests изолированной проверки PLAN-019; полный checkout/CI не подтверждён.
 
 
 ## PLAN-018 — по-ноговый параметрический gross ledger
-Отчёт: [PLAN-018](reports/PLAN-018_PER_LEG_PARAMETERIZED_LEDGER.md). Добавлены Decimal-модель отдельных ног и тесты сверки прямой суммы с OPEN/FULL формулами. Тесты пока NOT EXECUTED; runtime PASS не заявляется.
+Отчёт: [PLAN-018](reports/PLAN-018_PER_LEG_PARAMETERIZED_LEDGER.md). Добавлены Decimal-модель отдельных ног и тесты сверки прямой суммы с OPEN/FULL формулами. Тест PLAN-018 вошёл в 19 passed unit tests PLAN-019; полный checkout/CI не подтверждён.
 
 
 ## PLAN-019 — результаты изолированной runtime-проверки
 Отчёт: [PLAN-019](reports/PLAN-019_ISOLATED_RUNTIME_VALIDATION.md). В локальной изолированной копии: 19 unit tests passed, PLAN-015 — 1 616 Decimal checks, PLAN-016 — 15 015 Decimal checks. Это не полный Git checkout: clone остановился на DNS, GitHub Actions не подтверждён. Статус: isolated validation PASS / repository execution NOT CONFIRMED.
+
+
+## PLAN-020
+Отчёт: [PLAN-020](reports/PLAN-020_GROSS_LOSS_PROFIT_RATIOS.md). Для тех же четырёх сценариев выведены gross loss/gross profit и gross loss/net OPEN ratios, граничные значения возврата и порог H=5A/3. Добавлены независимая Decimal-проверка и unit tests. Конструкция, объёмы и сценарии не меняются. REAL_TRADING_ALLOWED=NO.

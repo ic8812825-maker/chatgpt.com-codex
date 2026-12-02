@@ -424,3 +424,11 @@
 - Файлы проекта: reports/PLAN-019_ISOLATED_RUNTIME_VALIDATION.md; README.md; DEVELOPMENT_PLAN.md; PROJECT_HISTORY.md; CHANGELOG.md.
 - Broker/execution validation не выполнялась; REAL_TRADING_ALLOWED=NO.
 - Следующий шаг: выполнить точные файлы ветки work в полном checkout/CI runner.
+
+
+## HIST-20261202-025 — PLAN-020
+Дата: 2026-12-02. Scope: только четыре сценария PLAN-015; три открытые позиции 1.00/0.20/0.90; первая закрытая убыточная позиция исключена; новые сценарии и переходы не добавлены.
+- Сценарии 1/3: P=K(A−0.10B), L=0.20KB, N=K(A−0.30B); L/P≤2/9 и L/N≤2/7, максимум при B=A.
+- Сценарии 2/4: P=K(A+1.20H), L=0.90KH, N=K(A+0.30H); L/P<3/4 и L/N<3 для конечного H; L=N и L=P/2 при H=5A/3.
+- Добавлены отчёт, независимый Decimal evaluator и tests. В изолированной проверке пройдены 440 параметрических точек и 2 точные пороговые проверки. Полный Git checkout/CI и broker validation не заявляются.
+- FULL ledger и старые BE-подписи явно помечены историческими; OPEN PLAN-015 имеет приоритет. REAL_TRADING_ALLOWED=NO.
