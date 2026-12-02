@@ -106,3 +106,15 @@ RESEARCH ONLY · REAL_TRADING_ALLOWED=NO.
 - Ограничения: линейный gross PnL, постоянный K, расходы и execution исключены; broker validation не заявляется; REAL_TRADING_ALLOWED=NO.
 
 Отчёт: reports/PLAN-021_CONTINUATION_RATIO_THRESHOLDS.md.
+
+
+## PLAN-022 — сравнение при одинаковом абсолютном gross loss (DONE: аналитический вывод)
+
+- Scope: только сценарии 1–4, те же три открытые позиции и объёмы; первоначальный закрытый убыток исключён.
+- Проверено: равный положительный OPEN net между возвратом и продолжением возможен только в общей граничной точке N=KA, L=0; при ненулевых движениях общей точки нет.
+- Для одинакового L в общем диапазоне 0≤L≤0.20KA выведено: P_cont−P_ret=N_cont−N_ret=(11/6)L.
+- При ℓ=L/(KA): возврат t=5ℓ; продолжение h=(10/9)ℓ; отношение расстояний B/H=4.5.
+- Это условное сравнение при одинаковом абсолютном gross loss, не сравнение при одинаковой цене, расстоянии, net, вероятности или полном ledger.
+- Runtime/unit tests для PLAN-022 не запускались; broker validation не заявляется. REAL_TRADING_ALLOWED=NO.
+
+Отчёт: reports/PLAN-022_EQUAL_GROSS_LOSS_COMPARISON.md.
