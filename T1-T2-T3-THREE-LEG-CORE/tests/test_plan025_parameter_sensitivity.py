@@ -34,6 +34,15 @@ class Plan025ParameterSensitivityTests(unittest.TestCase):
         self.assertEqual(verify_domains_and_boundaries(),10)
         self.assertEqual(run_all(),86)
 
+    def test_non_finite_inputs_rejected(self):
+        for bad in ("NaN", "Infinity", "-Infinity"):
+            with self.assertRaises(ValueError): return_legs(100, 2, bad)
+            with self.assertRaises(ValueError): continuation_legs(100, 2, bad)
+            with self.assertRaises(ValueError): return_legs(bad, 2, 0)
+            with self.assertRaises(ValueError): continuation_legs(100, bad, 0)
+            with self.assertRaises(ValueError): normalized_return(bad)
+            with self.assertRaises(ValueError): normalized_continuation(bad)
+
     def test_invalid_inputs(self):
         for args in ((0,1,0),(100,0,0),(100,1,-1),(100,1,101)):
             with self.assertRaises(ValueError): return_legs(*args)
