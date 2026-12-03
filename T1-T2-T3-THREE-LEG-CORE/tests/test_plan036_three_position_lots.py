@@ -60,7 +60,7 @@ class Plan036ThreePositionLotTests(unittest.TestCase):
         self.assertEqual(zero, K * (L - S) * A)
 
     def test_exact_verification_suites(self):
-        self.assertEqual(verify_parameter_sets(), 8 * (4 * 4 + 5 + 3))
+        self.assertEqual(verify_parameter_sets(), 8 * (2 * 4 + 2 * 5 + 3))
         self.assertEqual(verify_exact_boundary_conditions(), 6)
 
 
