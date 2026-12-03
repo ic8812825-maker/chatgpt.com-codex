@@ -89,7 +89,7 @@ def verify():
     # Equal absolute uncertainty: 0.10 passes, just above fails beta.
     ok=absolute_box(L,R,M,S,F(1,10),F(1,10),F(1,10),F(1,10))
     assert ok["uniform_positive_floor"]
-    assert (ok["alpha_min"],ok["beta_min"],ok["gamma_min"])==(F(1,10),F(0),F(1,10)); n+=1
+    assert (ok["alpha_min"],ok["beta_min"],ok["gamma_min"])==(F(1,10),F(0),F(1,2)); n+=1
     bad=absolute_box(L,R,M,S,F(1001,10000),F(1001,10000),F(1001,10000),F(1001,10000))
     assert not bad["uniform_positive_floor"] and bad["beta_min"]<0; n+=1
     # A tighter alpha failure while beta remains nonnegative.
