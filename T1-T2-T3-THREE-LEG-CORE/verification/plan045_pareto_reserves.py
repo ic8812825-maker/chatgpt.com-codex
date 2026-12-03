@@ -54,7 +54,7 @@ def verify():
 
     # Exact Pareto non-worsening theorem on a dense rational grid:
     # alpha+beta=gamma fixed; both >= baseline implies equality.
-    for i in range(1,701):
+    for i in range(1,901):
         D=F(i,1000)
         if R < D <= L:
             a,b,g=from_D(L,R,D)
