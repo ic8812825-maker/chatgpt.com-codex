@@ -59,6 +59,7 @@ def critical_values(L,R,M,S):
     }
 
 def equal_absolute_epsilon_limit(L,R,M,S):
+    L,R,M,S=map(Q,(L,R,M,S))
     a,b,g=coefficients(L,R,M,S)
     if min(a,b,g)<=0: return None
     # alpha strict; beta weak; lot positivity strict.
