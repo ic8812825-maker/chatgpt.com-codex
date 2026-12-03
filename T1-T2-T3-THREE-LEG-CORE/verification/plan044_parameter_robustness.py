@@ -29,7 +29,8 @@ def interval_worst(L, R, M, S):
     a_min=m0-r1-s1
     b_min=l0+s0-m1
     g_min=l0-r1
-    assert g_min == a_min+b_min
+    # The three minima occur at different interval corners in general;
+    # do not assert gamma_min == alpha_min + beta_min.
     return {"alpha_min":a_min,"beta_min":b_min,"gamma_min":g_min,
             "positive_all_points":g_min>0 and a_min>=0 and b_min>=0,
             "uniform_positive_floor":a_min>0 and b_min>=0}
