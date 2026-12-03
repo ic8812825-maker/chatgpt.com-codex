@@ -44,7 +44,7 @@ class Plan035Scenario5FourPathsTests(unittest.TestCase):
         self.assertEqual(verify_oscillating_paths(), 24)
 
     def test_exact_parameter_grid(self):
-        self.assertEqual(run_exact_grid(), 1120)
+        self.assertEqual(run_exact_grid(), 4320)
 
     def test_boundary_controls(self):
         self.assertEqual(verify_boundaries(), 6)
