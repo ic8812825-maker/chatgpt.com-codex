@@ -45,7 +45,7 @@ class Plan036ThreePositionLotTests(unittest.TestCase):
 
     def test_violating_lower_lot_condition_has_counterexample(self):
         result = evaluate(1, F(5), F(39, 10), F(2),
-                          F(10), F(2), F(999, 1000))
+                          F(10), F(2), F(9999, 1000))
         self.assertLess(result[3], 0)
 
     def test_violating_upper_lot_condition_has_counterexample(self):
@@ -60,7 +60,7 @@ class Plan036ThreePositionLotTests(unittest.TestCase):
         self.assertEqual(zero, K * (L - S) * A)
 
     def test_exact_verification_suites(self):
-        self.assertEqual(verify_parameter_sets(), 8 * (4 * 4 + 3))
+        self.assertEqual(verify_parameter_sets(), 8 * (4 * 4 + 5 + 3))
         self.assertEqual(verify_exact_boundary_conditions(), 6)
 
 
