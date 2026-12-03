@@ -459,3 +459,21 @@
 - Файл: reports/PLAN-022_EQUAL_GROSS_LOSS_COMPARISON.md; синхронизированы README, DEVELOPMENT_PLAN и CHANGELOG.
 - Ограничения: только три открытые ноги, первоначальный закрытый минус исключён; постоянный K и линейный gross PnL; расходы, Bid/Ask, FX, swap, slippage, margin и broker execution не проверены.
 - Сценарии, объёмы, позиции и торговое поведение не менялись; REAL_TRADING_ALLOWED=NO.
+
+
+## HIST-20261203-035 — PLAN-035: четыре траектории после T3 и произвольные колебания
+
+- Дата: 2026-12-03.
+- Статус: ANALYTIC DERIVATION COMPLETE; exact Fraction verifier and regression tests ADDED; full checkout/CI NOT CLAIMED; broker validation NOT ESTABLISHED.
+- План: PLAN-035.
+- Пользователь подтвердил четыре варианта: (1) Сценарий 1 → T3 → движение к T4 без касания; (2) Сценарий 1 → T3 → продолжение вниз; (3) Сценарий 3 → T3 → движение к T4 без касания; (4) Сценарий 3 → T3 → продолжение вверх. Разрешены произвольные обратные колебания внутри области каждого варианта.
+- Зафиксированы неизменные операции в T3: закрыть исходную 1.00 и попутную 0.20; оставить старую встречную 0.90; открыть противоположные новые 0.80 и 0.20. Новых операций после T3 нет.
+- Выведено для вариантов 1/3: OPEN=K(0.90A−0.30x), 0≤x<A; realized T3=−0.20KA; stage=K(0.70A−0.30x). Границы OPEN>0.60KA и stage>0.40KA.
+- Выведено для вариантов 2/4: OPEN=K(0.90A+0.30y), y≥0; realized T3=−0.20KA; stage=K(0.70A+0.30y). Границы OPEN≥0.90KA и stage≥0.70KA.
+- Доказано: при отсутствии новых сделок PnL зависит от текущей цены, а не от числа/длины/порядка разворотов; повторное посещение T3 даёт OPEN +0.90KA и stage +0.70KA.
+- Первая убыточная позиция, закрытая в T2, исключена. Касание/прохождение T4, переход через T3 в соседнюю ветвь, расходы и execution не включены.
+- Добавлены: reports/PLAN-035_SCENARIO5_FOUR_PATHS_AND_RETRACEMENTS.md; verification/plan035_scenario5_four_paths.py; tests/test_plan035_scenario5_four_paths.py; обновлены README.md, reports/README.md, DEVELOPMENT_PLAN.md, CHANGELOG.md, PROJECT_HISTORY.md.
+- Проверки: exact Fraction oracle и тесты добавлены, но запуск полного checkout/CI не подтверждён; PASS не заявляется.
+- Commit SHA: будет указан после создания коммита.
+- Следующий шаг: только по отдельной команде пользователя; касание/прохождение T4 и первая закрытая убыточная позиция T2 остаются отложенными.
+- Scope: только T1-T2-T3-THREE-LEG-CORE/; REAL_TRADING_ALLOWED=NO.
