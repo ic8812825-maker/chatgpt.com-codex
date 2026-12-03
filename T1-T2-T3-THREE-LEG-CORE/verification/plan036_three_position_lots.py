@@ -101,7 +101,7 @@ def verify_exact_boundary_conditions():
         assert stage == K * (L - S) * d
         assert stage > 0
     # M<2S: sufficiently close to T4 produces a negative result.
-    bad_low = evaluate(1, F(5), F(39, 10), F(2), A, K, F(999, 1000))[3]
+    bad_low = evaluate(1, F(5), F(39, 10), F(2), A, K, F(9999, 1000))[3]
     assert bad_low < 0
     # M>L+S: sufficiently large continuation produces a negative result.
     bad_high = evaluate(2, F(5), F(8), F(2), A, K, F(100))[3]
