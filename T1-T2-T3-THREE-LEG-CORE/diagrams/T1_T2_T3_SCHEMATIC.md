@@ -222,6 +222,7 @@ V_{gross}=1.90,\quad N_{net}=0.30,\quad
 - варианты 2/4: \(K(0.70A+0.30y)\).
 
 Подробные расчёты по baseline и наборам A–G, индивидуальные PnL каждой ноги, OPEN/REALIZED/STAGE ledger, сравнение gross lot, net exposure, предельные значения и точный рациональный verifier зафиксированы в [PLAN-036 — подробные расчёты трёх позиций](../reports/PLAN-036_THREE_POSITION_LOT_CALCULATIONS.md).
+Анализ эффективности пропорций L/M/S, Pareto-frontier и оптимум при фиксированном gross lot: [PLAN-037](../reports/PLAN-037_THREE_LOT_OPTIMIZATION.md).
 
 ### 6.7. Учёт и ограничения
 
