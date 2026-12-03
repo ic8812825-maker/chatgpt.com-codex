@@ -80,6 +80,24 @@ def verify():
                      else F(2)*(g*F(10)+b*d))
             assert general[3]==stage36
             checks+=1
+    # Exhaustive exact-rational validation of the independent-R/S criterion.
+    vals = (F(1,5), F(2,5), F(3,5), F(4,5), F(1), F(6,5))
+    for L0 in vals:
+        for R0 in vals:
+            for M0 in vals:
+                for S0 in vals:
+                    condition = general_positive_condition(L0, R0, M0, S0)
+                    alpha = M0 - S0 - R0
+                    beta = L0 + S0 - M0
+                    gamma = L0 - R0
+                    assert condition == (gamma > 0 and alpha >= 0 and beta >= 0)
+                    checks += 1
+
+    # Counterexample: PLAN-036's R=S criterion is invalid for independent R,S.
+    assert L > S and 2*S <= M <= L+S
+    assert not general_positive_condition(L, F(1), M, S)
+    checks += 1
+
     L,R,Q=F(9,10),F(1,5),F(1)
     for step,expected in ((F(1,100),F(17,50)),(F(1,200),F(7,20))):
         n=int(Q/step)
