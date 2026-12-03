@@ -37,6 +37,12 @@ def fifth(L, R, M, S, A, K, variant, distance):
     assert len(legs) == 3
     return legs, realized, opened, stage
 
+def general_positive_condition(L, R, M, S):
+    """Necessary and sufficient stage-PnL positivity for independent R and S."""
+    L, R, M, S = map(F, (L, R, M, S))
+    return L > R and R + S <= M <= L + S
+
+
 def verify():
     checks = 0
     for A in (F(1,10), F(1), F(7,3), F(500)):
