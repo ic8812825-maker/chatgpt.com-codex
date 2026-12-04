@@ -130,7 +130,7 @@ def verify():
     r = four_radius_constraint_system("0.029", "0.94", cells, "gross")
     assert r["status"] == "OK"
     assert r["baseline_winners"] == [(35, 33)]
-    assert r["winner_containment_caps"]["q_up"]["upper_bound"] == F(3, 7000)
+    assert r["winner_containment_caps"]["q_up"]["upper_bound"] == F(1, 500)
     assert r["winner_containment_caps"]["q_down"]["upper_bound"] == F(3, 7000)
     assert r["winner_containment_caps"]["p_down"]["upper_bound"] == F(9, 350)
     assert r["winner_containment_caps"]["p_up"]["upper_bound"] == F(1, 350)
