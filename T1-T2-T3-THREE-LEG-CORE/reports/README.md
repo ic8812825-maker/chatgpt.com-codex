@@ -29,3 +29,8 @@
 ## PLAN-048 — трёхмерная Pareto-карта лимитов SELL / Gross / Gross-Net
 
 Отчёт: [PLAN-048](PLAN-048_THREE_DIMENSIONAL_CAP_PARETO_FRONTIER.md). Для каждого целого n построен точный пороговый вектор (SELL min, Gross min, Gross/Net) при минимальном допустимом SELL; доказано, что большие SELL не улучшают ни один из трёх критериев. Введён трёхмерный Pareto-фронт и точный критерий совместной допустимости трёх лимитов. Зафиксирован контрпример независимым минимумам q=0.03, p=95%: пороги SELL=1.20 и Gross=2.43 относятся к n=34, но R=47 достигается только при n=40 и требует SELL=1.38, Gross=2.82. Добавлены exact Fraction verifier и unit tests; запуск полного checkout/CI не заявляется. Только исследовательская модель, REAL_TRADING_ALLOWED=NO.
+
+
+## PLAN-049 — обратный решатель совместных cap и SELL-интервалов
+
+Отчёт: [PLAN-049](PLAN-049_INVERSE_CAP_SOLVER.md). Реализована обратная постановка для заданных q, p, S_max, V_max и R_max: точный k_max, полный интервал SELL по каждому n, интервалы Gross/Net/retention/Gross-Net, глобальные оптимизаторы и критические уровни cap. Добавлены exact Fraction verifier и unit tests; фактический запуск полного checkout/CI не заявляется. Только исследовательская модель, REAL_TRADING_ALLOWED=NO.
