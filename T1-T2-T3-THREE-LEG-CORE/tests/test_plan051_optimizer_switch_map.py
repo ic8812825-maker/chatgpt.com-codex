@@ -12,7 +12,7 @@ from verification.plan051_optimizer_switch_map import (
 class TestPLAN051OptimizerSwitchMap(unittest.TestCase):
     def setUp(self):
         self.cells = parameter_cells(
-            "0.025", "0.030", "0.90", "0.96",
+            "0.025", "0.031", "0.90", "0.96",
             "1.38", "2.82", "47",
         )
 
@@ -36,7 +36,7 @@ class TestPLAN051OptimizerSwitchMap(unittest.TestCase):
 
     def test_open_left_p_boundary(self):
         cells = parameter_cells(
-            "0.025", "0.030", "0.925", "0.95",
+            "0.025", "0.031", "0.925", "0.95",
             "1.38", "2.82", "47",
         )
         result = optimizer_at("0.03", "0.925", cells)
