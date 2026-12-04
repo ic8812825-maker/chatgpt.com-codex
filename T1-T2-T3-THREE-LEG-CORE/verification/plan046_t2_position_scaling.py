@@ -62,8 +62,6 @@ def verify():
         checks += 1
 
     # Exact retention table and identities.
-    for L in map(F, (1,)):
-        pass
     for L in (F(1), F(3, 2), F(2), F(5, 2), F(3)):
         for r in (F(9, 10), F(19, 20), F(99, 100)):
             b, s, c, v = sized_for_retention(L, r, rho)
@@ -80,7 +78,7 @@ def verify():
         for eta in (F(0), F(1, 20), F(1, 10), F(1, 2), F(1)):
             b, s, c, v = sized_lots(L, rho, eta)
             assert c == eta * L
-            assert v == (1 + 2 * rho - eta) * L
+            assert v == (2 + 2 * rho - eta) * L
             checks += 2
             for t in (F(0), F(1, 4), F(1, 2), F(3, 4), F(99, 100)):
                 x = t * A

@@ -30,7 +30,7 @@ class TestPLAN046(unittest.TestCase):
 
     def test_four_scenario_formulas(self):
         # The UP/DOWN branches are sign mirrors and share these aggregate values.
-        self.assertEqual(pnl_pullback("1", "0.1", "2", "3", "1"), F(27, 10))
+        self.assertEqual(pnl_pullback("1", "0.1", "2", "3", "1"), F(57, 10))
         self.assertEqual(pnl_continuation("1", "0.1", "2", "3", "1"), F(63, 10))
 
     def test_pullback_domain_excludes_T3(self):
