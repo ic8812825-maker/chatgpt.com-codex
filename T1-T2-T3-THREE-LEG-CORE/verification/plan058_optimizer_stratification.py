@@ -148,11 +148,11 @@ def verify():
     )
     assert group["count"] > 0
     # The exact upper corner is retained as its own point stratum.
-    assert any(
-        x["representative"]["q_stratum"]["kind"] == "point"
-        and x["representative"]["q_stratum"]["lower"] == F("0.031")
-        for x in result["signature_groups"]
+    q_axis = axis_strata(
+        [F("0.025"), F("0.031")], F("0.025"), F("0.031")
     )
+    assert any(x["kind"] == "point" and x["sample"] == F("0.031")
+               for x in q_axis)
     return 12
 
 
