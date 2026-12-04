@@ -102,9 +102,10 @@ def verify():
     }
     for key, wanted in expected.items():
         front = pareto_front(*key)
-        actual = [(r["n"], str(r["s"]), str(r["V"]), str(r["c"]), str(r["R"]))
-                  for r in front]
-        assert actual == wanted, (key, actual, wanted)
+        actual = [(r["n"], r["s"], r["V"], r["c"], r["R"]) for r in front]
+        normalized = [(n, F(s), F(v), F(net), F(ratio))
+                      for n, s, v, net, ratio in wanted]
+        assert actual == normalized, (key, actual, normalized)
         checks += len(wanted)
 
     # The independent minima do not form one feasible combination.
