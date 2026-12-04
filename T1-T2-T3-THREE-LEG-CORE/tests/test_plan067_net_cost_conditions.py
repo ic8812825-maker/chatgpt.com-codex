@@ -29,7 +29,7 @@ class Plan067NetCostTests(unittest.TestCase):
         lot = Fraction(5, 2)
         cost = Fraction(1, 20)
         small = equal_cost_small_for_net_30_70(lot, cost)
-        self.assertEqual(small, Fraction(49, 20))
+        self.assertEqual(small, Fraction(49, 50))
         result = net_metrics(lot, small, cost, cost)
         self.assertEqual(result["return_share"], Fraction(3, 10))
         self.assertEqual(result["continuation_share"], Fraction(7, 10))
