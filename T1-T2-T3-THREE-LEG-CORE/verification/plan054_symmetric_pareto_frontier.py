@@ -129,6 +129,72 @@ def symmetric_pareto_frontier(q, p, cells, criterion):
     }
 
 
+def symmetric_joint_pareto_frontier(q, p, cells):
+    """Common symmetric-box envelope preserving Gross, Net and Gross/Net together."""
+    criteria = ("gross", "net", "ratio")
+    results = {name: symmetric_pareto_frontier(q, p, cells, name)
+               for name in criteria}
+    if any(result["status"] != "OK" for result in results.values()):
+        return {"status": "NO_COMMON_BASELINE_SOLUTION"}
+    p_cap = min(result["p_winner_containment_cap"] for result in results.values())
+    p_cap_inclusive = all(
+        result["p_winner_containment_cap"] > p_cap or result["p_cap_inclusive"]
+        for result in results.values()
+        if result["p_winner_containment_cap"] == p_cap
+    )
+    events = {F(0), p_cap}
+    for result in results.values():
+        events.update(x for x in result["breakpoints"] if 0 <= x <= p_cap)
+    events = sorted(events)
+
+    def at(dp):
+        envelopes = {}
+        for name, result in results.items():
+            found = None
+            for stratum in result["strata"]:
+                lo, hi = stratum["p_interval"]
+                if lo == hi == dp or lo < dp < hi:
+                    found = stratum["envelope"]
+                    break
+            if found is None or not found["feasible"]:
+                return {"p_radius": dp, "feasible": False,
+                        "criteria": envelopes, "failed_criterion": name}
+            envelopes[name] = found
+        q_limit = min(x["q_radius_supremum"] for x in envelopes.values())
+        strict = [
+            name for name, value in envelopes.items()
+            if value["q_radius_supremum"] == q_limit
+            and not value["q_radius_inclusive"]
+        ]
+        return {
+            "p_radius": dp, "feasible": True,
+            "q_radius_supremum": q_limit,
+            "q_radius_inclusive": not strict,
+            "strict_criteria_at_q_limit": list(strict),
+            "criteria": envelopes,
+        }
+
+    strata = []
+    for i, point in enumerate(events):
+        strata.append({"p_interval": (point, point),
+                       "left_inclusive": True, "right_inclusive": True,
+                       "envelope": at(point)})
+        if i + 1 < len(events):
+            nxt = events[i+1]
+            strata.append({"p_interval": (point, nxt),
+                           "left_inclusive": False, "right_inclusive": False,
+                           "envelope": at((point+nxt)/2)})
+    return {
+        "status": "OK",
+        "criteria": list(criteria),
+        "p_winner_containment_cap": p_cap,
+        "p_cap_inclusive": p_cap_inclusive,
+        "breakpoints": events,
+        "strata": strata,
+        "interpretation": "Intersection of all three criterion-specific robust regions; strictness is inherited from every criterion attaining the joint q bound.",
+    }
+
+
 def verify():
     from verification.plan051_optimizer_switch_map import parameter_cells
     cells = parameter_cells("0.025", "0.031", "0.90", "0.96", "1.38", "2.82", "47")
@@ -153,7 +219,10 @@ def verify():
     c = symmetric_pareto_frontier("0.029", "0.94", cells, "gross")
     assert c["strata"][0]["envelope"]["q_radius_supremum"] == F(7,17000)
     assert not c["strata"][0]["envelope"]["q_radius_inclusive"]
-    return 8
+    joint = symmetric_joint_pareto_frontier("0.0252", "0.917", cells)
+    assert joint["status"] == "OK"
+    assert joint["criteria"] == ["gross", "net", "ratio"]
+    return 10
 
 
 if __name__ == "__main__":
