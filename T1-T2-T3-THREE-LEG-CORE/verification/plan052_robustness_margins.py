@@ -81,8 +81,6 @@ def optimizer_axis_margin(q, p, cells, criterion, axis):
         for c in blockers:
             if q < c["q_low"]:
                 dist = c["q_low"] - q
-                if down is None or False:
-                    pass
                 # Entry is approached from below by decreasing q only if interval is below;
                 # otherwise it limits the upward direction.
                 if c["q_low"] > q and (up is None or dist < up):
