@@ -135,7 +135,7 @@ def critical_boundaries(cells):
 def verify():
     checks = 0
     cells = parameter_cells(
-        "0.025", "0.030", "0.90", "0.96",
+        "0.025", "0.031", "0.90", "0.96",
         "1.38", "2.82", "47",
     )
     assert cells
@@ -166,7 +166,7 @@ def verify():
     # p lower boundary is open: 0.925 is not in d=38 cell, but is in d=37 cell
     # when that cell itself satisfies the caps.
     p_edge_cells = parameter_cells(
-        "0.025", "0.030", "0.925", "0.95",
+        "0.025", "0.031", "0.925", "0.95",
         "1.38", "2.82", "47",
     )
     edge = optimizer_at("0.03", "0.925", p_edge_cells)
