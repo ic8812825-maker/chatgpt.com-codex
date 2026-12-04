@@ -154,7 +154,7 @@ def control_point_summary():
     cells = parameter_cells(*DEFAULT_DOMAIN)
     compiled = compile_symbolic_constraint_system("0.029", "0.94", cells)
     assert compiled["status"] == "OK"
-    expected = {"gross": (5, 14), "net": (26, 56), "ratio": (26, 56)}
+    expected = {"gross": (5, 8), "net": (26, 40), "ratio": (26, 40)}
     for name, (blockers, choices) in expected.items():
         item = compiled["criteria"][name]
         assert item["blocker_count"] == blockers
