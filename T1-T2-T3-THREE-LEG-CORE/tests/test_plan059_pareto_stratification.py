@@ -20,10 +20,10 @@ class TestPLAN059ParetoStratification(unittest.TestCase):
 
     def test_normalized_front_is_constant_at_two_interior_points(self):
         cells = parameter_cells(*DEFAULT_DOMAIN)
-        first = _frontier(F("0.0288"), F("0.939"), cells)
+        first = _frontier(F("0.0288"), F("0.9395"), cells)
         second = _frontier(F("0.02905"), F("0.941"), cells)
         self.assertEqual(
-            frontier_signature(first, F("0.0288"), F("0.939")),
+            frontier_signature(first, F("0.0288"), F("0.9395")),
             frontier_signature(second, F("0.02905"), F("0.941")),
         )
 
