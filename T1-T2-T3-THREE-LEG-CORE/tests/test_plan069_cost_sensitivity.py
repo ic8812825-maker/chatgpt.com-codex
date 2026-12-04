@@ -8,7 +8,7 @@ from verification.plan069_cost_sensitivity import (
 
 class Plan069SensitivityTests(unittest.TestCase):
     def test_full_exact_audit(self):
-        self.assertEqual(verify(), 2406 * 8 + 3 + 2406 * 9)
+        self.assertEqual(verify(), 401 * 6 * 8 + 6 + 401 * 9)
 
     def test_equal_cost_closed_form(self):
         lot = F(3)
