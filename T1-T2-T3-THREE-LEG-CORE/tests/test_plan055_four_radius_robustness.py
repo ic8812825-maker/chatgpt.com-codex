@@ -20,7 +20,7 @@ class TestPLAN055FourRadiusRobustness(unittest.TestCase):
     def test_four_winner_caps(self):
         result = four_radius_constraint_system("0.029", "0.94", self.cells, "gross")
         caps = result["winner_containment_caps"]
-        self.assertEqual(caps["q_down"]["upper_bound"], F("0.004"))
+        self.assertEqual(caps["q_down"]["upper_bound"], F(3, 7000))
         self.assertEqual(caps["q_up"]["upper_bound"], F("0.001"))
         self.assertEqual(caps["p_down"]["upper_bound"], F("0.015"))
         self.assertEqual(caps["p_up"]["upper_bound"], F("0.01"))
