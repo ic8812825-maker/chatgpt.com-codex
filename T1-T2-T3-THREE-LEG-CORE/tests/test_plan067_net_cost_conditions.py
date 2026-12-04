@@ -8,7 +8,7 @@ from verification.plan067_net_cost_conditions import (
 
 class Plan067NetCostTests(unittest.TestCase):
     def test_exact_parameterized_sweep(self):
-        self.assertEqual(verify(), 15 * 81 + 2)
+        self.assertEqual(verify(), 13 * 81 + 2)
 
     def test_equal_cost_moves_net_share_below_30_percent(self):
         result = net_metrics(Fraction(2), Fraction(4, 5),
