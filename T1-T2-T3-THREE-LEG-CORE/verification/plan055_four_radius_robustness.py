@@ -131,9 +131,9 @@ def verify():
     assert r["status"] == "OK"
     assert r["baseline_winners"] == [(35, 33)]
     assert r["winner_containment_caps"]["q_up"]["upper_bound"] == F(3, 7000)
-    assert r["winner_containment_caps"]["q_down"]["upper_bound"] == F("0.004")
-    assert r["winner_containment_caps"]["p_down"]["upper_bound"] == F("0.015")
-    assert r["winner_containment_caps"]["p_up"]["upper_bound"] == F("0.01")
+    assert r["winner_containment_caps"]["q_down"]["upper_bound"] == F(3, 7000)
+    assert r["winner_containment_caps"]["p_down"]["upper_bound"] == F(9, 350)
+    assert r["winner_containment_caps"]["p_up"]["upper_bound"] == F(1, 350)
     blocker = next(x for x in r["blocker_disjunctions"] if x["cell"] == (34, 32))
     assert {x["radius"] for x in blocker["at_least_one"]} == {"q_up"}
     assert blocker["at_least_one"][0]["upper_bound"] == F(7, 17000)
