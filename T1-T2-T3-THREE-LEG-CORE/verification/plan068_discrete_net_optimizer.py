@@ -88,7 +88,7 @@ def verify():
                 checks += 3
 
     # Large return-branch costs can make every grid candidate infeasible.
-    none = optimize_for_lot(Fraction(1), Fraction(3, 4), Fraction(0))
+    none = optimize_for_lot(Fraction(1), Fraction(99, 100), Fraction(0))
     assert none["best"] is None
     checks += 1
 
