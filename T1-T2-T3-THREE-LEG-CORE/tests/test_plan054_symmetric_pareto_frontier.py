@@ -2,7 +2,9 @@ import unittest
 from fractions import Fraction as F
 
 from verification.plan051_optimizer_switch_map import parameter_cells
-from verification.plan054_symmetric_pareto_frontier import (\n    symmetric_pareto_frontier, symmetric_joint_pareto_frontier, verify,\n)
+from verification.plan054_symmetric_pareto_frontier import (
+    symmetric_pareto_frontier, symmetric_joint_pareto_frontier, verify,
+)
 
 
 class TestPLAN054SymmetricParetoFrontier(unittest.TestCase):
