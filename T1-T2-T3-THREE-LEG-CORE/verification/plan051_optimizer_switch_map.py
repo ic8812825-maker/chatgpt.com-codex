@@ -181,10 +181,12 @@ def verify():
 
     # Tied optimizers are all returned, not silently reduced to one.
     tied = [
-        {"n": 10, "d": 1, "gross_coefficient": 12,
-         "net_coefficient": 9, "gross_net": F(4, 3)},
-        {"n": 11, "d": 1, "gross_coefficient": 12,
-         "net_coefficient": 9, "gross_net": F(4, 3)},
+        {"n": 10, "d": 1, "q_low": F("0.1"), "q_high": F("0.1"),
+         "p_low": F("0.5"), "p_high": F("0.5"), "p_low_inclusive": True,
+         "gross_coefficient": 12, "net_coefficient": 9, "gross_net": F(4, 3)},
+        {"n": 11, "d": 1, "q_low": F("0.1"), "q_high": F("0.1"),
+         "p_low": F("0.5"), "p_high": F("0.5"), "p_low_inclusive": True,
+         "gross_coefficient": 12, "net_coefficient": 9, "gross_net": F(4, 3)},
     ]
     tie_result = optimizer_at("0.1", "0.5", tied)
     assert tie_result["gross_min"] == [(10, 1), (11, 1)]
