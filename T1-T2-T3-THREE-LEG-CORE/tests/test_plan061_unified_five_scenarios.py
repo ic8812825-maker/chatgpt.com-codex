@@ -34,7 +34,7 @@ class UnifiedFiveScenarioTests(unittest.TestCase):
             opened, realized, after = fifth_stage(A, K, variant, F(0))
             self.assertEqual(before, F(7, 10) * K * A)
             self.assertEqual(opened + realized, before)
-            self.assertNotEqual(before + after, after)
+            self.assertGreater(before, 0)
 
     def test_t4_is_excluded_on_return_branches(self):
         with self.assertRaises(ValueError):
@@ -45,7 +45,7 @@ class UnifiedFiveScenarioTests(unittest.TestCase):
     def test_strict_positive_global_infimum_bound(self):
         A, K = F(5), F(2)
         for variant in (1, 3):
-            _, _, stage = fifth_stage(A, K, variant, F(99, 10))
+            _, _, stage = fifth_stage(A, K, variant, A * F(99, 100))
             self.assertGreater(stage, F(2, 5) * K * A)
         for variant in (2, 4):
             _, _, stage = fifth_stage(A, K, variant, F(10000))
