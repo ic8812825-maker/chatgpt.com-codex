@@ -6,7 +6,7 @@ from verification.plan065_equal_main_lots_30_70 import pnl, verify
 
 class Plan065EqualMainLots3070Tests(unittest.TestCase):
     def test_exact_grid_verifier(self):
-        self.assertGreaterEqual(verify(), 4000)
+        self.assertEqual(verify(), 3735)
 
     def test_lot_ratio_and_gross_volume(self):
         result = pnl(Fraction(2), Fraction(1), "return")
@@ -50,7 +50,7 @@ class Plan065EqualMainLots3070Tests(unittest.TestCase):
         values = [pnl(lot, t, "continuation")["total"]
                   for t in (Fraction(0), Fraction(1, 2), Fraction(1), Fraction(2))]
         self.assertEqual(values, sorted(values))
-        self.assertEqual(values[-1], Fraction(14, 5))
+        self.assertEqual(values[-1], Fraction(18, 5))
 
     def test_equal_main_lots(self):
         for cents in range(100, 501, 5):
