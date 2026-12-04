@@ -21,7 +21,8 @@ def pnl(lot: Fraction, t: Fraction, branch: str, mirrored: bool = False):
         legs = (lot * (1 + t), -lot * t, small * t)
 
     # The mirrored SELL/BUY/SELL construction has identical signed PnL.
-    return {"legs": legs, "total": sum(legs), "small": small,
+    return {"legs": legs, "total": sum(legs), "old_main": lot,
+            "new_main": lot, "small": small,
             "gross_volume": 2 * lot + small, "mirrored": mirrored}
 
 
