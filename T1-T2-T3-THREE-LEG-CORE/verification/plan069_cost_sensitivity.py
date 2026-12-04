@@ -75,10 +75,12 @@ def verify():
             exact += row["share_error"] == 0
             checks += 8
         exact_counts[name] = exact
-    assert exact_counts["zero"] == 81
-    assert exact_counts["equal_5pct"] == 401
-    assert exact_counts["equal_10pct"] == 401
-    checks += 3
+    assert exact_counts == {
+        "zero": 81, "equal_1pct": 2, "equal_5pct": 9,
+        "equal_10pct": 17, "return_1_cont_5": 4,
+        "return_1_cont_10": 0,
+    }
+    checks += 6
 
     # Closed-form normalized advantage and equal-cost target scaling.
     for lot_cents in range(100, 501):
