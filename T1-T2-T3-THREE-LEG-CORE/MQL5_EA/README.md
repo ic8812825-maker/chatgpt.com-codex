@@ -6,10 +6,14 @@
 
 - [Окончательное архитектурное ТЗ](Documentation/ARCHITECTURE.md)
 - [План реализации](Documentation/IMPLEMENTATION_PLAN.md)
+- [Математическая спецификация](Documentation/MATHEMATICAL_SPECIFICATION.md)
+- [Контракты сценариев 1–8](Documentation/SCENARIO_SPECIFICATION.md)
 
 ## Статус
 
-- Архитектура v1.0 согласована.
+- Архитектура v1.1: пользователь выбирает режим исполнения.
+- `PENDING_ORDERS` — режим по умолчанию; `MARKET_POSITIONS` — альтернативный.
+- Pending-режим не отправляет заявки, пока не доказана совместимость стартового и переходных протоколов с математикой.
 - Реализация MQL5 ещё не начата.
 - Режимы разработки: Audit → Strategy Tester → Demo после контрольных ворот.
 - Реальная торговля запрещена: `REAL_TRADING_ALLOWED=NO`.
