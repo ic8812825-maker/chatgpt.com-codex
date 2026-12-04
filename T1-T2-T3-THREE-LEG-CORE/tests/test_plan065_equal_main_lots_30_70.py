@@ -55,7 +55,9 @@ class Plan065EqualMainLots3070Tests(unittest.TestCase):
     def test_equal_main_lots(self):
         for cents in range(100, 501, 5):
             lot = Fraction(cents, 100)
-            self.assertEqual(lot, lot)
+            result = pnl(lot, Fraction(1), "return")
+            self.assertEqual(result["old_main"], result["new_main"])
+            self.assertEqual(result["old_main"], lot)
 
     def test_discrete_small_lot_grid(self):
         for cents in range(100, 501, 5):
