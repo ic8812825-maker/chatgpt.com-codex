@@ -96,8 +96,8 @@ def compile_criterion(q, p, cells, criterion):
                         for choice in group["at_least_one"]],
         })
 
-    # The affine representation must reproduce every numeric cap at its
-    # compilation point exactly; this catches sign and boundary mistakes.
+    # Affine winner candidates must dominate the reduced numeric minimum;
+    # each blocker alternative must reproduce its numeric bound exactly.
     for winner in winners:
         for radius, candidate in winner.items():
             numeric = system["winner_containment_caps"][radius]
