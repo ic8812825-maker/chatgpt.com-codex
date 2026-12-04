@@ -2,7 +2,7 @@ import unittest
 from fractions import Fraction as F
 
 from verification.plan051_optimizer_switch_map import parameter_cells
-from verification.plan054_symmetric_pareto_frontier import symmetric_pareto_frontier, verify
+from verification.plan054_symmetric_pareto_frontier import (\n    symmetric_pareto_frontier, symmetric_joint_pareto_frontier, verify,\n)
 
 
 class TestPLAN054SymmetricParetoFrontier(unittest.TestCase):
@@ -31,6 +31,16 @@ class TestPLAN054SymmetricParetoFrontier(unittest.TestCase):
         first = result["strata"][0]["envelope"]
         self.assertEqual(first["q_radius_supremum"], F(7, 17000))
         self.assertFalse(first["q_radius_inclusive"])
+
+    def test_joint_envelope_intersects_all_three_criteria(self):
+        result = symmetric_joint_pareto_frontier("0.0252", "0.917", self.cells)
+        self.assertEqual(result["status"], "OK")
+        self.assertEqual(result["criteria"], ["gross", "net", "ratio"])
+        self.assertTrue(result["strata"])
+        self.assertTrue(all(
+            s["envelope"]["feasible"] for s in result["strata"]
+            if s["p_interval"] == (F(0), F(0))
+        ))
 
     def test_no_baseline_solution(self):
         result = symmetric_pareto_frontier("0.030001", "0.95", self.cells, "gross")
