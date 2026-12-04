@@ -68,7 +68,7 @@ def frontier_signature(frontier, q, p):
     """Canonical exact signature; branch ordering is immaterial."""
     return tuple(
         sorted(
-            tuple(sorted(normalize_branch(branch, q, p)))
+            tuple(normalize_branch(branch, q, p))
             for branch in frontier[name]["branches"]
         )
         for name in CRITERIA
@@ -96,7 +96,8 @@ def _stratum_record(qs, ps, cells):
     frontier = _frontier(q, p, cells)
     if not opt[0]:
         assert all(frontier[k]["status"] == "NO_BASELINE_SOLUTION"
-                   for k in CRITERIA)
+                   for k in ("gross", "net", "ratio"))
+        assert frontier["joint"]["status"] == "NO_COMMON_BASELINE_SOLUTION"
         return {
             "active": False,
             "q_kind": qs["kind"], "q_lower": qs["lower"], "q_upper": qs["upper"],
