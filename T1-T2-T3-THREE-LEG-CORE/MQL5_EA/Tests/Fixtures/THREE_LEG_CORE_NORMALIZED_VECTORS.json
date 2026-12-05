@@ -1,0 +1,151 @@
+{
+  "schema_version": "2.0",
+  "purpose": "Нормализованные контрольные векторы новой тройки OLD_MAIN 1.00 / NEW_MAIN 1.00 / NEW_SMALL 0.70. Условные единицы; не брокерские котировки, не денежный прогноз и не разрешение на торговлю.",
+  "status": "THREE_LEG_CORE_BASELINE; T3_T8_TRANSITIONS_UNSPECIFIED; RESEARCH_ONLY",
+  "real_trading_allowed": false,
+  "assumptions": {
+    "price_unit": "normalized",
+    "K": "1",
+    "arithmetic": "exact decimal",
+    "costs_included": false,
+    "all_three_positions_fully_filled": true,
+    "new_main_and_new_small_same_entry_price_in_examples": true
+  },
+  "roles": {
+    "OLD_MAIN": {
+      "volume": "1.00",
+      "direction": "d",
+      "purpose": "preserved old main position"
+    },
+    "NEW_MAIN": {
+      "volume": "1.00",
+      "direction": "-d",
+      "purpose": "new large reversal position"
+    },
+    "NEW_SMALL": {
+      "volume": "0.70",
+      "direction": "d",
+      "purpose": "new small continuation position"
+    }
+  },
+  "normalized_strategy_branches": {
+    "continuation": {
+      "expression": "1.00 + 0.70 - 1.00",
+      "result": "+0.70",
+      "note": "Отдельная нормализованная ветвь стратегии; не равна автоматически floating gross одновременно открытой тройки."
+    },
+    "reversal": {
+      "expression": "1.00 - 0.70",
+      "result": "+0.30",
+      "total_expression": "+0.30 + F_OLD_MAIN",
+      "note": "К +0.30 добавляется фактический плавающий результат сохранённой OLD_MAIN 1.00."
+    }
+  },
+  "floating_geometry": {
+    "general_formula": "F = K*d*((P-P0)-(P-Pm)+0.70*(P-Ps))",
+    "simplified_formula": "F = K*d*(Pm-P0+0.70*(P-Ps))",
+    "equal_new_entry_formula": "F = K*d*(0.70*(P-P1)+(P1-P0))",
+    "net_directional_exposure": "1.00 - 1.00 + 0.70 = 0.70 in OLD_MAIN direction"
+  },
+  "buy_example": {
+    "P0": "100",
+    "Pm": "110",
+    "Ps": "110",
+    "direction": "BUY",
+    "rows": [
+      {
+        "P": "110",
+        "OLD_MAIN": "10",
+        "NEW_MAIN": "0",
+        "NEW_SMALL": "0",
+        "total": "10"
+      },
+      {
+        "P": "120",
+        "OLD_MAIN": "20",
+        "NEW_MAIN": "-10",
+        "NEW_SMALL": "7",
+        "total": "17"
+      },
+      {
+        "P": "100",
+        "OLD_MAIN": "0",
+        "NEW_MAIN": "10",
+        "NEW_SMALL": "-7",
+        "total": "3"
+      },
+      {
+        "P": "90",
+        "OLD_MAIN": "-10",
+        "NEW_MAIN": "20",
+        "NEW_SMALL": "-14",
+        "total": "-4"
+      }
+    ]
+  },
+  "sell_example": {
+    "P0": "100",
+    "Pm": "90",
+    "Ps": "90",
+    "direction": "SELL",
+    "rows": [
+      {
+        "P": "90",
+        "OLD_MAIN": "10",
+        "NEW_MAIN": "0",
+        "NEW_SMALL": "0",
+        "total": "10"
+      },
+      {
+        "P": "80",
+        "OLD_MAIN": "20",
+        "NEW_MAIN": "-10",
+        "NEW_SMALL": "7",
+        "total": "17"
+      },
+      {
+        "P": "100",
+        "OLD_MAIN": "0",
+        "NEW_MAIN": "10",
+        "NEW_SMALL": "-7",
+        "total": "3"
+      },
+      {
+        "P": "110",
+        "OLD_MAIN": "-10",
+        "NEW_MAIN": "20",
+        "NEW_SMALL": "-14",
+        "total": "-4"
+      }
+    ]
+  },
+  "partial_fill_case": {
+    "requested_NEW_SMALL": "0.70",
+    "actual_NEW_SMALL": "0.40",
+    "actual_net_exposure": "1.00 - 1.00 + 0.40 = 0.40",
+    "structure_status": "TRIPLE_INCOMPLETE",
+    "rule": "Use actual filled volume; do not apply full-triple vector to the incomplete structure."
+  },
+  "mirror_rule": {
+    "reflection_anchor": "P0",
+    "mapping": "P0'=P0; Pm'=2*P0-Pm; Ps'=2*P0-Ps; P'=2*P0-P",
+    "expected": "equal absolute gross under identical linear assumptions"
+  },
+  "invariants": [
+    "OLD_MAIN and NEW_MAIN are distinct logical positions despite equal base lots.",
+    "NEW_MAIN direction is opposite OLD_MAIN.",
+    "NEW_SMALL direction is the same as OLD_MAIN.",
+    "Continuation and reversal branches are separate.",
+    "Floating gross is calculated leg by leg from actual entry prices and filled volumes.",
+    "Closed deal result moves to realized exactly once.",
+    "A partial fill is not treated as a full fill.",
+    "Roles are not inferred from lot size alone.",
+    "Costs are not counted twice."
+  ],
+  "blockers": [
+    "T1-to-T2 initial-pair-to-triple transition contract is not fully specified here.",
+    "T3-to-T8 position transitions and direction maps are not specified.",
+    "Pending order types, trigger prices, expiry and cancellation rules are not specified.",
+    "Broker-specific monetary PnL, account-wide net, risk limits and lot rounding are not proven."
+  ]
+}
