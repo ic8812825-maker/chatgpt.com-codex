@@ -6,6 +6,7 @@
 
 - [Three-Leg Core — нормативная спецификация v2.0](Documentation/THREE_LEG_CORE_SPECIFICATION.md) — **приоритетный источник** для ролей OLD_MAIN / NEW_MAIN / NEW_SMALL, направлений, базовых объёмов и нормализованной геометрии новой тройки.
 - [Анализ T2→T3](Documentation/T2_T3_TRANSITION_ANALYSIS.md) — математическая фиксация локальных изменений Floating и контрольных условий; не является утверждённым торговым переходом.
+- [Математическое доказательство локального результата](Documentation/LOCAL_SEGMENT_MATHEMATICAL_PROOF.md) — доказательство для участка только до следующей точки: продолжение +0.70, разворот +0.30 плюс прибыль старой большой позиции; область действия и предпосылки явно ограничены.
 - [Архитектура](Documentation/ARCHITECTURE.md)
 - [План реализации](Documentation/IMPLEMENTATION_PLAN.md)
 - [Прежняя математическая спецификация](Documentation/MATHEMATICAL_SPECIFICATION.md) — legacy/reference; объёмы и формулы прежней модели не переносятся в новую тройку автоматически.
