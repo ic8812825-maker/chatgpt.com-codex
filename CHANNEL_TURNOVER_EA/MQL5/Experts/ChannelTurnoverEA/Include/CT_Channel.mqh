@@ -7,7 +7,7 @@
 
 bool CT_IsValidChannelStep(const double step)
 {
-   return (step > 0.0);
+   return (MathIsValidNumber(step) && step > 0.0);
 }
 
 bool CT_TryCalculateNextPoint(const double current_price,
@@ -15,14 +15,15 @@ bool CT_TryCalculateNextPoint(const double current_price,
                               const double step,
                               double &next_price)
 {
-   if(step <= 0.0)
+   if(!MathIsValidNumber(current_price) ||
+      !MathIsValidNumber(step) || step <= 0.0)
       return false;
 
    if(direction != -1 && direction != 1)
       return false;
 
    next_price = current_price + (double)direction * step;
-   return true;
+   return MathIsValidNumber(next_price);
 }
 
 bool CT_IsEqualAdjacentDistance(const double previous_price,
@@ -30,7 +31,11 @@ bool CT_IsEqualAdjacentDistance(const double previous_price,
                                 const double expected_step,
                                 const double tolerance)
 {
-   if(expected_step <= 0.0 || tolerance < 0.0)
+   if(!MathIsValidNumber(previous_price) ||
+      !MathIsValidNumber(current_price) ||
+      !MathIsValidNumber(expected_step) ||
+      !MathIsValidNumber(tolerance) ||
+      expected_step <= 0.0 || tolerance < 0.0)
       return false;
 
    return (MathAbs(MathAbs(current_price - previous_price) - expected_step) <= tolerance);
@@ -44,7 +49,9 @@ bool CT_ValidatePointSequence(const CT_Point &points[],
                               const double expected_step,
                               const double tolerance)
 {
-   if(count < 2 || expected_step <= 0.0 || tolerance < 0.0)
+   if(count < 2 || ArraySize(points) < count ||
+      !MathIsValidNumber(expected_step) || !MathIsValidNumber(tolerance) ||
+      expected_step <= 0.0 || tolerance < 0.0)
       return false;
 
    for(int i = 0; i < count; i++)
