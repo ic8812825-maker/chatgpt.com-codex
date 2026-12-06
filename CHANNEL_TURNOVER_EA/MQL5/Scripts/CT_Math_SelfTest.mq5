@@ -105,6 +105,16 @@ void OnStart()
    CT_TestAssert("M11 zero K rejected",
                  !CT_MathTryGetGrossPnL(p, 110.0, 0.0, result));
 
+   p.open_price = MathSqrt(-1.0);
+   CT_TestAssert("M12 NaN open price rejected",
+                 !CT_MathTryGetGrossPnL(p, 110.0, 1.0, result));
+   p.open_price = 100.0;
+
+   CT_TestAssert("M12b count larger than exposure array rejected",
+                 !CT_MathTryGetSignedExposure(basket, 4, exposure));
+   CT_TestAssert("M12c count larger than floating array rejected",
+                 !CT_MathTryGetFloatingNet(basket, 4, 100.0, 1.0, result));
+
    CT_MathPosition closed[1];
    closed[0].direction = CT_DIRECTION_BUY;
    closed[0].volume = 1.0;
