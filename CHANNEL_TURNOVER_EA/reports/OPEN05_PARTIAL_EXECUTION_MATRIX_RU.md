@@ -12,7 +12,7 @@
 - **Partial** — исполнена часть исходного объёма, остаток может оставаться активным; возможны одновременно позиция и активный pending остаток.
 - **Cancelled/Rejected** — остаток удалён/отклонён; ранее исполненная часть не исчезает.
 
-Источники: https://www.mql5.com/en/docs/constants/tradingconstants/orderproperties ; https://www.mql5.com/en/docs/constants/structures/mqltradetransaction ; https://www.mql5.com/en/docs/event_handlers/ontradetransaction.
+Источники: правила выбора стороны котировки для pending orders — https://www.mql5.com/en/book/automation/symbols/symbols_spreads_levels ; таблица Ask/Bid для Buy Limit/Buy Stop/Sell Limit/Sell Stop — https://www.mql5.com/en/articles/2555 ; статусы заявки — https://www.mql5.com/en/docs/constants/tradingconstants/orderproperties ; структура транзакции — https://www.mql5.com/en/docs/constants/structures/mqltradetransaction ; порядок/асинхронность событий — https://www.mql5.com/en/docs/event_handlers/ontradetransaction. Для OTC buy orders используют Ask, sell orders — Bid. Exchange-инструменты могут иметь отдельные правила trigger (например Last), но в этой стратегии они исключаются требованием RETAIL_HEDGING.
 
 ## 2. Условия trigger и Bid/Ask
 
