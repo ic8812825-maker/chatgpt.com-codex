@@ -32,7 +32,7 @@ MetaTrader 5 определяет модель через `AccountInfoInteger(AC
 
 Одинаковый числовой уровень не означает одновременный trigger. Спред означает, что стороны рынка достигают одного L в разные моменты. В верхней паре Ask BUY STOP обычно пересекает L раньше, чем Bid SELL LIMIT; в нижней паре Bid SELL STOP обычно пересекает L раньше, чем Ask BUY LIMIT. Это описание триггерной модели, не гарантия порядка сделок у любого брокера/режима исполнения. На биржевых инструментах и при особых условиях правила конкретного сервера должны быть отдельно проверены.
 
-Источники: https://www.mql5.com/en/book/automation/experts/experts_order_type ; https://www.mql5.com/en/docs/constants/tradingconstants/orderproperties.
+Источники: https://www.mql5.com/en/book/automation/experts/experts_order_type ; официальное описание выбора Ask/Bid для pending orders: https://www.mql5.com/en/book/automation/symbols/symbols_spreads_levels ; подробная таблица trigger price: https://www.mql5.com/en/articles/2555 ; статусы: https://www.mql5.com/en/docs/constants/tradingconstants/orderproperties. Для биржевых инструментов существуют отдельные правила, поэтому контракт допускает только OTC RETAIL_HEDGING.
 
 ## 4. Гэп и исполнение
 
