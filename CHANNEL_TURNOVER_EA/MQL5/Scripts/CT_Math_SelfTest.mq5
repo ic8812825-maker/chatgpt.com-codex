@@ -194,6 +194,7 @@ void OnStart()
 
    // At T3 (one further equal step, A=10, K=1), retained T1 hedge
    // position plus realized loser gives -10 on reversal, +10 on continuation.
+   t2_open[0].direction = CT_DIRECTION_BUY;
    CT_TestAssert("Trajectory 1 T3 reversal: old hedge subtotal -10",
                  CT_MathTryBuildLedger(-10.0, t2_open, 1, 100.0, 1.0, t2_ledger) &&
                  CT_Near(t2_ledger.total_net, -10.0));
