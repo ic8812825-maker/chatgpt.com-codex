@@ -103,7 +103,7 @@ bool CT_ValidateAdjacentPoint(const CT_Point &previous,
       return false;
 
    const double delta = current.price - previous.price;
-   if(delta == 0.0
+   if(delta == 0.0)
       return false;
 
    const double actual_step = MathAbs(delta);
