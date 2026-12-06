@@ -48,7 +48,7 @@ bool CT_MathTryGetSignedExposure(const CT_MathPosition &positions[],
                                  double &signed_exposure)
 {
    signed_exposure = 0.0;
-   if(count < 0)
+   if(count < 0 || ArraySize(positions) < count)
       return false;
 
    for(int i = 0; i < count; i++)
@@ -108,7 +108,7 @@ bool CT_MathTryGetFloatingNet(const CT_MathPosition &open_positions[],
                               double &floating_net)
 {
    floating_net = 0.0;
-   if(count < 0)
+   if(count < 0 || ArraySize(open_positions) < count)
       return false;
 
    for(int i = 0; i < count; i++)
@@ -134,7 +134,9 @@ bool CT_MathTryGetRealizedNet(const CT_MathPosition &closed_positions[],
                               double &realized_net)
 {
    realized_net = 0.0;
-   if(count < 0 || ArraySize(close_prices) != count)
+   if(count < 0 ||
+      ArraySize(closed_positions) < count ||
+      ArraySize(close_prices) != count)
       return false;
 
    for(int i = 0; i < count; i++)
