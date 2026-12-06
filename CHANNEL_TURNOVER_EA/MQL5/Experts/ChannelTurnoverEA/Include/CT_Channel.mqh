@@ -35,3 +35,62 @@ bool CT_IsEqualAdjacentDistance(const double previous_price,
 }
 
 #endif // CHANNEL_TURNOVER_CT_CHANNEL_MQH
+
+
+// Validate a complete already-calculated point sequence.
+// This function does not invent points or select a branch.
+bool CT_ValidatePointSequence(const CT_Point &points[],
+                              const int count,
+                              const double expected_step,
+                              const double tolerance)
+{
+   if(count < 2 || expected_step <= 0.0 || tolerance < 0.0)
+      return false;
+
+   for(int i = 0; i < count; i++)
+   {
+      if(!MathIsValidNumber(points[i].price))
+         return false;
+   }
+
+   for(int i = 1; i < count; i++)
+   {
+      const double actual_step = MathAbs(points[i].price - points[i-1].price);
+      if(MathAbs(actual_step - expected_step) > tolerance)
+         return false;
+
+      const double delta = points[i].price - points[i-1].price;
+      if(delta == 0.0)
+         return false;
+
+      const int actual_direction = (delta > 0.0 ? 1 : -1);
+      if((int)points[i].direction_from_previous != actual_direction)
+         return false;
+   }
+
+   return true;
+}
+
+// Validate a single point against its predecessor without changing either.
+bool CT_ValidateAdjacentPoint(const CT_Point &previous,
+                              const CT_Point &current,
+                              const double expected_step,
+                              const double tolerance)
+{
+   if(!MathIsValidNumber(previous.price) ||
+      !MathIsValidNumber(current.price) ||
+      expected_step <= 0.0 ||
+      tolerance < 0.0)
+      return false;
+
+   const double delta = current.price - previous.price;
+   if(delta == 0.0)
+      return false;
+
+   const double actual_step = MathAbs(delta);
+   if(MathAbs(actual_step - expected_step) > tolerance)
+      return false;
+
+   const int actual_direction = (delta > 0.0 ? 1 : -1);
+   return ((int)current.direction_from_previous == actual_direction);
+}
