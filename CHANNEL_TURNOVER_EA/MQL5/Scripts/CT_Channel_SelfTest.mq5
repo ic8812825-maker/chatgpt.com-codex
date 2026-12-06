@@ -89,6 +89,49 @@ void OnStart()
    CT_GeoAssert("G11 count beyond array rejected",
                 !CT_ValidatePointSequence(p, 6, A, eps));
 
+   // Full channel rule: after T3, the active boundaries are T2 and T3.
+   CT_SetPoint(p[0], 1, 100.0, CT_DIRECTION_NONE);
+   CT_SetPoint(p[1], 2, 110.0, CT_DIRECTION_BUY);
+   CT_SetPoint(p[2], 3, 100.0, CT_DIRECTION_SELL);
+   CT_SetPoint(p[3], 4, 110.0, CT_DIRECTION_BUY);
+   CT_SetPoint(p[4], 5, 100.0, CT_DIRECTION_SELL);
+   CT_GeoAssert("G12 reversal channel alternates T2/T3",
+                CT_ValidateChannelSequence(p, 5, A, eps));
+
+   CT_SetPoint(p[0], 1, 100.0, CT_DIRECTION_NONE);
+   CT_SetPoint(p[1], 2, 110.0, CT_DIRECTION_BUY);
+   CT_SetPoint(p[2], 3, 120.0, CT_DIRECTION_BUY);
+   CT_SetPoint(p[3], 4, 110.0, CT_DIRECTION_SELL);
+   CT_SetPoint(p[4], 5, 120.0, CT_DIRECTION_BUY);
+   CT_GeoAssert("G13 continuation-up channel shifts and alternates",
+                CT_ValidateChannelSequence(p, 5, A, eps));
+
+   CT_SetPoint(p[0], 1, 100.0, CT_DIRECTION_NONE);
+   CT_SetPoint(p[1], 2, 90.0, CT_DIRECTION_SELL);
+   CT_SetPoint(p[2], 3, 100.0, CT_DIRECTION_BUY);
+   CT_SetPoint(p[3], 4, 90.0, CT_DIRECTION_SELL);
+   CT_SetPoint(p[4], 5, 100.0, CT_DIRECTION_BUY);
+   CT_GeoAssert("G14 reversal-down channel alternates T2/T3",
+                CT_ValidateChannelSequence(p, 5, A, eps));
+
+   CT_SetPoint(p[0], 1, 100.0, CT_DIRECTION_NONE);
+   CT_SetPoint(p[1], 2, 90.0, CT_DIRECTION_SELL);
+   CT_SetPoint(p[2], 3, 80.0, CT_DIRECTION_SELL);
+   CT_SetPoint(p[3], 4, 90.0, CT_DIRECTION_BUY);
+   CT_SetPoint(p[4], 5, 80.0, CT_DIRECTION_SELL);
+   CT_GeoAssert("G15 continuation-down channel shifts and alternates",
+                CT_ValidateChannelSequence(p, 5, A, eps));
+
+   // Equal adjacent steps alone are insufficient: a second continuation
+   // after T3 violates the rule that subsequent points alternate T2/T3.
+   CT_SetPoint(p[0], 1, 100.0, CT_DIRECTION_NONE);
+   CT_SetPoint(p[1], 2, 110.0, CT_DIRECTION_BUY);
+   CT_SetPoint(p[2], 3, 120.0, CT_DIRECTION_BUY);
+   CT_SetPoint(p[3], 4, 130.0, CT_DIRECTION_BUY);
+   CT_SetPoint(p[4], 5, 120.0, CT_DIRECTION_SELL);
+   CT_GeoAssert("G16 repeated continuation after T3 rejected",
+                !CT_ValidateChannelSequence(p, 5, A, eps));
+
    PrintFormat("CT_Channel self-test complete: passed=%d failed=%d",
                g_passed, g_failed);
 }
