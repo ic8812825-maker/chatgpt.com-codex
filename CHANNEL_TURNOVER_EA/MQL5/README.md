@@ -10,8 +10,9 @@ The current source is intentionally non-trading. It contains no calls to open, c
 - `Include/CT_Channel.mqh` — validation of supplied channel point geometry.
 - `Include/CT_Math.mqh` — signed exposure, per-position gross/net PnL, and Realized/Floating ledger calculations.
 - `Scripts/CT_Math_SelfTest.mq5` — non-trading assertion script for the math module; run manually in MetaTrader 5 after compiling.
+- `Scripts/CT_Channel_SelfTest.mq5` — non-trading geometry tests for all four supplied trajectories, equal adjacent steps, invalid inputs, and point-sequence bounds.
 
-See `docs/MATH_MODULE_CONTRACT_AND_TESTS_RU.md` for formulas and limitations.
+See `docs/MATH_MODULE_CONTRACT_AND_TESTS_RU.md` for formulas and limitations. The geometry model conflict is documented in `docs/SPEC_CONSISTENCY_AND_FIXES_RU.md` and remains OPEN-01.
 
 ## Install
 
