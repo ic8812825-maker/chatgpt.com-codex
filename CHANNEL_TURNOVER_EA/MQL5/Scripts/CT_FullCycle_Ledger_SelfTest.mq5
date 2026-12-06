@@ -1,7 +1,7 @@
 #property strict
 #property script_show_inputs
-#property version "1.00"
-#property description "Non-trading exhaustive T1-T6 ledger self-test; no order operations"
+#property version "1.01"
+#property description "Non-trading exhaustive T1-T6 adjusted ledger; excludes initial T2 loss"
 
 struct CT_SimPosition
 {
@@ -68,7 +68,7 @@ bool CT_RunPath(const double &prices[], const int choice_mask,
    }
 
    const int d1 = (prices[1] > prices[0] ? 1 : -1);
-   double realized = -1.0; // initial losing T1 hedge closed at T2
+   double realized = 0.0; // analytical basis: exclude initial losing T1 hedge closed at T2
 
    positions[0].active=true;
    positions[0].generation=1;
@@ -204,20 +204,20 @@ void CT_TestScenario(const string scenario_name, const double &prices[],
       if(!ran)
          continue;
 
-      CT_Assert(suffix+"T3 Realized=-1",CT_Near(realized[0],-1.0));
+      CT_Assert(suffix+"T3 AdjustedRealized=0",CT_Near(realized[0],0.0));
       CT_Assert(suffix+"T3 Floating",
                 CT_Near(floating[0],continuation ? 2.0 : 0.0));
       CT_Assert(suffix+"T3 Total",
-                CT_Near(total[0],continuation ? 1.0 : -1.0));
+                CT_Near(total[0],continuation ? 2.0 : 0.0));
 
-      CT_Assert(suffix+"T4 Realized=-0.70",CT_Near(realized[1],-0.70));
+      CT_Assert(suffix+"T4 AdjustedRealized=+0.30",CT_Near(realized[1],0.30));
       CT_Assert(suffix+"T4 Floating=+1.00",CT_Near(floating[1],1.00));
-      CT_Assert(suffix+"T4 Total=+0.30",CT_Near(total[1],0.30));
+      CT_Assert(suffix+"T4 Total=+1.30",CT_Near(total[1],1.30));
 
-      const double expected_t5=(continuation && ((mask & 1)==1) ? 1.60 : -0.40);
+      const double expected_t5=(continuation && ((mask & 1)==1) ? 2.60 : 0.60);
       CT_Assert(suffix+"T5 Total",CT_Near(total[2],expected_t5));
 
-      const double expected_t6=(((mask >> 1) & 1)==1 ? 0.90 : -1.10);
+      const double expected_t6=(((mask >> 1) & 1)==1 ? 1.90 : -0.10);
       CT_Assert(suffix+"T6 Total",CT_Near(total[3],expected_t6));
 
       for(int point=0; point<4; point++)
