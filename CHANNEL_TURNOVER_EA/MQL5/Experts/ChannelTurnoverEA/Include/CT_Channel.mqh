@@ -1,6 +1,8 @@
 #ifndef CHANNEL_TURNOVER_CT_CHANNEL_MQH
 #define CHANNEL_TURNOVER_CT_CHANNEL_MQH
 
+#include "CT_Types.mqh"
+
 // Pure geometric helpers. They do not place or modify orders.
 
 bool CT_IsValidChannelStep(const double step)
@@ -33,8 +35,6 @@ bool CT_IsEqualAdjacentDistance(const double previous_price,
 
    return (MathAbs(MathAbs(current_price - previous_price) - expected_step) <= tolerance);
 }
-
-#endif // CHANNEL_TURNOVER_CT_CHANNEL_MQH
 
 
 // Validate a complete already-calculated point sequence.
@@ -94,3 +94,5 @@ bool CT_ValidateAdjacentPoint(const CT_Point &previous,
    const int actual_direction = (delta > 0.0 ? 1 : -1);
    return ((int)current.direction_from_previous == actual_direction);
 }
+
+#endif // CHANNEL_TURNOVER_CT_CHANNEL_MQH
