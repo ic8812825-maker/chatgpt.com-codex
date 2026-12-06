@@ -62,6 +62,11 @@ bool CT_ValidatePointSequence(const CT_Point &points[],
 
    for(int i = 1; i < count; i++)
    {
+      if(points[i].number != points[i-1].number + 1 ||
+         !MathIsValidNumber(points[i].step_from_previous) ||
+         MathAbs(points[i].step_from_previous - expected_step) > tolerance)
+         return false;
+
       const double actual_step = MathAbs(points[i].price - points[i-1].price);
       if(MathAbs(actual_step - expected_step) > tolerance)
          return false;
@@ -86,12 +91,19 @@ bool CT_ValidateAdjacentPoint(const CT_Point &previous,
 {
    if(!MathIsValidNumber(previous.price) ||
       !MathIsValidNumber(current.price) ||
+      !MathIsValidNumber(expected_step) ||
+      !MathIsValidNumber(tolerance) ||
       expected_step <= 0.0 ||
       tolerance < 0.0)
       return false;
 
+   if(current.number != previous.number + 1 ||
+      !MathIsValidNumber(current.step_from_previous) ||
+      MathAbs(current.step_from_previous - expected_step) > tolerance)
+      return false;
+
    const double delta = current.price - previous.price;
-   if(delta == 0.0)
+   if(delta == 0.0
       return false;
 
    const double actual_step = MathAbs(delta);
