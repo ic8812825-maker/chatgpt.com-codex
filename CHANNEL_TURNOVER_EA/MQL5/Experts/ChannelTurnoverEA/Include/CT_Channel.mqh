@@ -83,6 +83,30 @@ bool CT_ValidatePointSequence(const CT_Point &points[],
    return true;
 }
 
+// Validate the complete channel path under the T1-T3 branch rule.
+// The first two points define the initial channel. T3 is one step from T2.
+// After T3, the active boundaries are T2 and T3, so every later point
+// alternates between those two prices: T4=T2, T5=T3, etc.
+bool CT_ValidateChannelSequence(const CT_Point &points[],
+                                const int count,
+                                const double expected_step,
+                                const double tolerance)
+{
+   if(!CT_ValidatePointSequence(points, count, expected_step, tolerance))
+      return false;
+
+   if(count < 3)
+      return false;
+
+   for(int i = 3; i < count; i++)
+   {
+      if(MathAbs(points[i].price - points[i-2].price) > tolerance)
+         return false;
+   }
+
+   return true;
+}
+
 // Validate a single point against its predecessor without changing either.
 bool CT_ValidateAdjacentPoint(const CT_Point &previous,
                               const CT_Point &current,
