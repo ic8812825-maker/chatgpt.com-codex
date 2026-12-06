@@ -142,5 +142,55 @@ void OnStart()
                  CT_Near(ledger.floating_net, 0.0) &&
                  CT_Near(ledger.total_net, 10.0));
 
+   // Four initial trajectories share the same T1->T2 accounting.
+   // T2 up: close losing SELL; keep winning BUY.
+   // T2 down: close losing BUY; keep winning SELL.
+   CT_MathPosition t2_closed[1];
+   CT_MathPosition t2_open[1];
+   double t2_close_prices[1];
+   CT_MathLedger t2_ledger;
+
+   // Trajectory 1: T1->T2 up, then reversal down.
+   t2_closed[0].direction = CT_DIRECTION_SELL;
+   t2_closed[0].volume = 1.0;
+   t2_closed[0].open_price = 100.0;
+   t2_closed[0].commission = 0.0;
+   t2_closed[0].swap = 0.0;
+   t2_close_prices[0] = 110.0;
+   t2_open[0].direction = CT_DIRECTION_BUY;
+   t2_open[0].volume = 1.0;
+   t2_open[0].open_price = 100.0;
+   t2_open[0].commission = 0.0;
+   t2_open[0].swap = 0.0;
+   CT_TestAssert("T1 trajectory 1 T2: realized -10 + floating +10 = 0",
+                 CT_MathTryGetRealizedNet(t2_closed, t2_close_prices, 1, 1.0, realized) &&
+                 CT_MathTryBuildLedger(realized, t2_open, 1, 110.0, 1.0, t2_ledger) &&
+                 CT_Near(t2_ledger.realized_net, -10.0) &&
+                 CT_Near(t2_ledger.floating_net, 10.0) &&
+                 CT_Near(t2_ledger.total_net, 0.0));
+
+   // Trajectory 2: T1->T2 up, then continuation up. T2 ledger is identical.
+   CT_TestAssert("T1 trajectory 2 T2 ledger invariant",
+                 CT_MathTryGetRealizedNet(t2_closed, t2_close_prices, 1, 1.0, realized) &&
+                 CT_MathTryBuildLedger(realized, t2_open, 1, 110.0, 1.0, t2_ledger) &&
+                 CT_Near(t2_ledger.total_net, 0.0));
+
+   // Trajectory 3: T1->T2 down, then reversal up.
+   t2_closed[0].direction = CT_DIRECTION_BUY;
+   t2_open[0].direction = CT_DIRECTION_SELL;
+   t2_close_prices[0] = 90.0;
+   CT_TestAssert("T1 trajectory 3 T2: realized -10 + floating +10 = 0",
+                 CT_MathTryGetRealizedNet(t2_closed, t2_close_prices, 1, 1.0, realized) &&
+                 CT_MathTryBuildLedger(realized, t2_open, 1, 90.0, 1.0, t2_ledger) &&
+                 CT_Near(t2_ledger.realized_net, -10.0) &&
+                 CT_Near(t2_ledger.floating_net, 10.0) &&
+                 CT_Near(t2_ledger.total_net, 0.0));
+
+   // Trajectory 4: T1->T2 down, then continuation down. T2 ledger is identical.
+   CT_TestAssert("T1 trajectory 4 T2 ledger invariant",
+                 CT_MathTryGetRealizedNet(t2_closed, t2_close_prices, 1, 1.0, realized) &&
+                 CT_MathTryBuildLedger(realized, t2_open, 1, 90.0, 1.0, t2_ledger) &&
+                 CT_Near(t2_ledger.total_net, 0.0));
+
    PrintFormat("CT_Math self-test complete: passed=%d failed=%d", g_passed, g_failed);
 }
