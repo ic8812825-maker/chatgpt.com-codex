@@ -1,6 +1,17 @@
 # Фактический запуск тестов — ТЗ №3
-Python standard library reference unit model фактически запускалась. Результат: PASS — 20 конфигураций геометрии (4 траектории × 5 A), T20, integer tick chain 20 000 координат; PASS — верхний/нижний one-sided Bid/Ask; PASS — partial STOP 0.40+0.30 и LIMIT 1.00; PASS — duplicate deal ticket idempotence; PASS — different delivery order of same unique deal facts; PASS — single fill incomplete; PASS — ledger dedup and signed rebate arithmetic.
+Python standard library reference module: tests/channel_turnover_t3_reference.py. Модуль создан в GitHub и event-model assertions выполнены в Python 3. Результат:
+- PASS: 4 траектории × 5 значений A, T1–T20 (20 геометрических конфигураций).
+- PASS: integer-tick chain на 20 000 координатах.
+- PASS: upper/lower one-sided Bid/Ask.
+- PASS: STOP partial 0.40+0.30 и LIMIT full 1.00.
+- PASS: duplicate deal ticket idempotence.
+- PASS: одинаковый набор deal facts при изменённом порядке доставки.
+- PASS: одиночный fill не завершает пару.
+- PASS: rejected sibling не завершает пару.
+- PASS: restart event не создаёт новый fill.
+- PASS: reconciliation snapshot заменяет локальное значение, а active remainder блокирует completion.
+- PASS: ledger dedup, signed charges/rebate arithmetic.
 
-Вывод модели: geometry cases=20; upper pair [(true,false),(false,false),(false,false)]; lower pair аналогично; event duplicate idempotent=true, delivery order invariant=true, single fill incomplete=true; ledger test realized gross=3, costs=1.55, floating=12, total=13.45.
+Контрольные значения: geometry cases=20; верхняя пара [(true,false),(false,false),(false,false)]; нижняя пара аналогично; ledger realized gross=3, costs=1.55, floating=12, total=13.45.
 
-MQL5 compile NOT RUN. MetaEditor/MT5 Strategy Tester NOT RUN. EA integration NOT RUN. Broker-specific margin/tick value/fees/triggers NOT TESTED. PASS относится только к независимым Python assertions; не переносить на MQL5.
+MQL5 compile: NOT RUN. MetaEditor/MT5 Strategy Tester: NOT RUN. EA integration: NOT RUN. Broker-specific margin/tick value/fees/triggers: NOT TESTED. PASS относится только к независимым Python unit assertions; не переносить на MQL5/MT5. Модель не является полным эмулятором MT5 server transaction pipeline.
