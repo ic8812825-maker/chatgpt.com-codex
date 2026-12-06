@@ -192,5 +192,22 @@ void OnStart()
                  CT_MathTryBuildLedger(realized, t2_open, 1, 90.0, 1.0, t2_ledger) &&
                  CT_Near(t2_ledger.total_net, 0.0));
 
+   // At T3 (one further equal step, A=10, K=1), retained T1 hedge
+   // position plus realized loser gives -10 on reversal, +10 on continuation.
+   CT_TestAssert("Trajectory 1 T3 reversal: old hedge subtotal -10",
+                 CT_MathTryBuildLedger(-10.0, t2_open, 1, 100.0, 1.0, t2_ledger) &&
+                 CT_Near(t2_ledger.total_net, -10.0));
+   CT_TestAssert("Trajectory 2 T3 continuation: old hedge subtotal +10",
+                 CT_MathTryBuildLedger(-10.0, t2_open, 1, 120.0, 1.0, t2_ledger) &&
+                 CT_Near(t2_ledger.total_net, 10.0));
+
+   t2_open[0].direction = CT_DIRECTION_SELL;
+   CT_TestAssert("Trajectory 3 T3 reversal: old hedge subtotal -10",
+                 CT_MathTryBuildLedger(-10.0, t2_open, 1, 100.0, 1.0, t2_ledger) &&
+                 CT_Near(t2_ledger.total_net, -10.0));
+   CT_TestAssert("Trajectory 4 T3 continuation: old hedge subtotal +10",
+                 CT_MathTryBuildLedger(-10.0, t2_open, 1, 80.0, 1.0, t2_ledger) &&
+                 CT_Near(t2_ledger.total_net, 10.0));
+
    PrintFormat("CT_Math self-test complete: passed=%d failed=%d", g_passed, g_failed);
 }
