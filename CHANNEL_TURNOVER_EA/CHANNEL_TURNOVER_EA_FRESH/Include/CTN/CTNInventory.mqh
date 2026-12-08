@@ -89,7 +89,11 @@ bool CTN_OrderIsFullyFilled(const ulong order_ticket,const double expected_volum
    if(!HistoryOrderSelect(order_ticket)) return false;
    ENUM_ORDER_STATE state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(order_ticket,ORDER_STATE);
    if(state!=ORDER_STATE_FILLED) return false;
-   if(CTN_OrderIsActive(order_ticket)) return false;
+   for(int i=OrdersTotal()-1;i>=0;--i)
+   {
+      ulong active_ticket=OrderGetTicket(i);
+      if(active_ticket==order_ticket) return false;
+   }
 
    double step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
    double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
