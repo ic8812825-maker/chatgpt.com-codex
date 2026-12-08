@@ -154,7 +154,13 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
 {
  CT_EventRecord event;
  if(CT_RegisterServerEvent(trans,_Symbol,ExpertMagic,event))
-  CT_LogEvent("TradeTransaction",event.key,event.kind,"Owned event journaled; book reconciliation remains authoritative.");
+ {
+  // Until unified checkpoint commit is integrated, an accepted event is volatile
+  // and must not be represented as durable or allow further strategy transitions.
+  g_controller.state=CT_STATE_ERROR_RECOVERY;
+  CT_LogEvent("TradeTransaction",event.key,event.kind,
+              "Owned event queued in volatile journal; unified durable checkpoint is not integrated. Fail-closed.");
+ }
  if(!CT_EventJournalHealthy())
  {
   g_controller.state=CT_STATE_ERROR_RECOVERY;
