@@ -14,6 +14,21 @@ string CTN_PointBigTag(const int generation)
    return StringFormat("CTN:G%d:POINT:BIG",generation);
 }
 
+bool CTN_CancelNewPointOrder(CTrade &trade,const ulong ticket)
+{
+   if(ticket==0) return false;
+   if(CTN_OrderHasAnyFill(ticket)) return false;
+   if(!CTN_OrderIsActive(ticket))
+      return CTN_OrderIsAlreadyCancelled(ticket);
+
+   if(!trade.OrderDelete(ticket) || trade.ResultRetcode()!=TRADE_RETCODE_DONE)
+      return false;
+
+   return (!CTN_OrderIsActive(ticket) &&
+           CTN_OrderIsAlreadyCancelled(ticket) &&
+           !CTN_OrderHasAnyFill(ticket));
+}
+
 bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
                             const ulong magic,const int next_generation,
                             const double current_point,const double target_point,
@@ -51,7 +66,12 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
       return false;
    ulong small_ticket=trade.ResultOrder();
    if(!CTN_StoreOrderTicket(magic,symbol,small_tag,small_ticket))
+   {
+      // Ticket не сохранён: не оставляем первую заявку без управления.
+      if(!CTN_CancelNewPointOrder(trade,small_ticket))
+         PrintFormat("RECOVERY: не удалось подтвердить отмену STOP ticket=%I64u после ошибки сохранения",small_ticket);
       return false;
+   }
 
    bool big_ok=false;
    if(big_type==ORDER_TYPE_SELL_LIMIT)
@@ -60,10 +80,25 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
       big_ok=trade.BuyLimit(big_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,big_tag);
 
    if(!big_ok || !CTN_TradeResultAccepted(trade) || trade.ResultOrder()==0)
+   {
+      // Вторая заявка не создана: первая должна быть снята и это должно быть подтверждено.
+      if(!CTN_CancelNewPointOrder(trade,small_ticket))
+         PrintFormat("RECOVERY: STOP ticket=%I64u остался активным/исполненным после отказа LIMIT",small_ticket);
       return false;
+   }
+
    ulong big_ticket=trade.ResultOrder();
    if(!CTN_StoreOrderTicket(magic,symbol,big_tag,big_ticket))
+   {
+      // Ошибка учёта второй заявки: отменяем обе и требуем подтверждения обеих отмен.
+      bool big_cancelled=CTN_CancelNewPointOrder(trade,big_ticket);
+      bool small_cancelled=CTN_CancelNewPointOrder(trade,small_ticket);
+      if(!big_cancelled || !small_cancelled)
+         PrintFormat("RECOVERY: неполный откат пары; BIG ticket=%I64u cancelled=%s, SMALL ticket=%I64u cancelled=%s",
+                     big_ticket,(big_cancelled ? "true" : "false"),
+                     small_ticket,(small_cancelled ? "true" : "false"));
       return false;
+   }
 
    return true;
 }
