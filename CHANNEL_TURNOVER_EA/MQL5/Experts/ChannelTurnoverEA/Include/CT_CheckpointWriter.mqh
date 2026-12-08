@@ -11,6 +11,8 @@ bool CT_CheckpointWrite(CT_SystemCheckpoint &candidate,string &reason)
    { reason="Checkpoint writer is already active."; return false; }
    g_ct_checkpoint_writer_busy=true;
 
+   if(candidate.checkpoint_id=="")
+      candidate.checkpoint_id=StringFormat("%I64d-%I64d-%I64u",AccountInfoInteger(ACCOUNT_LOGIN),(long)TimeLocal(),candidate.sequence);
    if(!CT_SystemCheckpointValidate(candidate))
    { reason="Candidate SystemCheckpoint failed validation."; g_ct_checkpoint_writer_busy=false; return false; }
 
