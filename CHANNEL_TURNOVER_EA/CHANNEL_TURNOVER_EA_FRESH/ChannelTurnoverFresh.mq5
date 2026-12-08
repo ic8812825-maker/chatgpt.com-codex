@@ -1,10 +1,12 @@
 #property strict
-#property version   "1.10"
+#property version   "1.20"
 #property description "CHANNEL TURNOVER EA: модульная реализация T1 и T2."
 
 #include <Trade/Trade.mqh>
 #include "Include/CTN/CTNMarket.mqh"
 #include "Include/CTN/CTNInventory.mqh"
+#include "Include/CTN/CTNPositionBook.mqh"
+#include "Include/CTN/CTNPointPlanner.mqh"
 
 input bool   EnableTrading       = false; // Защитный выключатель; включение требует отдельного разрешения владельца
 input ulong  StrategyMagic       = 81261208;
@@ -332,10 +334,19 @@ void ProcessT2()
       return;
    }
 
+   string survivor_comment=(first_boundary==BOUNDARY_UP ? TAG_INITIAL_BUY : TAG_INITIAL_SELL);
+   if(!CTN_RegisterT2PositionBook(_Symbol,StrategyMagic,survivor_comment,
+                                  selected_big,selected_small,big_lots,small_lots,
+                                  SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)))
+   {
+      EnterRecovery("после T2 серверная книга не подтверждает три отдельные позиции и их логические роли");
+      return;
+   }
+
    cycle_state=CYCLE_T2_ACTIVE;
    SaveState();
-   Print("T2 ACTIVE: выбранная пара исполнена, противоположная пара отменена, ",
-         "исходная убыточная позиция закрыта, исходная прибыльная позиция сохранена.");
+   Print("T2 ACTIVE: подтверждены три позиции; сохранены их POSITION_IDENTIFIER и логические роли. ",
+         "Исходная прибыльная позиция сохранена.");
 }
 
 int OnInit()

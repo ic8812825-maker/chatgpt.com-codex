@@ -1,0 +1,134 @@
+#ifndef CTN_POSITION_BOOK_MQH
+#define CTN_POSITION_BOOK_MQH
+
+// Реестр связывает логическую роль с неизменяемым POSITION_IDENTIFIER.
+// Идентификатор включён в имя Global Variable строкой, а не хранится как double,
+// поэтому 64-битное значение не теряет точность.
+
+string CTN_RoleBindingKey(const ulong magic,const string symbol,
+                          const int generation,const string role,
+                          const ulong position_id)
+{
+   return StringFormat("CTN.%I64u.%s.role.%d.%s.%I64u",
+                       magic,symbol,generation,role,position_id);
+}
+
+bool CTN_StorePositionRole(const ulong magic,const string symbol,
+                           const int generation,const string role,
+                           const ulong position_id)
+{
+   if(position_id==0 || role=="") return false;
+   return GlobalVariableSet(CTN_RoleBindingKey(magic,symbol,generation,
+                                                role,position_id),1.0)>0;
+}
+
+ulong CTN_FindPositionTicketByIdentifier(const string symbol,const ulong magic,
+                                         const ulong position_id)
+{
+   ulong found=0;
+   for(int i=PositionsTotal()-1;i>=0;--i)
+   {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0) continue;
+      if(PositionGetString(POSITION_SYMBOL)!=symbol) continue;
+      if((ulong)PositionGetInteger(POSITION_MAGIC)!=magic) continue;
+      if((ulong)PositionGetInteger(POSITION_IDENTIFIER)!=position_id) continue;
+      if(found!=0) return 0;
+      found=ticket;
+   }
+   return found;
+}
+
+ulong CTN_PositionIdentifierByComment(const string symbol,const ulong magic,
+                                      const string comment)
+{
+   ulong ticket=CTN_FindPositionByComment(symbol,magic,comment);
+   if(ticket==0 || !PositionSelectByTicket(ticket)) return 0;
+   return (ulong)PositionGetInteger(POSITION_IDENTIFIER);
+}
+
+// Один order ticket должен соответствовать ровно одному логическому
+// POSITION_IDENTIFIER. Несколько identifiers после fills считаются recovery,
+// а не объединяются в одну выдуманную позицию.
+ulong CTN_SinglePositionIdentifierForOrder(const ulong order_ticket)
+{
+   if(order_ticket==0 || !HistorySelect(0,TimeCurrent())) return 0;
+
+   ulong found=0;
+   for(int i=0;i<HistoryDealsTotal();i++)
+   {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0) continue;
+      if((ulong)HistoryDealGetInteger(deal,DEAL_ORDER)!=order_ticket) continue;
+
+      ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      if(entry!=DEAL_ENTRY_IN && entry!=DEAL_ENTRY_INOUT) continue;
+
+      ulong id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
+      if(id==0) continue;
+      if(found==0) found=id;
+      else if(found!=id) return 0;
+   }
+   return found;
+}
+
+double CTN_PositionVolumeByIdentifier(const string symbol,const ulong magic,
+                                      const ulong position_id)
+{
+   ulong ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
+   if(ticket==0 || !PositionSelectByTicket(ticket)) return 0.0;
+   return PositionGetDouble(POSITION_VOLUME);
+}
+
+int CTN_CountStrategyPositions(const string symbol,const ulong magic)
+{
+   int count=0;
+   for(int i=PositionsTotal()-1;i>=0;--i)
+   {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0) continue;
+      if(PositionGetString(POSITION_SYMBOL)==symbol &&
+         (ulong)PositionGetInteger(POSITION_MAGIC)==magic)
+         count++;
+   }
+   return count;
+}
+
+bool CTN_RegisterT2PositionBook(const string symbol,const ulong magic,
+                               const string survivor_comment,
+                               const ulong selected_big_order,
+                               const ulong selected_small_order,
+                               const double expected_big,
+                               const double expected_small,
+                               const double volume_step)
+{
+   if(CTN_CountStrategyPositions(symbol,magic)!=3) return false;
+
+   ulong survivor_id=CTN_PositionIdentifierByComment(symbol,magic,survivor_comment);
+   ulong big_id=CTN_SinglePositionIdentifierForOrder(selected_big_order);
+   ulong small_id=CTN_SinglePositionIdentifierForOrder(selected_small_order);
+   if(survivor_id==0 || big_id==0 || small_id==0) return false;
+   if(survivor_id==big_id || survivor_id==small_id || big_id==small_id) return false;
+
+   if(CTN_FindPositionTicketByIdentifier(symbol,magic,survivor_id)==0 ||
+      CTN_FindPositionTicketByIdentifier(symbol,magic,big_id)==0 ||
+      CTN_FindPositionTicketByIdentifier(symbol,magic,small_id)==0)
+      return false;
+
+   double big_volume=CTN_PositionVolumeByIdentifier(symbol,magic,big_id);
+   double small_volume=CTN_PositionVolumeByIdentifier(symbol,magic,small_id);
+   double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
+   if(MathAbs(big_volume-expected_big)>tolerance ||
+      MathAbs(small_volume-expected_small)>tolerance)
+      return false;
+
+   if(!CTN_StorePositionRole(magic,symbol,2,"INITIAL_SURVIVOR",survivor_id))
+      return false;
+   if(!CTN_StorePositionRole(magic,symbol,2,"BIG",big_id))
+      return false;
+   if(!CTN_StorePositionRole(magic,symbol,2,"SMALL",small_id))
+      return false;
+   return true;
+}
+
+#endif
