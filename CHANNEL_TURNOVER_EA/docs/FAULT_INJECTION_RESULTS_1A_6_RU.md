@@ -38,4 +38,4 @@
 
 ## Ограничения
 
-Исполняемый MQL5 self-test EventJournal добавлен, но не запущен. Он проверяет in-memory sequence/export/ack/restore; он не является crash test и не покрывает физическую запись единого checkpoint. Все 30 сценариев остаются NOT RUN. MetaEditor compile и MT5 Strategy Tester также NOT RUN.
+Добавлены MQL5 self-test исходники EventJournal и базового валидатора CT_SystemCheckpoint, но они не запущены. Они проверяют только in-memory sequence/export/ack/restore и базовые envelope/schema/count invariants; это не crash test и не покрывает физическую запись единого checkpoint. Все 30 сценариев остаются NOT RUN. MetaEditor compile и MT5 Strategy Tester также NOT RUN.
