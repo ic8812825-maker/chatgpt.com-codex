@@ -195,7 +195,7 @@ bool CT_RegistryReconcileSnapshot(CT_LogicalPosition &logical[],
       }
       for(int q=p+1;q<ArraySize(server_positions);q++)
          if(server_positions[q].identifier==id)
-            CT_RegistryAddConflict(conflicts,CT_REGISTRY_CONFLICT_DUPLICATE_SERVER_IDENTIFIER,"",
+            CT_RegistryAddConflict(conflicts,CT_REGISTRY_DUPLICATE_SERVER_IDENTIFIER,"",
                                    id,server_positions[p].ticket,0,0,
                                    "Duplicate POSITION_IDENTIFIER in server snapshot");
    }
@@ -256,7 +256,7 @@ bool CT_RegistryReconcileSnapshot(CT_LogicalPosition &logical[],
                                 logical[i].current_volume,0.0,
                                 "Active logical position is absent from live book; deal history required");
       else if(matches>1)
-         CT_RegistryAddConflict(conflicts,CT_REGISTRY_CONFLICT_DUPLICATE_SERVER_IDENTIFIER,
+         CT_RegistryAddConflict(conflicts,CT_REGISTRY_DUPLICATE_SERVER_IDENTIFIER,
                                 logical[i].logical_id,logical[i].position_identifier,0,
                                 logical[i].current_volume,0.0,
                                 "Logical position maps to more than one live position");
