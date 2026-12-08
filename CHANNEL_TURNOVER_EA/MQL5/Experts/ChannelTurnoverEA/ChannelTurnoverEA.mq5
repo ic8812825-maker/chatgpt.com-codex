@@ -26,7 +26,7 @@ input long ExpertMagic=26012026;
 #include "Include/CT_StateStore.mqh"
 #include "Include/CT_TradeGateway.mqh"
 #include "Include/CT_Logger.mqh"
-#include "Include/CT_StrategyController.mqh"
+#include "Include/CT_StrategyController.mqh"\n#include "Include/CT_SystemCheckpoint.mqh"
 CT_Controller g_controller;
 CT_AccountSnapshot g_snapshot;
 CT_PositionRecord g_positions[];
