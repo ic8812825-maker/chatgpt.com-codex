@@ -65,7 +65,7 @@ bool CT_ExecutionMarkCancelRequested(CT_TrackedLeg &leg)
 {
    if(leg.order_ticket==0 || leg.status==CT_EXEC_FILLED ||
       leg.status==CT_EXEC_CANCELLED || leg.status==CT_EXEC_REJECTED ||
-      leg.status==CT_EXEC_EXPIRED || leg.status==CT_EXEC_CONFLICT) return false;
+      leg.status==CT_EXEC_EXPIRED || leg.status==CT_EXEC_CONFLICT ||\n      leg.status==CT_EXEC_RECONCILIATION_REQUIRED) return false;
    leg.status=CT_EXEC_CANCEL_REQUESTED;
    return true;
 }
@@ -79,11 +79,17 @@ bool CT_ExecutionApplyCumulativeFill(CT_TrackedLeg &leg,const double cumulative_
       cumulative_filled<0.0 || volume_step<=0.0 || tolerance<0.0 ||
       cumulative_filled>leg.requested_volume+tolerance) return false;
    if(cumulative_filled+tolerance<leg.filled_volume) return false;
-   if((leg.status==CT_EXEC_CANCELLED || leg.status==CT_EXEC_REJECTED ||
-       leg.status==CT_EXEC_EXPIRED) && cumulative_filled>leg.filled_volume+tolerance)
+   if(leg.status==CT_EXEC_CANCELLED || leg.status==CT_EXEC_REJECTED ||
+      leg.status==CT_EXEC_EXPIRED || leg.status==CT_EXEC_CONFLICT ||
+      leg.status==CT_EXEC_RECONCILIATION_REQUIRED)
    {
-      leg.status=CT_EXEC_CONFLICT;
-      return false;
+      if(cumulative_filled>leg.filled_volume+tolerance)
+      {
+         if(leg.status!=CT_EXEC_CONFLICT &&
+            leg.status!=CT_EXEC_RECONCILIATION_REQUIRED) leg.status=CT_EXEC_CONFLICT;
+         return false;
+      }
+      return true; // same cumulative volume is an idempotent terminal no-op
    }
    double bounded=MathMin(cumulative_filled,leg.requested_volume);
    double steps=bounded/volume_step;
@@ -131,7 +137,7 @@ bool CT_ExecutionSetTerminalStatus(CT_TrackedLeg &leg,const CT_ExecutionStatus s
    if(status!=CT_EXEC_CANCELLED && status!=CT_EXEC_REJECTED &&
       status!=CT_EXEC_EXPIRED && status!=CT_EXEC_CONFLICT &&
       status!=CT_EXEC_RECONCILIATION_REQUIRED) return false;
-   if(leg.status==CT_EXEC_FILLED) return false;
+   if(leg.status==CT_EXEC_FILLED || leg.status==CT_EXEC_CONFLICT ||\n      leg.status==CT_EXEC_RECONCILIATION_REQUIRED) return false;
    leg.status=status;
    return true;
 }
