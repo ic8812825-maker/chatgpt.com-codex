@@ -45,7 +45,6 @@ bool CT_ExecutionInitLeg(CT_TrackedLeg &leg,const ulong ticket,const CT_Directio
    return true;
 }
 
-// Feed cumulative server-confirmed fill volume. Repeated/out-of-order updates are idempotent.
 bool CT_ExecutionMarkRequested(CT_TrackedLeg &leg)
 {
    if(leg.order_ticket==0 || leg.status!=CT_EXEC_CREATED) return false;
@@ -71,7 +70,7 @@ bool CT_ExecutionMarkCancelRequested(CT_TrackedLeg &leg)
    return true;
 }
 
-bool CT_ExecutionApplyCumulativeFill(CT_TrackedLeg &leg,const double cumulative_filled,
+// Feed cumulative server-confirmed fill volume. Repeated values are no-ops; older values are rejected.\nbool CT_ExecutionApplyCumulativeFill(CT_TrackedLeg &leg,const double cumulative_filled,
                                      const double volume_step,const double tolerance)
 {
    if(leg.order_ticket==0 || !MathIsValidNumber(cumulative_filled) ||
@@ -91,7 +90,7 @@ bool CT_ExecutionApplyCumulativeFill(CT_TrackedLeg &leg,const double cumulative_
    leg.filled_volume=bounded;
    leg.remaining_volume=MathMax(0.0,leg.requested_volume-bounded);
    if(leg.remaining_volume<=tolerance) {leg.remaining_volume=0.0;leg.status=CT_EXEC_FILLED;}
-   else if(leg.filled_volume>tolerance) leg.status=CT_EXEC_PARTIALLY_FILLED;
+   else if(leg.filled_volume>tolerance && leg.status!=CT_EXEC_CANCEL_REQUESTED) leg.status=CT_EXEC_PARTIALLY_FILLED;
    else if(leg.status==CT_EXEC_CREATED || leg.status==CT_EXEC_REQUESTED) { /* retain request phase */ }
    else leg.status=CT_EXEC_WORKING;
    return true;
