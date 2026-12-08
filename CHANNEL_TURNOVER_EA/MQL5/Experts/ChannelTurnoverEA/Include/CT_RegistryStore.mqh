@@ -65,7 +65,23 @@ bool CT_RegistryStoreValidate(const CT_LogicalPosition &items[],
          history[i].position_identifier==0 || history[i].previous_ticket==0 ||
          history[i].current_ticket==0 ||
          history[i].previous_ticket==history[i].current_ticket) return false;
-      if(CT_RegistryFindByLogicalId(items,history[i].logical_id)<0) return false;
+      int owner=CT_RegistryFindByLogicalId(items,history[i].logical_id);
+      if(owner<0 || items[owner].position_identifier!=history[i].position_identifier) return false;
+      for(int j=i+1;j<ArraySize(history);j++)
+         if(history[i].logical_id==history[j].logical_id &&
+            history[i].current_ticket!=history[j].previous_ticket) return false;
+   }
+   for(int i=0;i<ArraySize(items);i++)
+   {
+      ulong last_ticket=0;
+      bool has_ticket_history=false;
+      for(int j=0;j<ArraySize(history);j++)
+         if(history[j].logical_id==items[i].logical_id)
+         {
+            last_ticket=history[j].current_ticket;
+            has_ticket_history=true;
+         }
+      if(has_ticket_history && items[i].active && items[i].current_ticket!=last_ticket) return false;
    }
    return true;
 }
@@ -167,6 +183,19 @@ bool CT_RegistryStoreSave(const string symbol,const long magic,
    else if(FileIsExist(slot1,FILE_COMMON) || FileIsExist(slot2,FILE_COMMON)) return false;
    if(active!=0 && active!=1 && active!=2) return false;
    int target=(active==1 ? 2 : 1);
+   if(active!=0)
+   {
+      CT_LogicalPosition probe_items[];
+      CT_RegistryTicketHistory probe_history[];
+      string active_file=(active==1 ? slot1 : slot2);
+      string fallback_file=(active==1 ? slot2 : slot1);
+      bool active_valid=CT_RegistryStoreReadSlot(active_file,probe_items,probe_history);
+      if(!active_valid)
+      {
+         if(!CT_RegistryStoreReadSlot(fallback_file,probe_items,probe_history)) return false;
+         target=active; // overwrite the damaged slot; preserve the valid fallback until pointer switch
+      }
+   }
    string target_file=(target==1 ? slot1 : slot2);
    string temp_file=target_file+".tmp";
    string payload="";
