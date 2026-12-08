@@ -79,7 +79,7 @@ void OnStart()
 
    ArrayResize(source.events,1);
    source.events[0].sequence=22; source.events[0].key=7002;
-   source.events[0].kind=CT_EVENT_ORDER_UPDATE; source.events[0].order_ticket=1002;
+   source.events[0].kind=CT_EVENT_ORDER_UPDATE; source.events[0].key=1002; source.events[0].order_ticket=1002;
    source.events[0].deal_ticket=0; source.events[0].position_ticket=9003;
    source.events[0].time_msc=1700000199999;
    source.event_next_sequence=23; source.event_committed_sequence=21;
