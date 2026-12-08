@@ -3,8 +3,17 @@
 #include "CT_Types.mqh"
 
 enum CT_ExecutionStatus {
-   CT_EXEC_UNKNOWN=0, CT_EXEC_WAITING, CT_EXEC_PARTIAL, CT_EXEC_FILLED,
-   CT_EXEC_CANCELLED, CT_EXEC_REJECTED, CT_EXEC_CONFLICT
+   CT_EXEC_UNKNOWN=0, CT_EXEC_CREATED, CT_EXEC_REQUESTED, CT_EXEC_WORKING,
+   CT_EXEC_PARTIALLY_FILLED, CT_EXEC_FILLED, CT_EXEC_CANCEL_REQUESTED,
+   CT_EXEC_CANCELLED, CT_EXEC_REJECTED, CT_EXEC_EXPIRED, CT_EXEC_CONFLICT,
+   CT_EXEC_RECONCILIATION_REQUIRED
+};
+
+struct CT_TrackedDeal {
+   ulong deal_ticket;
+   ulong order_ticket;
+   ulong position_identifier;
+   double volume;
 };
 
 struct CT_TrackedLeg {
@@ -32,11 +41,36 @@ bool CT_ExecutionInitLeg(CT_TrackedLeg &leg,const ulong ticket,const CT_Directio
       !MathIsValidNumber(requested_volume) || requested_volume<=0.0) return false;
    leg.order_ticket=ticket; leg.direction=direction; leg.kind=kind;
    leg.requested_volume=requested_volume; leg.filled_volume=0.0;
-   leg.remaining_volume=requested_volume; leg.status=CT_EXEC_WAITING; leg.deals_count=0;
+   leg.remaining_volume=requested_volume; leg.status=CT_EXEC_CREATED; leg.deals_count=0;
    return true;
 }
 
 // Feed cumulative server-confirmed fill volume. Repeated/out-of-order updates are idempotent.
+bool CT_ExecutionMarkRequested(CT_TrackedLeg &leg)
+{
+   if(leg.order_ticket==0 || leg.status!=CT_EXEC_CREATED) return false;
+   leg.status=CT_EXEC_REQUESTED;
+   return true;
+}
+
+bool CT_ExecutionMarkWorking(CT_TrackedLeg &leg)
+{
+   if(leg.order_ticket==0 ||
+      (leg.status!=CT_EXEC_CREATED && leg.status!=CT_EXEC_REQUESTED &&
+       leg.status!=CT_EXEC_WORKING)) return false;
+   leg.status=CT_EXEC_WORKING;
+   return true;
+}
+
+bool CT_ExecutionMarkCancelRequested(CT_TrackedLeg &leg)
+{
+   if(leg.order_ticket==0 || leg.status==CT_EXEC_FILLED ||
+      leg.status==CT_EXEC_CANCELLED || leg.status==CT_EXEC_REJECTED ||
+      leg.status==CT_EXEC_EXPIRED || leg.status==CT_EXEC_CONFLICT) return false;
+   leg.status=CT_EXEC_CANCEL_REQUESTED;
+   return true;
+}
+
 bool CT_ExecutionApplyCumulativeFill(CT_TrackedLeg &leg,const double cumulative_filled,
                                      const double volume_step,const double tolerance)
 {
@@ -45,8 +79,8 @@ bool CT_ExecutionApplyCumulativeFill(CT_TrackedLeg &leg,const double cumulative_
       cumulative_filled<0.0 || volume_step<=0.0 || tolerance<0.0 ||
       cumulative_filled>leg.requested_volume+tolerance) return false;
    if(cumulative_filled+tolerance<leg.filled_volume) return false;
-   if((leg.status==CT_EXEC_CANCELLED || leg.status==CT_EXEC_REJECTED) &&
-      cumulative_filled>leg.filled_volume+tolerance)
+   if((leg.status==CT_EXEC_CANCELLED || leg.status==CT_EXEC_REJECTED ||
+       leg.status==CT_EXEC_EXPIRED) && cumulative_filled>leg.filled_volume+tolerance)
    {
       leg.status=CT_EXEC_CONFLICT;
       return false;
@@ -57,15 +91,43 @@ bool CT_ExecutionApplyCumulativeFill(CT_TrackedLeg &leg,const double cumulative_
    leg.filled_volume=bounded;
    leg.remaining_volume=MathMax(0.0,leg.requested_volume-bounded);
    if(leg.remaining_volume<=tolerance) {leg.remaining_volume=0.0;leg.status=CT_EXEC_FILLED;}
-   else if(leg.filled_volume>tolerance) leg.status=CT_EXEC_PARTIAL;
-   else leg.status=CT_EXEC_WAITING;
+   else if(leg.filled_volume>tolerance) leg.status=CT_EXEC_PARTIALLY_FILLED;
+   else if(leg.status==CT_EXEC_CREATED || leg.status==CT_EXEC_REQUESTED) { /* retain request phase */ }
+   else leg.status=CT_EXEC_WORKING;
+   return true;
+}
+
+bool CT_ExecutionApplyDeal(CT_TrackedLeg &leg,const ulong deal_ticket,
+                            const ulong order_ticket,const ulong position_identifier,
+                            const double deal_volume,const double volume_step,
+                            const double tolerance,CT_TrackedDeal &seen_deals[])
+{
+   if(deal_ticket==0 || order_ticket==0 || position_identifier==0 ||
+      order_ticket!=leg.order_ticket || !MathIsValidNumber(deal_volume) ||
+      deal_volume<=0.0) return false;
+   for(int i=0;i<ArraySize(seen_deals);i++)
+      if(seen_deals[i].deal_ticket==deal_ticket) return false;
+   int n=ArraySize(seen_deals);
+   if(ArrayResize(seen_deals,n+1)!=n+1) return false;
+   double next_filled=leg.filled_volume+deal_volume;
+   if(!CT_ExecutionApplyCumulativeFill(leg,next_filled,volume_step,tolerance))
+   {
+      ArrayResize(seen_deals,n);
+      return false;
+   }
+   seen_deals[n].deal_ticket=deal_ticket;
+   seen_deals[n].order_ticket=order_ticket;
+   seen_deals[n].position_identifier=position_identifier;
+   seen_deals[n].volume=deal_volume;
+   leg.deals_count++;
    return true;
 }
 
 bool CT_ExecutionSetTerminalStatus(CT_TrackedLeg &leg,const CT_ExecutionStatus status)
 {
-   if(status!=CT_EXEC_CANCELLED && status!=CT_EXEC_REJECTED && status!=CT_EXEC_CONFLICT)
-      return false;
+   if(status!=CT_EXEC_CANCELLED && status!=CT_EXEC_REJECTED &&
+      status!=CT_EXEC_EXPIRED && status!=CT_EXEC_CONFLICT &&
+      status!=CT_EXEC_RECONCILIATION_REQUIRED) return false;
    if(leg.status==CT_EXEC_FILLED) return false;
    leg.status=status;
    return true;
@@ -82,8 +144,13 @@ bool CT_ExecutionPairNeedsRecovery(const CT_TrackedPair &pair)
 {
    if(pair.recovery_required) return true;
    if(pair.stop_leg.status==CT_EXEC_REJECTED || pair.stop_leg.status==CT_EXEC_CANCELLED ||
-      pair.stop_leg.status==CT_EXEC_CONFLICT || pair.limit_leg.status==CT_EXEC_REJECTED ||
-      pair.limit_leg.status==CT_EXEC_CANCELLED || pair.limit_leg.status==CT_EXEC_CONFLICT)
+      pair.stop_leg.status==CT_EXEC_EXPIRED || pair.stop_leg.status==CT_EXEC_CANCEL_REQUESTED ||
+      pair.stop_leg.status==CT_EXEC_CONFLICT ||
+      pair.stop_leg.status==CT_EXEC_RECONCILIATION_REQUIRED ||
+      pair.limit_leg.status==CT_EXEC_REJECTED || pair.limit_leg.status==CT_EXEC_CANCELLED ||
+      pair.limit_leg.status==CT_EXEC_EXPIRED || pair.limit_leg.status==CT_EXEC_CANCEL_REQUESTED ||
+      pair.limit_leg.status==CT_EXEC_CONFLICT ||
+      pair.limit_leg.status==CT_EXEC_RECONCILIATION_REQUIRED)
       return true;
    // Any asymmetric fill is an unresolved state; never infer that the pair is complete.
    if(pair.stop_leg.filled_volume>0.0 || pair.limit_leg.filled_volume>0.0)
