@@ -84,9 +84,24 @@ bool CT_RegisterServerEvent(const MqlTradeTransaction &trans,const string symbol
    {
       if(record.kind==CT_EVENT_DEAL_ADD &&
          g_ct_events[i].kind==CT_EVENT_DEAL_ADD &&
-         g_ct_events[i].deal_ticket==record.deal_ticket) return false;
+         g_ct_events[i].deal_ticket==record.deal_ticket)
+      {
+         bool exact=(g_ct_events[i].key==record.key &&
+                     g_ct_events[i].order_ticket==record.order_ticket &&
+                     g_ct_events[i].position_ticket==record.position_ticket &&
+                     g_ct_events[i].time_msc==record.time_msc);
+         if(!exact) g_ct_event_journal_degraded=true;
+         return false;
+      }
       if(g_ct_events[i].key==record.key && g_ct_events[i].kind==record.kind &&
-         g_ct_events[i].time_msc==record.time_msc) return false;
+         g_ct_events[i].time_msc==record.time_msc)
+      {
+         bool exact=(g_ct_events[i].order_ticket==record.order_ticket &&
+                     g_ct_events[i].deal_ticket==record.deal_ticket &&
+                     g_ct_events[i].position_ticket==record.position_ticket);
+         if(!exact) g_ct_event_journal_degraded=true;
+         return false;
+      }
    }
    if(g_ct_event_count>=CT_EVENT_JOURNAL_CAPACITY ||
       g_ct_event_next_sequence==0 || g_ct_event_next_sequence==(ulong)-1)
