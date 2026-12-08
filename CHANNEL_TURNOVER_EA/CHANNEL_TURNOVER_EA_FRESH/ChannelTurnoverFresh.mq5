@@ -349,6 +349,12 @@ int OnInit()
    if(GlobalVariableCheck(DirectionKey()))
       first_boundary=(ENUM_FIRST_BOUNDARY)(int)GlobalVariableGet(DirectionKey());
 
+   if(cycle_state==CYCLE_T1_BUILDING)
+   {
+      cycle_state=CYCLE_RECOVERY;
+      SaveState();
+      Print("Обнаружена незавершённая сборка T1 после перезапуска: включён RECOVERY.");
+   }
    if(cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING)
       cycle_state=(first_boundary==BOUNDARY_NONE ? CYCLE_T1_ACTIVE : CYCLE_T2_PROCESSING);
 
