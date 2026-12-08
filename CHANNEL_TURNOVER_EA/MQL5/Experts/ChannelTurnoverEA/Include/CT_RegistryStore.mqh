@@ -15,19 +15,29 @@ uint CT_RegistryStoreHash(const string value)
    return h;
 }
 
-uint CT_RegistryOwnerHash(const string symbol,const long magic)
+string CT_RegistryOwnerToken(const string symbol,const long magic)
 {
-   return CT_RegistryStoreHash(symbol+"#"+StringFormat("%I64d",magic));
+   string safe=symbol;
+   StringReplace(safe,"\\","_");
+   StringReplace(safe,"/","_");
+   StringReplace(safe,":","_");
+   StringReplace(safe,"*","_");
+   StringReplace(safe,"?","_");
+   StringReplace(safe,"\"","_");
+   StringReplace(safe,"<","_");
+   StringReplace(safe,">","_");
+   StringReplace(safe,"|","_");
+   return StringFormat("%I64d_%s",magic,safe);
 }
 
 string CT_RegistrySlotFile(const string symbol,const long magic,const int slot)
 {
-   return StringFormat("CTEA_REG_%u_S%d.dat",CT_RegistryOwnerHash(symbol,magic),slot);
+   return StringFormat("CTEA_REG_%s_S%d.dat",CT_RegistryOwnerToken(symbol,magic),slot);
 }
 
 string CT_RegistryActiveKey(const string symbol,const long magic)
 {
-   return StringFormat("CTEA_REG_%u_ACTIVE",CT_RegistryOwnerHash(symbol,magic));
+   return StringFormat("CR_%s_ACTIVE",CT_RegistryOwnerToken(symbol,magic));
 }
 
 bool CT_RegistryStoreSafeId(const string value)
