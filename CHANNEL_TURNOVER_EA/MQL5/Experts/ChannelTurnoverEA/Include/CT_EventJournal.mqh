@@ -67,18 +67,24 @@ bool CT_RegisterServerEvent(const MqlTradeTransaction &trans,const string symbol
       if(g_ct_events[i].key==record.key && g_ct_events[i].kind==record.kind &&
          g_ct_events[i].time_msc==record.time_msc) return false;
 
-   string durable_key=StringFormat("CTEV_%u_%d_%I64u_%I64d",CT_EventOwnerHash(symbol,magic),
-                                   (int)record.kind,record.key,record.time_msc);
-   if(GlobalVariableCheck(durable_key)) return false;
-   if(GlobalVariableSet(durable_key,(double)record.time_msc)<=0) return false;
-   GlobalVariablesFlush();
-
+   // Check capacity before writing the durable dedup key. Otherwise a full
+   // in-memory journal could mark an event as handled without retaining it.
    if(g_ct_event_count>=CT_EVENT_JOURNAL_CAPACITY)
    {
       g_ct_event_journal_degraded=true;
       return false;
    }
+   string durable_key=StringFormat("CTEV_%u_%d_%I64u_%I64d",CT_EventOwnerHash(symbol,magic),
+                                   (int)record.kind,record.key,record.time_msc);
+   if(GlobalVariableCheck(durable_key)) return false;
    g_ct_events[g_ct_event_count++]=record;
+   if(GlobalVariableSet(durable_key,(double)record.time_msc)<=0)
+   {
+      g_ct_event_count--;
+      g_ct_event_journal_degraded=true;
+      return false;
+   }
+   GlobalVariablesFlush();
    return true;
 }
 
