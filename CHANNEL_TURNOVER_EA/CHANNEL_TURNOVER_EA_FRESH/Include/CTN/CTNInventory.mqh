@@ -81,9 +81,23 @@ double CTN_OrderFilledVolume(const ulong order_ticket)
 bool CTN_OrderIsFullyFilled(const ulong order_ticket,const double expected_volume,
                             const string symbol)
 {
+   if(order_ticket==0 || expected_volume<=0.0) return false;
+
+   // Суммы сделок недостаточно: при частичном исполнении остаток заявки
+   // может ещё находиться на рынке. Проверяем также финальное состояние
+   // исторического ордера и его исходный объём.
+   if(!HistoryOrderSelect(order_ticket)) return false;
+   ENUM_ORDER_STATE state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(order_ticket,ORDER_STATE);
+   if(state!=ORDER_STATE_FILLED) return false;
+   if(CTN_OrderIsActive(order_ticket)) return false;
+
    double step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
    double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
-   return (CTN_OrderFilledVolume(order_ticket)+tolerance>=expected_volume);
+   double initial_volume=HistoryOrderGetDouble(order_ticket,ORDER_VOLUME_INITIAL);
+   if(MathAbs(initial_volume-expected_volume)>tolerance) return false;
+
+   double filled_volume=CTN_OrderFilledVolume(order_ticket);
+   return (MathAbs(filled_volume-expected_volume)<=tolerance);
 }
 
 bool CTN_OrderHasAnyFill(const ulong order_ticket)
