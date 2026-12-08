@@ -5,6 +5,7 @@
 #include <Trade/Trade.mqh>
 #include "Include/CTN/CTNMarket.mqh"
 #include "Include/CTN/CTNInventory.mqh"
+#include "Include/CTN/CTNPointExecution.mqh"
 #include "Include/CTN/CTNPositionBook.mqh"
 #include "Include/CTN/CTNPointPlanner.mqh"
 #include "Include/CTN/CTNRotation.mqh"
