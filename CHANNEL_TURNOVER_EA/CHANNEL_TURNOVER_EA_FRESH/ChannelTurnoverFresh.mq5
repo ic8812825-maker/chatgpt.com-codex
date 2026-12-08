@@ -267,11 +267,11 @@ bool CancelOppositeOrder(const ulong ticket,const string label)
       return false;
    }
 
-   if(!trade.OrderDelete(ticket) || trade.ResultRetcode()!=TRADE_RETCODE_DONE)
+   if(!CTN_CancelNewPointOrder(trade,ticket))
    {
-      PrintFormat("Не удалось отменить %s ticket=%I64u retcode=%u %s",
+      PrintFormat("Не подтверждена фактическая отмена %s ticket=%I64u; retcode=%u %s",
                   label,ticket,trade.ResultRetcode(),trade.ResultRetcodeDescription());
-      EnterRecovery("не подтверждена отмена "+label);
+      EnterRecovery("отмена/отсутствие исполнения не подтверждены: "+label);
       return false;
    }
    return true;
