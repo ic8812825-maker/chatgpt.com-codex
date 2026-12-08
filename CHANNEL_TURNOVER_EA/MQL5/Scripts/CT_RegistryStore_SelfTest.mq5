@@ -60,5 +60,5 @@ void OnStart()
             restored_history[0].logical_id=="STORE-ACTIVE",
             "mutable ticket history preserved");
    }
-   PrintFormat("CT Registry Store self-test: PASS=%d FAIL=%d (not executed by source creation)",g_pass,g_fail);
+   PrintFormat("CT Registry Store self-test: PASS=%d FAIL=%d",g_pass,g_fail);
 }
