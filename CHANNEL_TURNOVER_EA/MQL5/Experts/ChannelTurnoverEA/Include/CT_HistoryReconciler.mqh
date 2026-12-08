@@ -10,8 +10,9 @@ bool CT_HistoryReconcileRegistry(const string symbol,const long magic,
                                  const CT_PositionRecord &server_positions[],
                                  CT_RegistryTicketHistory &ticket_history[],
                                  CT_RegistryConflict &conflicts[],
-                                 const double volume_tolerance)
+                                 bool &changed,const double volume_tolerance)
 {
+   changed=false;
    ArrayResize(conflicts,0);
    if(symbol=="" || !MathIsValidNumber(volume_tolerance) || volume_tolerance<0.0)
       return false;
@@ -19,7 +20,7 @@ bool CT_HistoryReconcileRegistry(const string symbol,const long magic,
    // Registry identities must be unique before querying history.
    for(int i=0;i<ArraySize(logical);i++)
    {
-      if(!CT_RegistryStoreSafeId(logical[i].logical_id) ||
+      if(logical[i].logical_id=="" ||
          logical[i].position_identifier==0 || !logical[i].identity_confirmed ||
          logical[i].origin_order_ticket==0 || logical[i].origin_deal_ticket==0 ||
          logical[i].direction==CT_DIRECTION_NONE || !CT_RegistryValidRole(logical[i].role))
@@ -244,6 +245,7 @@ bool CT_HistoryReconcileRegistry(const string symbol,const long magic,
                logical[i].current_volume,0.0,"Could not mark fully closed logical record");
             continue;
          }
+         if(logical[i].active==false) changed=true;
          continue;
       }
 
@@ -266,7 +268,8 @@ bool CT_HistoryReconcileRegistry(const string symbol,const long magic,
             "History-derived volume/direction/ownership differs from the current server snapshot");
          continue;
       }
-      logical[i].current_volume=remaining;
+      if(MathAbs(logical[i].current_volume-remaining)>volume_tolerance)
+      { logical[i].current_volume=remaining; changed=true; }
       if(logical[i].current_ticket!=server_positions[server_index].ticket &&
          !CT_RegistryBindTicket(logical,position_id,server_positions[server_index].ticket,ticket_history))
       {
@@ -275,7 +278,7 @@ bool CT_HistoryReconcileRegistry(const string symbol,const long magic,
             remaining,server_positions[server_index].volume,"Could not persist mutable ticket transition");
          continue;
       }
-      logical[i].last_reconciled_at=TimeCurrent();
+      if(logical[i].last_reconciled_at==0) { logical[i].last_reconciled_at=TimeCurrent(); changed=true; }
    }
 
    // No live same-symbol/magic position may be left without exactly one logical record.
