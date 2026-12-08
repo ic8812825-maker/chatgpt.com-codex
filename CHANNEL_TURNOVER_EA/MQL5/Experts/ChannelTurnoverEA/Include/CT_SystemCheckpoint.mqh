@@ -141,7 +141,21 @@ bool CT_SystemCheckpointValidate(const CT_SystemCheckpoint &cp)
    if(tracker_idle)
    {
       if(nd!=0 || cp.tracker.stop_leg.order_ticket!=0 ||
-         cp.tracker.limit_leg.order_ticket!=0 || cp.tracker.recovery_required) return false;
+         cp.tracker.limit_leg.order_ticket!=0 || cp.tracker.recovery_required ||
+         cp.tracker.stop_leg.direction!=CT_DIRECTION_NONE ||
+         cp.tracker.limit_leg.direction!=CT_DIRECTION_NONE ||
+         cp.tracker.stop_leg.kind!=CT_PENDING_NONE ||
+         cp.tracker.limit_leg.kind!=CT_PENDING_NONE ||
+         cp.tracker.stop_leg.requested_volume!=0.0 ||
+         cp.tracker.stop_leg.filled_volume!=0.0 ||
+         cp.tracker.stop_leg.remaining_volume!=0.0 ||
+         cp.tracker.limit_leg.requested_volume!=0.0 ||
+         cp.tracker.limit_leg.filled_volume!=0.0 ||
+         cp.tracker.limit_leg.remaining_volume!=0.0 ||
+         cp.tracker.stop_leg.status!=CT_EXEC_UNKNOWN ||
+         cp.tracker.limit_leg.status!=CT_EXEC_UNKNOWN ||
+         cp.tracker.stop_leg.deals_count!=0 ||
+         cp.tracker.limit_leg.deals_count!=0) return false;
    }
    else if(!CT_SystemCheckpointValidateLeg(cp.tracker.stop_leg) ||
            !CT_SystemCheckpointValidateLeg(cp.tracker.limit_leg)) return false;
