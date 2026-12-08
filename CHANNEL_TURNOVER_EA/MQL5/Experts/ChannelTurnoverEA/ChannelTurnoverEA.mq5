@@ -11,6 +11,7 @@ input double ChannelStep=0.0;
 input long ExpertMagic=26012026;
 #include "Include/CT_Types.mqh"
 #include "Include/CT_PositionRegistry.mqh"
+#include "Include/CT_RegistryStore.mqh"
 #include "Include/CT_ExecutionTracker.mqh"
 #include "Include/CT_RebuildProtocol.mqh"
 #include "Include/CT_PriceNormalizer.mqh"
@@ -36,6 +37,12 @@ int OnInit()
 {
  if(EnableTrading) CT_LogBlock("Safety","EnableTrading=true is ignored; REAL_TRADING_ALLOWED=NO.");
  CT_ControllerInit(g_controller,_Symbol,ExpertMagic);
+ if(!CT_RegistryStoreLoad(_Symbol,ExpertMagic,g_registry,g_ticket_history))
+ {
+  g_controller.state=CT_STATE_ERROR_RECOVERY;
+  CT_LogBlock("Init","Registry slots are missing, corrupt, or inconsistent; automatic role reconstruction is prohibited.");
+  return INIT_SUCCEEDED;
+ }
  if(!CT_ReadAccountSnapshot(_Symbol,ExpertMagic,g_snapshot,g_positions,g_pending)||
     !g_snapshot.hedging_account||g_snapshot.unmanaged_positions>0||g_snapshot.unmanaged_pending>0)
  {
@@ -75,6 +82,8 @@ int OnInit()
 }
 void OnDeinit(const int reason)
 {
+ if(!CT_RegistryStoreSave(_Symbol,ExpertMagic,g_registry,g_ticket_history))
+  CT_LogBlock("Deinit","Logical Registry persistence failed; previous active slot must be treated as authoritative.");
  CT_SaveCycleState(_Symbol,ExpertMagic,g_controller.state,g_controller.cycle_id,
                    g_controller.generation,g_controller.t1,g_controller.t2,g_controller.t3);
  PrintFormat("[CTEA] Deinitialized, reason=%d",reason);
