@@ -240,7 +240,7 @@ bool CT_RegistryReconcileSnapshot(CT_LogicalPosition &logical[],
                                    logical[i].current_volume,server_positions[p].volume,
                                    "Could not append ticket-change history");
       }
-      logical[i].last_reconciled_at=TimeCurrent();
+      if(logical[i].last_reconciled_at==0) logical[i].last_reconciled_at=TimeCurrent();
    }
 
    // Every active logical position must exist in the live server book.
