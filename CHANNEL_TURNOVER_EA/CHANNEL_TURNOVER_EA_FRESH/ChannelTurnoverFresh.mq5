@@ -346,6 +346,13 @@ void ProcessT2()
    ulong opposite_one=(first_boundary==BOUNDARY_UP ? dn_stop : up_stop);
    ulong opposite_two=(first_boundary==BOUNDARY_UP ? dn_limit : up_limit);
 
+   // Терминальная отмена/истечение/отказ до полного исполнения — не ожидание, а RECOVERY.
+   if(CTN_OrderIsTerminalIncomplete(selected_small) || CTN_OrderIsTerminalIncomplete(selected_big))
+   {
+      EnterRecovery("выбранная пара T2 завершилась без полного исполнения");
+      return;
+   }
+
    // T2 не завершается, пока обе заявки выбранной пары не исполнены полностью.
    if(!CTN_OrderIsFullyFilled(selected_small,small_lots,_Symbol) ||
       !CTN_OrderIsFullyFilled(selected_big,big_lots,_Symbol))
@@ -472,6 +479,13 @@ void ProcessT3()
    if(cycle_state!=CYCLE_T3_WAITING) return;
    double small=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    double big=CTN_NormalizeVolume(_Symbol,ReversalLots);
+   ulong small_ticket=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointSmallTag(3));
+   ulong big_ticket=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointBigTag(3));
+   if(CTN_OrderIsTerminalIncomplete(small_ticket) || CTN_OrderIsTerminalIncomplete(big_ticket))
+   {
+      EnterRecovery("пара T3 завершилась без полного исполнения");
+      return;
+   }
    if(!CTN_NextPointPairFullyFilled(_Symbol,StrategyMagic,3,small,big))
       return;
    if(!CTN_CompleteT3Rotation())
@@ -504,6 +518,13 @@ void ProcessLaterPoints()
    double small=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    double big=CTN_NormalizeVolume(_Symbol,ReversalLots);
 
+   ulong small_ticket=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointSmallTag(next_generation));
+   ulong big_ticket=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointBigTag(next_generation));
+   if(CTN_OrderIsTerminalIncomplete(small_ticket) || CTN_OrderIsTerminalIncomplete(big_ticket))
+   {
+      EnterRecovery("пара очередной точки завершилась без полного исполнения");
+      return;
+   }
    if(!CTN_NextPointPairFullyFilled(_Symbol,StrategyMagic,next_generation,small,big))
       return;
 
