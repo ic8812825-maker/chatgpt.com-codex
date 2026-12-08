@@ -70,13 +70,21 @@ int OnInit()
   CT_LogBlock("Init","Live positions exist but no persisted logical registry is available; roles cannot be inferred.");
   return INIT_SUCCEEDED;
  }
- if(ArraySize(g_registry)>0 &&
-    !CT_RegistryReconcileSnapshot(g_registry,g_positions,g_ticket_history,g_registry_conflicts,
-                                  SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.5))
+ if(ArraySize(g_registry)>0)
  {
-  g_controller.state=CT_STATE_ERROR_RECOVERY;
-  CT_LogBlock("Init","Logical registry and live position snapshot conflict; no role inference permitted.");
-  return INIT_SUCCEEDED;
+  if(!CT_RegistryReconcileSnapshot(g_registry,g_positions,g_ticket_history,g_registry_conflicts,
+                                   SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.5))
+  {
+   g_controller.state=CT_STATE_ERROR_RECOVERY;
+   CT_LogBlock("Init","Logical registry and live position snapshot conflict; no role inference permitted.");
+   return INIT_SUCCEEDED;
+  }
+  if(!CT_RegistryStoreSave(_Symbol,ExpertMagic,g_registry,g_ticket_history))
+  {
+   g_controller.state=CT_STATE_ERROR_RECOVERY;
+   CT_LogBlock("Init","Reconciled Registry could not be durably checkpointed.");
+   return INIT_SUCCEEDED;
+  }
  }
  g_registry_session_valid=true;
  CT_LogState("Init",g_controller.state,"Research-only controller initialized; no trade operations are available.");
@@ -103,12 +111,20 @@ void OnTick()
  }
  if(g_snapshot.matching_positions>0)
  {
+  int history_before=ArraySize(g_ticket_history);
   if(ArraySize(g_registry)==0 ||
      !CT_RegistryReconcileSnapshot(g_registry,g_positions,g_ticket_history,g_registry_conflicts,
                                    SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.5))
   {
    g_controller.state=CT_STATE_ERROR_RECOVERY;
    CT_LogBlock("OnTick","Position identity is not proven by the logical registry; fail-closed.");
+   return;
+  }
+  if(ArraySize(g_ticket_history)!=history_before &&
+     !CT_RegistryStoreSave(_Symbol,ExpertMagic,g_registry,g_ticket_history))
+  {
+   g_controller.state=CT_STATE_ERROR_RECOVERY;
+   CT_LogBlock("OnTick","Ticket identity change was observed but could not be durably checkpointed.");
    return;
   }
  }
