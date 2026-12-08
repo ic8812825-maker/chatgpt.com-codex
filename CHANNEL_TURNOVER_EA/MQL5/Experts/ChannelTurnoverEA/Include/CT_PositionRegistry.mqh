@@ -282,6 +282,7 @@ bool CT_RegistryResolveRoles(const CT_LogicalPosition &items[],const int cycle_i
       !items[survivor].identity_confirmed || items[survivor].cycle_id!=cycle_id)
       return false;
    int big_count=0,small_count=0,survivor_count=0,active_cycle_count=0;
+   bool invalid_survivor_role=false;
    for(int i=0;i<ArraySize(items);i++)
    {
       if(!items[i].active || items[i].cycle_id!=cycle_id) continue;
@@ -289,14 +290,15 @@ bool CT_RegistryResolveRoles(const CT_LogicalPosition &items[],const int cycle_i
       if(items[i].survivor)
       {
          survivor_count++;
-         if(items[i].role!=CT_ROLE_SURVIVOR) survivor_count+=1000;
+         if(items[i].role!=CT_ROLE_SURVIVOR) invalid_survivor_role=true;
          continue;
       }
       if(items[i].generation!=generation) continue;
       if(items[i].role==CT_ROLE_FAR_BIG_TO_CLOSE) {big_count++;close_far_big_id=items[i].logical_id;}
       if(items[i].role==CT_ROLE_NEAR_SMALL_TO_CLOSE) {small_count++;close_near_small_id=items[i].logical_id;}
    }
-   if(active_cycle_count!=3 || survivor_count!=1 || big_count!=1 || small_count!=1)
+   if(active_cycle_count!=3 || survivor_count!=1 || invalid_survivor_role ||
+      big_count!=1 || small_count!=1)
    {
       close_far_big_id="";
       close_near_small_id="";
