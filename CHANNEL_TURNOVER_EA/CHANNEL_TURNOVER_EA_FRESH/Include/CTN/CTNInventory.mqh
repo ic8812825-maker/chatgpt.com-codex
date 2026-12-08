@@ -1,23 +1,38 @@
 #ifndef CTN_INVENTORY_MQH
 #define CTN_INVENTORY_MQH
 
-// Постоянные ключи привязаны к Magic Number и символу.
-string CTN_OrderTicketKey(const ulong magic,const string symbol,const string tag)
+// Ticket хранится в суффиксе имени Global Variable как десятичная строка.
+// Это сохраняет точность полного 64-битного ticket (double для этого непригоден).
+string CTN_OrderTicketPrefix(const ulong magic,const string symbol,const string tag)
 {
-   return StringFormat("CTN.%I64u.%s.order.%s",magic,symbol,tag);
+   return StringFormat("CTN.%I64u.%s.order.%s.",magic,symbol,tag);
 }
 
-void CTN_StoreOrderTicket(const ulong magic,const string symbol,
+bool CTN_StoreOrderTicket(const ulong magic,const string symbol,
                           const string tag,const ulong ticket)
 {
-   GlobalVariableSet(CTN_OrderTicketKey(magic,symbol,tag),(double)ticket);
+   if(ticket==0) return false;
+   string key=CTN_OrderTicketPrefix(magic,symbol,tag)+
+              StringFormat("%I64u",ticket);
+   return GlobalVariableSet(key,1.0)>0;
 }
 
 ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag)
 {
-   string key=CTN_OrderTicketKey(magic,symbol,tag);
-   if(!GlobalVariableCheck(key)) return 0;
-   return (ulong)GlobalVariableGet(key);
+   string prefix=CTN_OrderTicketPrefix(magic,symbol,tag);
+   int prefix_len=StringLen(prefix);
+   ulong found=0;
+   for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+   {
+      string name=GlobalVariableName(i);
+      if(StringFind(name,prefix)!=0) continue;
+      long parsed=StringToInteger(StringSubstr(name,prefix_len));
+      if(parsed<=0) continue;
+      ulong ticket=(ulong)parsed;
+      if(found!=0 && found!=ticket) return 0;
+      found=ticket;
+   }
+   return found;
 }
 
 ulong CTN_FindPositionByComment(const string symbol,const ulong magic,
