@@ -1,5 +1,5 @@
 #property strict
-#property version   "1.20"
+#property version   "1.30"
 #property description "CHANNEL TURNOVER EA: модульная реализация T1 и T2."
 
 #include <Trade/Trade.mqh>
@@ -20,6 +20,14 @@ input double ContinuationLots    = 0.70;
 input double ReversalLots        = 1.00;
 input uint   DeviationPoints     = 20;
 
+enum ENUM_T3_PATH
+{
+   T3_PATH_UNSELECTED = 0,
+   T3_PATH_REVERSAL = 1,
+   T3_PATH_CONTINUATION = 2
+};
+input ENUM_T3_PATH T3Path = T3_PATH_UNSELECTED; // Ветвь T3 задаётся явно; автоматический сигнал выбора в ТЗ не определён
+
 enum ENUM_CYCLE_STATE
 {
    CYCLE_IDLE = 0,
@@ -27,6 +35,8 @@ enum ENUM_CYCLE_STATE
    CYCLE_T1_ACTIVE,
    CYCLE_T2_PROCESSING,
    CYCLE_T2_ACTIVE,
+   CYCLE_T3_WAITING,
+   CYCLE_POINTS_WAITING,
    CYCLE_RECOVERY
 };
 
@@ -43,6 +53,10 @@ ENUM_FIRST_BOUNDARY first_boundary=BOUNDARY_NONE;
 double cycle_t1=0.0;
 double upper_boundary=0.0;
 double lower_boundary=0.0;
+int cycle_generation=2;
+double previous_point=0.0;
+double latest_point=0.0;
+double target_point=0.0;
 
 string TAG_INITIAL_BUY   ="CTN:T1:INITIAL_BUY";
 string TAG_INITIAL_SELL  ="CTN:T1:INITIAL_SELL";
@@ -63,10 +77,30 @@ string DirectionKey()
 {
    return StringFormat("CTN.%I64u.%s.direction",StrategyMagic,_Symbol);
 }
+string GenerationKey()
+{
+   return StringFormat("CTN.%I64u.%s.generation",StrategyMagic,_Symbol);
+}
+string PreviousPointKey()
+{
+   return StringFormat("CTN.%I64u.%s.previous",StrategyMagic,_Symbol);
+}
+string LatestPointKey()
+{
+   return StringFormat("CTN.%I64u.%s.latest",StrategyMagic,_Symbol);
+}
+string TargetPointKey()
+{
+   return StringFormat("CTN.%I64u.%s.target",StrategyMagic,_Symbol);
+}
 void SaveState()
 {
    GlobalVariableSet(StateKey(),(double)cycle_state);
    GlobalVariableSet(DirectionKey(),(double)first_boundary);
+   GlobalVariableSet(GenerationKey(),(double)cycle_generation);
+   GlobalVariableSet(PreviousPointKey(),previous_point);
+   GlobalVariableSet(LatestPointKey(),latest_point);
+   GlobalVariableSet(TargetPointKey(),target_point);
 }
 
 bool HasStrategyExposure()
@@ -358,6 +392,147 @@ void ProcessT2()
          "Исходная прибыльная позиция сохранена.");
 }
 
+bool CTN_EnsurePointPair(const int generation,const double from_point,const double to_point)
+{
+   string small_tag=CTN_PointSmallTag(generation);
+   string big_tag=CTN_PointBigTag(generation);
+   ulong small_ticket=CTN_LoadOrderTicket(StrategyMagic,_Symbol,small_tag);
+   ulong big_ticket=CTN_LoadOrderTicket(StrategyMagic,_Symbol,big_tag);
+   if(small_ticket!=0 || big_ticket!=0)
+      return (small_ticket!=0 && big_ticket!=0);
+
+   double small_lots=CTN_NormalizeVolume(_Symbol,ContinuationLots);
+   double big_lots=CTN_NormalizeVolume(_Symbol,ReversalLots);
+   if(!CTN_PlaceNextPointPair(trade,_Symbol,StrategyMagic,generation,
+                              from_point,to_point,small_lots,big_lots))
+      return false;
+   return (CTN_LoadOrderTicket(StrategyMagic,_Symbol,small_tag)!=0 &&
+           CTN_LoadOrderTicket(StrategyMagic,_Symbol,big_tag)!=0);
+}
+
+bool CTN_RegisterT3PositionBook()
+{
+   if(CTN_CountStrategyPositions(_Symbol,StrategyMagic)!=5) return false;
+
+   ulong survivor=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,2,"INITIAL_SURVIVOR");
+   ulong big_order=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointBigTag(3));
+   ulong small_order=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointSmallTag(3));
+   ulong big_id=CTN_SinglePositionIdentifierForOrder(big_order);
+   ulong small_id=CTN_SinglePositionIdentifierForOrder(small_order);
+   if(survivor==0 || big_id==0 || small_id==0 ||
+      survivor==big_id || survivor==small_id || big_id==small_id)
+      return false;
+
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   if(MathAbs(CTN_PositionVolumeByIdentifier(_Symbol,StrategyMagic,big_id)-
+              CTN_NormalizeVolume(_Symbol,ReversalLots))>tolerance ||
+      MathAbs(CTN_PositionVolumeByIdentifier(_Symbol,StrategyMagic,small_id)-
+              CTN_NormalizeVolume(_Symbol,ContinuationLots))>tolerance)
+      return false;
+
+   // T3 не закрывает ни одну позицию исходной тройки: здесь только
+   // переносим логические роли в новое поколение после появления двух новых.
+   return (CTN_StorePositionRole(StrategyMagic,_Symbol,3,"INITIAL_SURVIVOR",survivor) &&
+           CTN_StorePositionRole(StrategyMagic,_Symbol,3,"BIG",big_id) &&
+           CTN_StorePositionRole(StrategyMagic,_Symbol,3,"SMALL",small_id));
+}
+
+void PrepareT3()
+{
+   if(cycle_state!=CYCLE_T2_ACTIVE) return;
+   if(T3Path==T3_PATH_UNSELECTED)
+   {
+      Print("T2 подтверждена. Ожидается явный выбор T3Path: REVERSAL или CONTINUATION; автоматический критерий выбора не задан.");
+      return;
+   }
+
+   double t2=(first_boundary==BOUNDARY_UP ? upper_boundary : lower_boundary);
+   double reversal=0.0,continuation=0.0;
+   if(!CTN_CalculateT3Candidates(cycle_t1,t2,ChannelStep,reversal,continuation))
+   {
+      EnterRecovery("не удалось рассчитать кандидаты T3");
+      return;
+   }
+
+   previous_point=t2;
+   latest_point=cycle_t1;
+   target_point=(T3Path==T3_PATH_REVERSAL ? reversal : continuation);
+   cycle_generation=2;
+   if(!CTN_EnsurePointPair(3,t2,target_point))
+   {
+      EnterRecovery("не удалось полностью установить пару на T3");
+      return;
+   }
+   cycle_state=CYCLE_T3_WAITING;
+   SaveState();
+   PrintFormat("T3 ожидается на %.*f; ветвь=%s",
+               _Digits,target_point,
+               (T3Path==T3_PATH_REVERSAL ? "REVERSAL" : "CONTINUATION"));
+}
+
+void ProcessT3()
+{
+   if(cycle_state!=CYCLE_T3_WAITING) return;
+   double small=CTN_NormalizeVolume(_Symbol,ContinuationLots);
+   double big=CTN_NormalizeVolume(_Symbol,ReversalLots);
+   if(!CTN_NextPointPairFullyFilled(_Symbol,StrategyMagic,3,small,big))
+      return;
+   if(!CTN_RegisterT3PositionBook())
+   {
+      EnterRecovery("после T3 не подтверждены пять позиций и перенос ролей без закрытия старой тройки");
+      return;
+   }
+
+   // T3 завершена: 5 позиций временно существуют, старые позиции не закрываются.
+   // Следующая точка T4 возвращается к предыдущей границе T2.
+   latest_point=target_point;
+   target_point=previous_point;
+   cycle_generation=3;
+   if(!CTN_EnsurePointPair(4,latest_point,target_point))
+   {
+      EnterRecovery("не удалось установить пару на T4");
+      return;
+   }
+   cycle_state=CYCLE_POINTS_WAITING;
+   SaveState();
+   PrintFormat("T3 подтверждена. Старая тройка сохранена; пара T4 установлена на %.*f.",
+               _Digits,target_point);
+}
+
+void ProcessLaterPoints()
+{
+   if(cycle_state!=CYCLE_POINTS_WAITING || cycle_generation<3) return;
+   int next_generation=cycle_generation+1;
+   double small=CTN_NormalizeVolume(_Symbol,ContinuationLots);
+   double big=CTN_NormalizeVolume(_Symbol,ReversalLots);
+
+   if(!CTN_NextPointPairFullyFilled(_Symbol,StrategyMagic,next_generation,small,big))
+      return;
+
+   if(!CTN_ProcessPointTransition(trade,_Symbol,StrategyMagic,cycle_generation,
+                                  big,small,SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)))
+      return;
+
+   // Точка подтверждена и ротация завершена. Меняем границы местами:
+   // T4=T2, T5=T3, T6=T2 и далее.
+   double reached=target_point;
+   target_point=previous_point;
+   previous_point=latest_point;
+   latest_point=reached;
+   cycle_generation=next_generation;
+
+   int following_generation=cycle_generation+1;
+   if(!CTN_EnsurePointPair(following_generation,latest_point,target_point))
+   {
+      EnterRecovery("ротация завершена, но следующая пара не установлена");
+      return;
+   }
+   SaveState();
+   PrintFormat("Точка поколения %d завершена; следующая цель %.*f, позиции=3, pending=2.",
+               cycle_generation,_Digits,target_point);
+}
+
 int OnInit()
 {
    trade.SetExpertMagicNumber(StrategyMagic);
@@ -371,6 +546,14 @@ int OnInit()
       cycle_t1=GlobalVariableGet(PriceKey());
    if(GlobalVariableCheck(DirectionKey()))
       first_boundary=(ENUM_FIRST_BOUNDARY)(int)GlobalVariableGet(DirectionKey());
+   if(GlobalVariableCheck(GenerationKey()))
+      cycle_generation=(int)GlobalVariableGet(GenerationKey());
+   if(GlobalVariableCheck(PreviousPointKey()))
+      previous_point=GlobalVariableGet(PreviousPointKey());
+   if(GlobalVariableCheck(LatestPointKey()))
+      latest_point=GlobalVariableGet(LatestPointKey());
+   if(GlobalVariableCheck(TargetPointKey()))
+      target_point=GlobalVariableGet(TargetPointKey());
 
    if(cycle_state==CYCLE_T1_BUILDING)
    {
@@ -381,7 +564,18 @@ int OnInit()
    if(cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING)
       cycle_state=(first_boundary==BOUNDARY_NONE ? CYCLE_T1_ACTIVE : CYCLE_T2_PROCESSING);
 
-   Print("CHANNEL TURNOVER EA загружен. Реализованы T1 и переход T2; ",
+   if(cycle_state==CYCLE_T3_WAITING || cycle_state==CYCLE_POINTS_WAITING)
+   {
+      int expected_generation=(cycle_state==CYCLE_T3_WAITING ? 3 : cycle_generation+1);
+      if(CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointSmallTag(expected_generation))==0 ||
+         CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointBigTag(expected_generation))==0)
+      {
+         cycle_state=CYCLE_RECOVERY;
+         SaveState();
+         Print("После перезапуска не найдена полная пара текущей точки: RECOVERY.");
+      }
+   }
+   Print("CHANNEL TURNOVER EA загружен. T1/T2 и цикл T3/T4+ подключены; ",
          "торговля разрешается только при EnableTrading=true.");
    return INIT_SUCCEEDED;
 }
@@ -395,10 +589,12 @@ void OnTick()
       if(EnableTrading) BuildT1();
       return;
    }
-   if(cycle_state==CYCLE_RECOVERY || cycle_state==CYCLE_T2_ACTIVE)
-      return;
+   if(cycle_state==CYCLE_RECOVERY) return;
 
    ProcessT2();
+   if(cycle_state==CYCLE_T2_ACTIVE) PrepareT3();
+   if(cycle_state==CYCLE_T3_WAITING) ProcessT3();
+   if(cycle_state==CYCLE_POINTS_WAITING) ProcessLaterPoints();
 }
 
 void OnTradeTransaction(const MqlTradeTransaction &trans,
