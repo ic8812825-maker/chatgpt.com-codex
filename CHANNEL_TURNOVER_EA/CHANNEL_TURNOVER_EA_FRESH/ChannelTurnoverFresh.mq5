@@ -517,7 +517,7 @@ void ProcessLaterPoints()
    // Точка подтверждена и ротация завершена. Меняем границы местами:
    // T4=T2, T5=T3, T6=T2 и далее.
    double reached=target_point;
-   target_point=previous_point;
+   target_point=latest_point;
    previous_point=latest_point;
    latest_point=reached;
    cycle_generation=next_generation;
