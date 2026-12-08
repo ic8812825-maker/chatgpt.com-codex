@@ -91,8 +91,12 @@ bool CT_SystemCheckpointValidate(const CT_SystemCheckpoint &cp)
    {
       CT_LogicalPosition r;
       r=cp.registry[i];
-      if(r.logical_id=="" || r.position_identifier==0 || !r.identity_confirmed ||
-         r.cycle_id<0 || r.generation<0 || !CT_RegistryValidRole(r.role) ||
+      if(r.logical_id=="" || StringLen(r.logical_id)>256 ||
+         StringFind(r.logical_id,"|")>=0 || StringFind(r.logical_id,"\\n")>=0 ||
+         StringFind(r.logical_id,"\\r")>=0 || StringFind(r.logical_id,"\\t")>=0 ||
+         r.position_identifier==0 || !r.identity_confirmed ||
+         r.cycle_id<0 || r.generation<0 || r.origin_point<1 || r.open_point<1 ||
+         !CT_RegistryValidRole(r.role) ||
          (r.direction!=CT_DIRECTION_BUY && r.direction!=CT_DIRECTION_SELL) ||
          !CT_SystemCheckpointSafeNumber(r.initial_volume) ||
          !CT_SystemCheckpointSafeNumber(r.current_volume) ||
@@ -121,6 +125,17 @@ bool CT_SystemCheckpointValidate(const CT_SystemCheckpoint &cp)
          }
    }
 
+   for(int i=0;i<nr;i++)
+   {
+      ulong last_ticket=0;
+      bool has_history=false;
+      for(int j=0;j<nt;j++)
+         if(cp.ticket_history[j].logical_id==cp.registry[i].logical_id)
+         { last_ticket=cp.ticket_history[j].current_ticket; has_history=true; }
+      if(has_history && cp.registry[i].active && cp.registry[i].current_ticket!=last_ticket)
+         return false;
+   }
+
    bool tracker_idle=(cp.tracker.pair_id=="");
    if(tracker_idle)
    {
@@ -137,6 +152,7 @@ bool CT_SystemCheckpointValidate(const CT_SystemCheckpoint &cp)
       CT_TrackedDeal d;
       d=cp.deals[i];
       if(d.deal_ticket==0 || d.order_ticket==0 || d.position_identifier==0 ||
+         CT_RegistryFindByIdentifier(cp.registry,d.position_identifier)<0 ||
          !CT_SystemCheckpointSafeNumber(d.volume) || d.volume<=0.0) return false;
       for(int j=i+1;j<nd;j++)
          if(d.deal_ticket==cp.deals[j].deal_ticket) return false;
