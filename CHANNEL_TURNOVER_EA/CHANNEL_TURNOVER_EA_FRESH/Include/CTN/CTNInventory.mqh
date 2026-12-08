@@ -104,6 +104,17 @@ bool CTN_OrderIsFullyFilled(const ulong order_ticket,const double expected_volum
    return (MathAbs(filled_volume-expected_volume)<=tolerance);
 }
 
+bool CTN_OrderIsTerminalIncomplete(const ulong order_ticket)
+{
+   if(order_ticket==0 || !HistoryOrderSelect(order_ticket)) return false;
+   ENUM_ORDER_STATE state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(order_ticket,ORDER_STATE);
+   // Терминальное состояние без полного исполнения нельзя трактовать как
+   // завершённую точку. Никакой автоматической компенсации здесь не выдумываем.
+   return (state==ORDER_STATE_CANCELED ||
+           state==ORDER_STATE_EXPIRED ||
+           state==ORDER_STATE_REJECTED);
+}
+
 bool CTN_OrderHasAnyFill(const ulong order_ticket)
 {
    return (CTN_OrderFilledVolume(order_ticket)>0.0000001);
