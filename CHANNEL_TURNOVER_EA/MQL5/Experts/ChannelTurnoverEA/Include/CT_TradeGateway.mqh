@@ -130,4 +130,60 @@ bool CT_BuildRegistryRotationPlan(const CT_LogicalPosition &registry[],
                              registry[small_index].current_ticket,p);
 }
 
+ 
+// Build T2 resolution from the authoritative logical position and pending-order books.
+// first_direction is +1 for T1->T2 up and -1 for T1->T2 down.
+bool CT_BuildT2ResolutionPlanFromBook(const int first_direction,
+                                      const CT_LogicalPosition &registry[],
+                                      const int cycle_id,
+                                      const CT_PendingRecord &pending[],
+                                      CT_OrderPlan &p[])
+{
+ if(first_direction!=1 && first_direction!=-1) return false;
+
+ const CT_PositionRole loser_role=(first_direction>0 ? CT_ROLE_INITIAL_SELL
+                                                      : CT_ROLE_INITIAL_BUY);
+ ulong loser_ticket=0;
+ int loser_count=0;
+ for(int i=0;i<ArraySize(registry);i++)
+ {
+  if(registry[i].cycle_id!=cycle_id || !registry[i].active ||
+     !registry[i].identity_confirmed || registry[i].role!=loser_role) continue;
+  if(registry[i].current_ticket==0) return false;
+  loser_ticket=registry[i].current_ticket;
+  loser_count++;
+ }
+ if(loser_count!=1 || loser_ticket==0) return false;
+
+ // The opposite pair is the pair on the level not reached first.
+ const CT_Direction opposite_stop_direction=(first_direction>0 ? CT_DIRECTION_SELL
+                                                                 : CT_DIRECTION_BUY);
+ const CT_Direction opposite_limit_direction=(first_direction>0 ? CT_DIRECTION_BUY
+                                                                  : CT_DIRECTION_SELL);
+ ulong opposite_stop_ticket=0,opposite_limit_ticket=0;
+ int stop_count=0,limit_count=0;
+ for(int j=0;j<ArraySize(pending);j++)
+ {
+  if(pending[j].target_point!=2) continue;
+  if(pending[j].kind==CT_PENDING_STOP &&
+     pending[j].direction==opposite_stop_direction)
+  {
+   opposite_stop_ticket=pending[j].ticket;
+   stop_count++;
+  }
+  if(pending[j].kind==CT_PENDING_LIMIT &&
+     pending[j].direction==opposite_limit_direction)
+  {
+   opposite_limit_ticket=pending[j].ticket;
+   limit_count++;
+  }
+ }
+ if(stop_count!=1 || limit_count!=1 ||
+    opposite_stop_ticket==0 || opposite_limit_ticket==0 ||
+    opposite_stop_ticket==opposite_limit_ticket) return false;
+
+ return CT_BuildT2ResolutionPlan(first_direction,loser_ticket,
+                                 opposite_stop_ticket,opposite_limit_ticket,p);
+}
+
 #endif
