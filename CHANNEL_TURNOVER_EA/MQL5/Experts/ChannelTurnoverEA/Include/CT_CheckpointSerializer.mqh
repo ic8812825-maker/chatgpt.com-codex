@@ -48,10 +48,14 @@ void CT_CP_AddString(string &out,const string value) { CT_CP_Add(out,CT_CP_HexEn
 
 uint CT_CP_Checksum(const string payload)
 {
-   uint h=2166136261;
+   uint crc=0xFFFFFFFF;
    for(int i=0;i<StringLen(payload);i++)
-      h=(h^(uint)StringGetCharacter(payload,i))*16777619;
-   return h;
+   {
+      crc^=(uint)StringGetCharacter(payload,i);
+      for(int bit=0;bit<8;bit++)
+         crc=((crc&1)!=0 ? (crc>>1)^0xEDB88320 : crc>>1);
+   }
+   return ~crc;
 }
 
 bool CT_CP_Next(const string &payload,int &offset,string &token)
