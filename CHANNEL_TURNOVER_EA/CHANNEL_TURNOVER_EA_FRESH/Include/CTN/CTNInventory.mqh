@@ -1,0 +1,133 @@
+#ifndef CTN_INVENTORY_MQH
+#define CTN_INVENTORY_MQH
+
+// Постоянные ключи привязаны к Magic Number и символу.
+string CTN_OrderTicketKey(const ulong magic,const string symbol,const string tag)
+{
+   return StringFormat("CTN.%I64u.%s.order.%s",magic,symbol,tag);
+}
+
+void CTN_StoreOrderTicket(const ulong magic,const string symbol,
+                          const string tag,const ulong ticket)
+{
+   GlobalVariableSet(CTN_OrderTicketKey(magic,symbol,tag),(double)ticket);
+}
+
+ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag)
+{
+   string key=CTN_OrderTicketKey(magic,symbol,tag);
+   if(!GlobalVariableCheck(key)) return 0;
+   return (ulong)GlobalVariableGet(key);
+}
+
+ulong CTN_FindPositionByComment(const string symbol,const ulong magic,
+                                const string comment)
+{
+   ulong found=0;
+   for(int i=PositionsTotal()-1;i>=0;--i)
+   {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0) continue;
+      if(PositionGetString(POSITION_SYMBOL)!=symbol) continue;
+      if((ulong)PositionGetInteger(POSITION_MAGIC)!=magic) continue;
+      if(PositionGetString(POSITION_COMMENT)!=comment) continue;
+      if(found!=0) return 0; // Неоднозначность: более одной позиции с такой меткой.
+      found=ticket;
+   }
+   return found;
+}
+
+bool CTN_PositionExistsByComment(const string symbol,const ulong magic,
+                                 const string comment)
+{
+   return (CTN_FindPositionByComment(symbol,magic,comment)!=0);
+}
+
+double CTN_OrderFilledVolume(const ulong order_ticket)
+{
+   if(order_ticket==0) return 0.0;
+   if(!HistorySelect(0,TimeCurrent())) return 0.0;
+
+   double volume=0.0;
+   int total=HistoryDealsTotal();
+   for(int i=0;i<total;i++)
+   {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0) continue;
+      if((ulong)HistoryDealGetInteger(deal,DEAL_ORDER)!=order_ticket) continue;
+
+      ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      if(entry==DEAL_ENTRY_IN || entry==DEAL_ENTRY_INOUT)
+         volume+=HistoryDealGetDouble(deal,DEAL_VOLUME);
+   }
+   return volume;
+}
+
+bool CTN_OrderIsFullyFilled(const ulong order_ticket,const double expected_volume,
+                            const string symbol)
+{
+   double step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   return (CTN_OrderFilledVolume(order_ticket)+tolerance>=expected_volume);
+}
+
+bool CTN_OrderHasAnyFill(const ulong order_ticket)
+{
+   return (CTN_OrderFilledVolume(order_ticket)>0.0000001);
+}
+
+bool CTN_OrderIsActive(const ulong order_ticket)
+{
+   if(order_ticket==0) return false;
+   for(int i=OrdersTotal()-1;i>=0;--i)
+   {
+      ulong ticket=OrderGetTicket(i);
+      if(ticket==order_ticket) return true;
+   }
+   return false;
+}
+
+bool CTN_OrderIsAlreadyCancelled(const ulong order_ticket)
+{
+   if(order_ticket==0 || !HistoryOrderSelect(order_ticket)) return false;
+   ENUM_ORDER_STATE state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(order_ticket,ORDER_STATE);
+   return (state==ORDER_STATE_CANCELED || state==ORDER_STATE_EXPIRED);
+}
+
+// Находит самое раннее фактическое исполнение одной из четырёх заявок T1.
+// Возвращает 1 для верхней пары, -1 для нижней, 0 если исполнений нет,
+// 2 если время первого исполнения неоднозначно.
+int CTN_DetectFirstBoundary(const ulong up_stop,const ulong up_limit,
+                            const ulong down_stop,const ulong down_limit)
+{
+   ulong tickets[4]={up_stop,up_limit,down_stop,down_limit};
+   long first_msc=0;
+   int first_side=0;
+   bool tied=false;
+
+   if(!HistorySelect(0,TimeCurrent())) return 0;
+   for(int i=0;i<HistoryDealsTotal();i++)
+   {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0) continue;
+      ulong order=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
+      int side=0;
+      if(order==tickets[0] || order==tickets[1]) side=1;
+      if(order==tickets[2] || order==tickets[3]) side=-1;
+      if(side==0) continue;
+
+      long msc=(long)HistoryDealGetInteger(deal,DEAL_TIME_MSC);
+      if(first_msc==0 || msc<first_msc)
+      {
+         first_msc=msc;
+         first_side=side;
+         tied=false;
+      }
+      else if(msc==first_msc && side!=first_side)
+         tied=true;
+   }
+   if(first_msc==0) return 0;
+   return (tied ? 2 : first_side);
+}
+
+#endif
