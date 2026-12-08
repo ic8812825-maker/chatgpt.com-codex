@@ -40,6 +40,8 @@ bool CT_CheckpointWrite(CT_SystemCheckpoint &candidate,string &reason)
    if(candidate.checkpoint_id=="")
       candidate.checkpoint_id=StringFormat("%I64d-%I64d-%I64u",
          AccountInfoInteger(ACCOUNT_LOGIN),(long)TimeLocal(),candidate.sequence);
+   candidate.checkpoint_id=StringFormat("%I64d-%I64d-%I64u-%I64u",
+      AccountInfoInteger(ACCOUNT_LOGIN),(long)TimeLocal(),GetTickCount64(),candidate.sequence);
    if(!CT_SystemCheckpointValidate(candidate))
    { reason="Candidate failed validation after assigning generation metadata."; g_ct_checkpoint_writer_busy=false; return false; }
 
