@@ -92,8 +92,8 @@ bool CT_SystemCheckpointValidate(const CT_SystemCheckpoint &cp)
       CT_LogicalPosition r;
       r=cp.registry[i];
       if(r.logical_id=="" || StringLen(r.logical_id)>256 ||
-         StringFind(r.logical_id,"|")>=0 || StringFind(r.logical_id,"\\n")>=0 ||
-         StringFind(r.logical_id,"\\r")>=0 || StringFind(r.logical_id,"\\t")>=0 ||
+         StringFind(r.logical_id,"|")>=0 || StringFind(r.logical_id,"\n")>=0 ||
+         StringFind(r.logical_id,"\r")>=0 || StringFind(r.logical_id,"\t")>=0 ||
          r.position_identifier==0 || !r.identity_confirmed ||
          r.cycle_id<0 || r.generation<0 || r.origin_point<1 || r.open_point<1 ||
          !CT_RegistryValidRole(r.role) ||
