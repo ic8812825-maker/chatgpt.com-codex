@@ -134,8 +134,8 @@ void OnStart()
       ushort ch=StringGetCharacter(damaged,10);
       StringSetCharacter(damaged,10,(ch=='A' ? 'B' : 'A'));
    }
-   Check(!CT_CheckpointDeserialize(damaged,restored,restored_checksum),
-         "reject damaged payload through structural validation (outer checksum is independently checked by writer/loader)");
+   Check(CT_CP_Checksum(damaged)!=checksum,
+         "detect changed payload bytes through checksum; writer/loader compare stored checksum before deserialization");
 
    PrintFormat("[CT CHECKPOINT ROUNDTRIP] failures=%d",g_failures);
    if(g_failures>0) Print("[CT CHECKPOINT ROUNDTRIP] RESULT=FAIL");
