@@ -68,7 +68,8 @@ bool CT_SystemCheckpointValidateLeg(const CT_TrackedLeg &leg)
 bool CT_SystemCheckpointValidate(const CT_SystemCheckpoint &cp)
 {
    if(cp.schema_version!=CT_SYSTEM_CHECKPOINT_SCHEMA || cp.sequence==0 ||
-      cp.generation<0 || cp.cycle_id<0 || cp.checkpoint_id=="" ||
+      cp.generation<0 || cp.sequence!=(ulong)cp.generation+1 ||
+      cp.cycle_id<0 || cp.checkpoint_id=="" ||
       cp.symbol=="" || cp.magic==0 || cp.account_login<=0 ||
       cp.account_server=="" ||
       StringLen(cp.checkpoint_id)>128 || StringLen(cp.symbol)>128 ||
