@@ -32,20 +32,25 @@ void OnStart()
    CT_LogicalPosition restored[];
    CT_RegistryTicketHistory restored_history[];
    ArrayResize(source,2);
-   MakeRecord(source[0],"STORE-ACTIVE",710001,810001,true);
+   MakeRecord(source[0],"STORE-ACTIVE",710001,810002,true);
    MakeRecord(source[1],"STORE-CLOSED",710002,0,false);
-   ArrayResize(source_history,1);
+   ArrayResize(source_history,2);
    source_history[0].logical_id="STORE-ACTIVE";
    source_history[0].position_identifier=710001;
    source_history[0].previous_ticket=810000;
    source_history[0].current_ticket=810001;
    source_history[0].observed_at=(datetime)1700000200;
+   source_history[1].logical_id="STORE-ACTIVE";
+   source_history[1].position_identifier=710001;
+   source_history[1].previous_ticket=810001;
+   source_history[1].current_ticket=810002;
+   source_history[1].observed_at=(datetime)1700000300;
 
    bool saved=CT_RegistryStoreSave(_Symbol,test_magic,source,source_history);
    Check(saved,"two-slot Registry snapshot saved and read-back verified");
    bool loaded=CT_RegistryStoreLoad(_Symbol,test_magic,restored,restored_history);
    Check(loaded,"Registry snapshot loaded");
-   Check(loaded && ArraySize(restored)==2 && ArraySize(restored_history)==1,
+   Check(loaded && ArraySize(restored)==2 && ArraySize(restored_history)==2,
          "active, closed and ticket-history record counts preserved");
    if(loaded && ArraySize(restored)==2 && ArraySize(restored_history)==1)
    {
@@ -57,6 +62,8 @@ void OnStart()
             "closed logical record preserved");
       Check(restored_history[0].previous_ticket==810000 &&
             restored_history[0].current_ticket==810001 &&
+            restored_history[1].previous_ticket==810001 &&
+            restored_history[1].current_ticket==810002 &&
             restored_history[0].logical_id=="STORE-ACTIVE",
             "mutable ticket history preserved");
    }
