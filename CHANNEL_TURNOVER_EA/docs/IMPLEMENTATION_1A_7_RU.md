@@ -90,3 +90,14 @@ GitHub code search по MQL5/ вернул 0 совпадений для каж�
 40. 084527b5bacaf150a32ce5ca8ea21b8448fc7287 — round-trip fixture sequence.
 41. bfe5f1ec2ba0d3da707cd4a41f923167acb1c253 — detect Registry changes from reconciliation.
 42. aa17d7f96fd1b01ae8943981bf2043c656bf0536 — detect conflicting duplicate event payloads.
+
+
+### Уточнение EventJournal
+
+Pending повтор DEAL_TICKET с тем же payload теперь дедуплицируется; тот же ticket с отличающимися order/position/time_msc полями переводит EventJournal в degraded. Это закрывает молчаливое принятие конфликтующего повторного уведомления в пределах текущей pending очереди. Постоянный dedup ledger уже подтверждённых событий и replay по-прежнему не реализованы.
+
+### Последний проверенный commit graph перед этой редакцией отчёта
+
+HEAD: 0df222a42f40a5ba2d8b7abf74232de2003dc181. Tree: f4bf0cda1a364185111fdcb093b6d83e906c4ed2. Compare от исходного SHA: 43 commits ahead, 0 behind, 15 изменённых путей, все в CHANNEL_TURNOVER_EA/. Коммит 0df222a42f40a5ba2d8b7abf74232de2003dc181 — обновление отчёта и фиксация предыдущей проверки; текущая редакция отчёта создаёт следующий commit, его SHA указан в итоговом сообщении.
+
+Дополнительный статический поиск по MQL5/ не нашёл точных совпадений OrderSend, OrderSendAsync, CTrade, PositionClose, PositionCloseBy, OrderDelete, OrderModify, OrderOpen, .Buy, .Sell. Это поиск конкретных токенов, не доказательство отсутствия всех возможных торговых API и не замена компиляции.
