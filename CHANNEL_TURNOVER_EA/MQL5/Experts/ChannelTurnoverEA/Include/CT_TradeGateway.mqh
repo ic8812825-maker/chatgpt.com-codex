@@ -63,4 +63,38 @@ bool CT_BuildNextPairPlan(const int direction,const double stop_lot,const double
  }
  return true;
 }
+ 
+// T3 is the first single working pair placed after T2 has been fully reconciled.
+bool CT_BuildT3PairPlan(const int direction,const double stop_lot,const double limit_lot,
+                        const double t3_level,CT_OrderPlan &p[])
+{
+ return CT_BuildNextPairPlan(direction,stop_lot,limit_lot,t3_level,3,p);
+}
+
+// T4+ rebuild order: place the new STOP/LIMIT pair first, then close the two
+// registry-resolved outgoing roles. The survivor is deliberately not targeted.
+bool CT_BuildRotationPlan(const int direction,const double stop_lot,const double limit_lot,
+                          const double next_level,const int target_point,
+                          const ulong far_big_ticket,const ulong near_small_ticket,
+                          CT_OrderPlan &p[])
+{
+ if(target_point<4 || far_big_ticket==0 || near_small_ticket==0 ||
+    far_big_ticket==near_small_ticket) return false;
+
+ CT_OrderPlan pair[];
+ if(!CT_BuildNextPairPlan(direction,stop_lot,limit_lot,next_level,target_point,pair) ||
+    ArraySize(pair)!=2) return false;
+ if(ArrayResize(p,4)!=4) return false;
+
+ p[0]=pair[0];
+ p[1]=pair[1];
+ CT_SetPlan(p[2],CT_PLAN_CLOSE_POSITION,CT_DIRECTION_NONE,CT_PENDING_NONE,0.0,0.0,
+            target_point,CT_BRANCH_UNSELECTED,CT_ROLE_FAR_BIG_TO_CLOSE,far_big_ticket,
+            "T4+ close registry-resolved FAR_BIG_TO_CLOSE after new pair fills");
+ CT_SetPlan(p[3],CT_PLAN_CLOSE_POSITION,CT_DIRECTION_NONE,CT_PENDING_NONE,0.0,0.0,
+            target_point,CT_BRANCH_UNSELECTED,CT_ROLE_NEAR_SMALL_TO_CLOSE,near_small_ticket,
+            "T4+ close registry-resolved NEAR_SMALL_TO_CLOSE after FAR_BIG close");
+ return true;
+}
+
 #endif
