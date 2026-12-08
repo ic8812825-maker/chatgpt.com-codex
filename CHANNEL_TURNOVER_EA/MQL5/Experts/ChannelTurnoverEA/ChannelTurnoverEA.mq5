@@ -162,15 +162,51 @@ bool CT_InstallSystemCheckpoint(const CT_SystemCheckpoint &cp,string &reason)
    return true;
 }
 
+
+bool CT_RegistryArraysEqual(const CT_LogicalPosition &a[],const CT_LogicalPosition &b[])
+{
+   if(ArraySize(a)!=ArraySize(b)) return false;
+   for(int i=0;i<ArraySize(a);i++)
+   {
+      if(a[i].logical_id!=b[i].logical_id || a[i].cycle_id!=b[i].cycle_id ||
+         a[i].generation!=b[i].generation || a[i].origin_point!=b[i].origin_point ||
+         a[i].open_point!=b[i].open_point || a[i].role!=b[i].role ||
+         a[i].direction!=b[i].direction || a[i].initial_volume!=b[i].initial_volume ||
+         a[i].current_volume!=b[i].current_volume ||
+         a[i].position_identifier!=b[i].position_identifier ||
+         a[i].current_ticket!=b[i].current_ticket ||
+         a[i].origin_order_ticket!=b[i].origin_order_ticket ||
+         a[i].origin_deal_ticket!=b[i].origin_deal_ticket ||
+         a[i].created_at!=b[i].created_at ||
+         a[i].last_reconciled_at!=b[i].last_reconciled_at ||
+         a[i].survivor!=b[i].survivor || a[i].active!=b[i].active ||
+         a[i].identity_confirmed!=b[i].identity_confirmed) return false;
+   }
+   return true;
+}
+bool CT_TicketArraysEqual(const CT_RegistryTicketHistory &a[],const CT_RegistryTicketHistory &b[])
+{
+   if(ArraySize(a)!=ArraySize(b)) return false;
+   for(int i=0;i<ArraySize(a);i++)
+      if(a[i].logical_id!=b[i].logical_id ||
+         a[i].position_identifier!=b[i].position_identifier ||
+         a[i].previous_ticket!=b[i].previous_ticket ||
+         a[i].current_ticket!=b[i].current_ticket ||
+         a[i].observed_at!=b[i].observed_at) return false;
+   return true;
+}
+
 bool CT_ReconcileStagedCheckpoint(CT_SystemCheckpoint &cp,string &reason,bool &changed)
 {
    changed=false;
    if(ArraySize(cp.events)>0)
    { reason="Pending transaction events require replay/reconciliation not yet implemented; fail closed."; return false; }
-   CT_LogicalPosition staged_registry[];
-   CT_RegistryTicketHistory staged_history[];
+   CT_LogicalPosition original_registry[],staged_registry[];
+   CT_RegistryTicketHistory original_history[],staged_history[];
    CT_RegistryConflict staged_conflicts[];
-   if(!CT_SystemCheckpointCopyArray(cp.registry,staged_registry) ||
+   if(!CT_SystemCheckpointCopyArray(cp.registry,original_registry) ||
+      !CT_SystemCheckpointCopyTickets(cp.ticket_history,original_history) ||
+      !CT_SystemCheckpointCopyArray(cp.registry,staged_registry) ||
       !CT_SystemCheckpointCopyTickets(cp.ticket_history,staged_history))
    { reason="Unable to allocate isolated reconciliation staging arrays."; return false; }
    bool history_changed=false;
@@ -199,7 +235,9 @@ bool CT_ReconcileStagedCheckpoint(CT_SystemCheckpoint &cp,string &reason,bool &c
       !CT_SystemCheckpointCopyTickets(staged_history,cp.ticket_history))
    { reason="Unable to copy reconciled staging collections into checkpoint."; return false; }
    cp.controller_state=staged_controller.state;
-   changed=history_changed;
+   changed=(history_changed ||
+            !CT_RegistryArraysEqual(original_registry,staged_registry) ||
+            !CT_TicketArraysEqual(original_history,staged_history));
    if(!CT_SystemCheckpointValidate(cp))
    { reason="Checkpoint became inconsistent after staged reconciliation."; return false; }
    reason="History, live book, and controller state reconcile in staging.";
@@ -319,6 +357,16 @@ void OnTick()
       return;
    }
    bool history_changed=false;
+   CT_LogicalPosition before_registry[];
+   CT_RegistryTicketHistory before_history[];
+   if(!CT_SystemCheckpointCopyArray(g_registry,before_registry) ||
+      !CT_SystemCheckpointCopyTickets(g_ticket_history,before_history))
+   {
+      g_controller.state=CT_STATE_ERROR_RECOVERY;
+      g_runtime_revision++;
+      CT_LogBlock("OnTick","Could not stage pre-reconciliation Registry state.");
+      return;
+   }
    double tolerance=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.5;
    if(ArraySize(g_registry)>0)
    {
@@ -333,7 +381,10 @@ void OnTick()
          CT_LogBlock("OnTick","History/Registry identity reconciliation failed; fail-closed.");
          return;
       }
-      if(history_changed)
+      bool registry_changed=(history_changed ||
+                             !CT_RegistryArraysEqual(before_registry,g_registry) ||
+                             !CT_TicketArraysEqual(before_history,g_ticket_history));
+      if(registry_changed)
       {
          g_runtime_revision++;
          string save_reason;
