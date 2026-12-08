@@ -410,32 +410,28 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
            CTN_LoadOrderTicket(StrategyMagic,_Symbol,big_tag)!=0);
 }
 
-bool CTN_RegisterT3PositionBook()
+bool CTN_CompleteT3Rotation()
 {
-   if(CTN_CountStrategyPositions(_Symbol,StrategyMagic)!=5) return false;
-
-   ulong survivor=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,2,"INITIAL_SURVIVOR");
+   // В T3 исполняется новая пара. Из прежней тройки закрываются BIG и SMALL,
+   // а первоначальная сохранённая позиция остаётся открытой.
    ulong big_order=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointBigTag(3));
    ulong small_order=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointSmallTag(3));
-   ulong big_id=CTN_SinglePositionIdentifierForOrder(big_order);
-   ulong small_id=CTN_SinglePositionIdentifierForOrder(small_order);
-   if(survivor==0 || big_id==0 || small_id==0 ||
-      survivor==big_id || survivor==small_id || big_id==small_id)
-      return false;
-
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
-   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
-   if(MathAbs(CTN_PositionVolumeByIdentifier(_Symbol,StrategyMagic,big_id)-
-              CTN_NormalizeVolume(_Symbol,ReversalLots))>tolerance ||
-      MathAbs(CTN_PositionVolumeByIdentifier(_Symbol,StrategyMagic,small_id)-
-              CTN_NormalizeVolume(_Symbol,ContinuationLots))>tolerance)
+   if(!CTN_ExecutePositionRotation(trade,_Symbol,StrategyMagic,2,
+                                   big_order,small_order,
+                                   CTN_NormalizeVolume(_Symbol,ReversalLots),
+                                   CTN_NormalizeVolume(_Symbol,ContinuationLots),
+                                   step))
       return false;
 
-   // T3 не закрывает ни одну позицию исходной тройки: здесь только
-   // переносим логические роли в новое поколение после появления двух новых.
-   return (CTN_StorePositionRole(StrategyMagic,_Symbol,3,"INITIAL_SURVIVOR",survivor) &&
-           CTN_StorePositionRole(StrategyMagic,_Symbol,3,"BIG",big_id) &&
-           CTN_StorePositionRole(StrategyMagic,_Symbol,3,"SMALL",small_id));
+   ulong survivor=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,3,"INITIAL_SURVIVOR");
+   ulong big_id=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,3,"BIG");
+   ulong small_id=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,3,"SMALL");
+   return (survivor!=0 && big_id!=0 && small_id!=0 &&
+           CTN_CountStrategyPositions(_Symbol,StrategyMagic)==3 &&
+           CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,survivor)!=0 &&
+           CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,big_id)!=0 &&
+           CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,small_id)!=0);
 }
 
 void PrepareT3()
@@ -478,13 +474,14 @@ void ProcessT3()
    double big=CTN_NormalizeVolume(_Symbol,ReversalLots);
    if(!CTN_NextPointPairFullyFilled(_Symbol,StrategyMagic,3,small,big))
       return;
-   if(!CTN_RegisterT3PositionBook())
+   if(!CTN_CompleteT3Rotation())
    {
-      EnterRecovery("после T3 не подтверждены пять позиций и перенос ролей без закрытия старой тройки");
+      EnterRecovery("на T3 не подтверждена ротация: закрытие прежних BIG/SMALL, сохранение исходной позиции и итоговая тройка");
       return;
    }
 
-   // T3 завершена: 5 позиций временно существуют, старые позиции не закрываются.
+   // T3 завершена: прежние BIG/SMALL закрыты, исходная позиция сохранена;
+   // вместе с двумя новыми позициями образована тройка для цикла T4+.
    // Следующая точка T4 возвращается к предыдущей границе T2.
    latest_point=target_point;
    target_point=previous_point;
