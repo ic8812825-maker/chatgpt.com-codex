@@ -33,6 +33,8 @@ CT_PendingRecord g_pending[];
 CT_LogicalPosition g_registry[];
 CT_RegistryTicketHistory g_ticket_history[];
 CT_RegistryConflict g_registry_conflicts[];
+bool g_registry_store_loaded=false;
+bool g_registry_session_valid=false;
 int OnInit()
 {
  if(EnableTrading) CT_LogBlock("Safety","EnableTrading=true is ignored; REAL_TRADING_ALLOWED=NO.");
@@ -77,12 +79,15 @@ int OnInit()
   CT_LogBlock("Init","Logical registry and live position snapshot conflict; no role inference permitted.");
   return INIT_SUCCEEDED;
  }
+ g_registry_session_valid=true;
+ g_registry_session_valid=true;
  CT_LogState("Init",g_controller.state,"Research-only controller initialized; no trade operations are available.");
  return INIT_SUCCEEDED;
 }
 void OnDeinit(const int reason)
 {
- if(!CT_RegistryStoreSave(_Symbol,ExpertMagic,g_registry,g_ticket_history))
+ if(g_registry_session_valid &&
+    !CT_RegistryStoreSave(_Symbol,ExpertMagic,g_registry,g_ticket_history))
   CT_LogBlock("Deinit","Logical Registry persistence failed; previous active slot must be treated as authoritative.");
  CT_SaveCycleState(_Symbol,ExpertMagic,g_controller.state,g_controller.cycle_id,
                    g_controller.generation,g_controller.t1,g_controller.t2,g_controller.t3);
