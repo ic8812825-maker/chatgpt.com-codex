@@ -42,7 +42,7 @@ bool CT_RegistryStoreValidate(const CT_LogicalPosition &items[],
 {
    for(int i=0;i<ArraySize(items);i++)
    {
-      const CT_LogicalPosition &r=items[i];
+      CT_LogicalPosition r=items[i];
       if(!CT_RegistryStoreSafeId(r.logical_id) || r.cycle_id<0 || r.generation<0 ||
          r.origin_point<1 || r.open_point<1 || !CT_RegistryValidRole(r.role) ||
          r.direction==CT_DIRECTION_NONE || r.position_identifier==0 ||
@@ -178,7 +178,7 @@ bool CT_RegistryStoreSave(const string symbol,const long magic,
    uint written=FileWriteString(h,header+payload);
    FileFlush(h); FileClose(h);
    if(written==0) return false;
-   if(!CT_RegistryStoreReadSlot(temp_file,items,history)) return false;
+   CT_LogicalPosition temp_items[];\n   CT_RegistryTicketHistory temp_history[];\n   if(!CT_RegistryStoreReadSlot(temp_file,temp_items,temp_history)) return false;\n   if(ArraySize(temp_items)!=ArraySize(items) || ArraySize(temp_history)!=ArraySize(history)) return false;
    if(!FileMove(temp_file,FILE_COMMON,target_file,FILE_REWRITE|FILE_COMMON)) return false;
    CT_LogicalPosition verify_items[];
    CT_RegistryTicketHistory verify_history[];
