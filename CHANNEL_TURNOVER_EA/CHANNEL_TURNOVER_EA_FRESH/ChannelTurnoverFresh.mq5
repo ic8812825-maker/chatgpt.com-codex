@@ -9,6 +9,7 @@
 #include "Include/CTN/CTNPositionBook.mqh"
 #include "Include/CTN/CTNPointPlanner.mqh"
 #include "Include/CTN/CTNRotation.mqh"
+#include "Include/CTN/CTNPointTransition.mqh"
 
 input bool   EnableTrading       = false; // Защитный выключатель; включение требует отдельного разрешения владельца
 input ulong  StrategyMagic       = 81261208;
