@@ -411,7 +411,9 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    if((ulong)HistoryDealGetInteger(trans.deal,DEAL_MAGIC)!=StrategyMagic) return;
 
    ulong order_ticket=(ulong)HistoryDealGetInteger(trans.deal,DEAL_ORDER);
-   CaptureFirstBoundary(order_ticket);
+   // Направление определяется ProcessT2 по полной истории исполнений,
+   // чтобы сделки противоположных границ с одинаковым DEAL_TIME_MSC
+   // не зависели от порядка доставки OnTradeTransaction.
 
    PrintFormat("Событие сделки: deal=%I64u order=%I64u entry=%d volume=%.2f price=%.*f",
                trans.deal,order_ticket,
