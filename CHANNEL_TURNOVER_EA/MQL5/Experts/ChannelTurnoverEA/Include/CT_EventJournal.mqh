@@ -11,9 +11,9 @@ bool g_ct_event_journal_degraded=false;
 uint CT_EventOwnerHash(const string symbol,const long magic)
 {
    uint h=2166136261;
-   for(int i=0;i<StringLen(symbol);i++) h=(h^(uint)StringGetCharacter(symbol,i))*16777619;
-   h=(h^(uint)(magic&0xFFFFFFFF))*16777619;
-   h=(h^(uint)((ulong)magic>>32))*16777619;
+   string owner=symbol+"#"+StringFormat("%I64d",magic);
+   for(int i=0;i<StringLen(owner);i++)
+      h=(h^(uint)StringGetCharacter(owner,i))*16777619;
    return h;
 }
 
