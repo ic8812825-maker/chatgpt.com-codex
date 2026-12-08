@@ -1,0 +1,101 @@
+#ifndef CTN_ROTATION_MQH
+#define CTN_ROTATION_MQH
+
+// Ротация адресуется сохранёнными POSITION_IDENTIFIER.
+// Поколение 2 — тройка, зарегистрированная после T2.
+// В следующем поколении сохраняется прежняя третья позиция,
+// а BIG и SMALL берутся из двух исполненных заявок новой пары.
+
+string CTN_RolePrefix(const ulong magic,const string symbol,
+                      const int generation,const string role)
+{
+   return StringFormat("CTN.%I64u.%s.role.%d.%s.",
+                       magic,symbol,generation,role);
+}
+
+ulong CTN_LoadPositionRoleIdentifier(const ulong magic,const string symbol,
+                                     const int generation,const string role)
+{
+   string prefix=CTN_RolePrefix(magic,symbol,generation,role);
+   int prefix_len=StringLen(prefix);
+   ulong found=0;
+   for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+   {
+      string name=GlobalVariableName(i);
+      if(StringFind(name,prefix)!=0) continue;
+      string suffix=StringSubstr(name,prefix_len);
+      long parsed=StringToInteger(suffix);
+      if(parsed<=0) continue;
+      ulong id=(ulong)parsed;
+      if(found!=0 && found!=id) return 0;
+      found=id;
+   }
+   return found;
+}
+
+bool CTN_CloseIdentifier(CTrade &trade,const string symbol,
+                         const ulong magic,const ulong position_id)
+{
+   ulong ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
+   if(ticket==0) return false;
+   if(!trade.PositionClose(ticket) || trade.ResultRetcode()!=TRADE_RETCODE_DONE)
+      return false;
+   return (CTN_FindPositionTicketByIdentifier(symbol,magic,position_id)==0);
+}
+
+// Вызывается только после полного исполнения обеих заявок очередной точки.
+// Старые BIG и SMALL закрываются; старый INITIAL_SURVIVOR сохраняется.
+// Новые роли регистрируются лишь после подтверждения конечной тройки.
+bool CTN_ExecutePositionRotation(CTrade &trade,
+                                 const string symbol,const ulong magic,
+                                 const int current_generation,
+                                 const ulong new_big_order,
+                                 const ulong new_small_order,
+                                 const double expected_big,
+                                 const double expected_small,
+                                 const double volume_step)
+{
+   if(current_generation<2) return false;
+   if(CTN_CountStrategyPositions(symbol,magic)!=5) return false;
+
+   ulong survivor_id=CTN_LoadPositionRoleIdentifier(magic,symbol,
+                                                     current_generation,
+                                                     "INITIAL_SURVIVOR");
+   ulong old_big_id=CTN_LoadPositionRoleIdentifier(magic,symbol,
+                                                   current_generation,"BIG");
+   ulong old_small_id=CTN_LoadPositionRoleIdentifier(magic,symbol,
+                                                     current_generation,"SMALL");
+   if(survivor_id==0 || old_big_id==0 || old_small_id==0) return false;
+   if(survivor_id==old_big_id || survivor_id==old_small_id ||
+      old_big_id==old_small_id) return false;
+
+   // Не закрываем по ticket-порядку или PnL: используются только сохранённые IDs.
+   if(!CTN_CloseIdentifier(trade,symbol,magic,old_big_id)) return false;
+   if(!CTN_CloseIdentifier(trade,symbol,magic,old_small_id)) return false;
+
+   ulong new_big_id=CTN_SinglePositionIdentifierForOrder(new_big_order);
+   ulong new_small_id=CTN_SinglePositionIdentifierForOrder(new_small_order);
+   if(new_big_id==0 || new_small_id==0) return false;
+   if(new_big_id==new_small_id || new_big_id==survivor_id ||
+      new_small_id==survivor_id) return false;
+
+   if(CTN_CountStrategyPositions(symbol,magic)!=3) return false;
+   if(CTN_FindPositionTicketByIdentifier(symbol,magic,survivor_id)==0 ||
+      CTN_FindPositionTicketByIdentifier(symbol,magic,new_big_id)==0 ||
+      CTN_FindPositionTicketByIdentifier(symbol,magic,new_small_id)==0)
+      return false;
+
+   double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
+   if(MathAbs(CTN_PositionVolumeByIdentifier(symbol,magic,new_big_id)-expected_big)>tolerance ||
+      MathAbs(CTN_PositionVolumeByIdentifier(symbol,magic,new_small_id)-expected_small)>tolerance)
+      return false;
+
+   int next_generation=current_generation+1;
+   if(!CTN_StorePositionRole(magic,symbol,next_generation,
+                             "INITIAL_SURVIVOR",survivor_id)) return false;
+   if(!CTN_StorePositionRole(magic,symbol,next_generation,"BIG",new_big_id)) return false;
+   if(!CTN_StorePositionRole(magic,symbol,next_generation,"SMALL",new_small_id)) return false;
+   return true;
+}
+
+#endif
