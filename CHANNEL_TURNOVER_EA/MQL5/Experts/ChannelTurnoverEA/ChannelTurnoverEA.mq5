@@ -213,9 +213,11 @@ bool CT_DetectLegacyState()
    bool registry_ok=CT_RegistryStoreLoad(_Symbol,ExpertMagic,legacy_registry,legacy_history);
    CT_State old_state; int old_cycle=0,old_generation=0; double a=0,b=0,c=0;
    bool state_key=GlobalVariableCheck(CT_StateKey(_Symbol,ExpertMagic,"ACTIVE_SLOT"));
+   bool legacy_slot1=GlobalVariableCheck(CT_StateSlotKey(_Symbol,ExpertMagic,1,"VER"));
+   bool legacy_slot2=GlobalVariableCheck(CT_StateSlotKey(_Symbol,ExpertMagic,2,"VER"));
    bool state_ok=CT_LoadCycleState(_Symbol,ExpertMagic,old_state,old_cycle,old_generation,a,b,c);
    if(!registry_ok || ArraySize(legacy_registry)>0 || ArraySize(legacy_history)>0 ||
-      state_key || state_ok) return true;
+      state_key || legacy_slot1 || legacy_slot2 || state_ok) return true;
    return false;
 }
 
