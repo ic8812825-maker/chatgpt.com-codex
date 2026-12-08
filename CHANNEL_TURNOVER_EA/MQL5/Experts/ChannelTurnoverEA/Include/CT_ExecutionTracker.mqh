@@ -91,9 +91,12 @@ bool CT_ExecutionApplyCumulativeFill(CT_TrackedLeg &leg,const double cumulative_
    leg.filled_volume=bounded;
    leg.remaining_volume=MathMax(0.0,leg.requested_volume-bounded);
    if(leg.remaining_volume<=tolerance) {leg.remaining_volume=0.0;leg.status=CT_EXEC_FILLED;}
-   else if(leg.filled_volume>tolerance && leg.status!=CT_EXEC_CANCEL_REQUESTED) leg.status=CT_EXEC_PARTIALLY_FILLED;
+   else if(leg.filled_volume>tolerance)
+   {
+      if(leg.status!=CT_EXEC_CANCEL_REQUESTED) leg.status=CT_EXEC_PARTIALLY_FILLED;
+   }
    else if(leg.status==CT_EXEC_CREATED || leg.status==CT_EXEC_REQUESTED) { /* retain request phase */ }
-   else leg.status=CT_EXEC_WORKING;
+   else if(leg.status!=CT_EXEC_CANCEL_REQUESTED) leg.status=CT_EXEC_WORKING;
    return true;
 }
 
