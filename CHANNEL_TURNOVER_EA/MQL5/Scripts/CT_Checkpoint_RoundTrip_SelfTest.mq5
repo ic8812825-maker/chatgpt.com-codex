@@ -33,7 +33,7 @@ void OnStart()
 {
    CT_SystemCheckpoint source;
    source.schema_version=CT_SYSTEM_CHECKPOINT_SCHEMA;
-   source.sequence=22; source.generation=3; source.checkpoint_id="roundtrip-22";
+   source.sequence=4; source.generation=3; source.checkpoint_id="roundtrip-22";
    source.symbol="TEST_SYMBOL"; source.magic=123456;
    source.account_login=123456; source.account_server="TEST-SERVER";
    source.account_company="TEST-BROKER"; source.created_at=(datetime)1700000200;
