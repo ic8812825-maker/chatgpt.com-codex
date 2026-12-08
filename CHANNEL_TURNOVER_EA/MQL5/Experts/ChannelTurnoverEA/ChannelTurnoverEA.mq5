@@ -12,6 +12,7 @@ input long ExpertMagic=26012026;
 #include "Include/CT_Types.mqh"
 #include "Include/CT_PositionRegistry.mqh"
 #include "Include/CT_RegistryStore.mqh"
+#include "Include/CT_HistoryReconciler.mqh"
 #include "Include/CT_ExecutionTracker.mqh"
 #include "Include/CT_RebuildProtocol.mqh"
 #include "Include/CT_PriceNormalizer.mqh"
@@ -72,17 +73,27 @@ int OnInit()
  }
  if(ArraySize(g_registry)>0)
  {
+  bool history_changed=false;
+  double volume_tolerance=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.5;
+  if(!CT_HistoryReconcileRegistry(_Symbol,ExpertMagic,g_registry,g_positions,
+                                  g_ticket_history,g_registry_conflicts,
+                                  history_changed,volume_tolerance))
+  {
+   g_controller.state=CT_STATE_ERROR_RECOVERY;
+   CT_LogBlock("Init","Position history cannot prove logical identity/volume; no role inference permitted.");
+   return INIT_SUCCEEDED;
+  }
   if(!CT_RegistryReconcileSnapshot(g_registry,g_positions,g_ticket_history,g_registry_conflicts,
-                                   SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.5))
+                                   volume_tolerance))
   {
    g_controller.state=CT_STATE_ERROR_RECOVERY;
    CT_LogBlock("Init","Logical registry and live position snapshot conflict; no role inference permitted.");
    return INIT_SUCCEEDED;
   }
-  if(!CT_RegistryStoreSave(_Symbol,ExpertMagic,g_registry,g_ticket_history))
+  if(history_changed && !CT_RegistryStoreSave(_Symbol,ExpertMagic,g_registry,g_ticket_history))
   {
    g_controller.state=CT_STATE_ERROR_RECOVERY;
-   CT_LogBlock("Init","Reconciled Registry could not be durably checkpointed.");
+   CT_LogBlock("Init","History reconciliation changed Registry but durable checkpoint failed.");
    return INIT_SUCCEEDED;
   }
  }
@@ -109,24 +120,32 @@ void OnTick()
   CT_LogBlock("OnTick","Read-only book/account preflight failed; fail-closed.");
   return;
  }
- if(g_snapshot.matching_positions>0)
+ if(ArraySize(g_registry)>0)
  {
-  int history_before=ArraySize(g_ticket_history);
-  if(ArraySize(g_registry)==0 ||
+  bool history_changed=false;
+  double volume_tolerance=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.5;
+  if(!CT_HistoryReconcileRegistry(_Symbol,ExpertMagic,g_registry,g_positions,
+                                  g_ticket_history,g_registry_conflicts,
+                                  history_changed,volume_tolerance) ||
      !CT_RegistryReconcileSnapshot(g_registry,g_positions,g_ticket_history,g_registry_conflicts,
-                                   SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.5))
+                                   volume_tolerance))
   {
    g_controller.state=CT_STATE_ERROR_RECOVERY;
-   CT_LogBlock("OnTick","Position identity is not proven by the logical registry; fail-closed.");
+   CT_LogBlock("OnTick","History/Registry identity reconciliation failed; fail-closed.");
    return;
   }
-  if(ArraySize(g_ticket_history)!=history_before &&
-     !CT_RegistryStoreSave(_Symbol,ExpertMagic,g_registry,g_ticket_history))
+  if(history_changed && !CT_RegistryStoreSave(_Symbol,ExpertMagic,g_registry,g_ticket_history))
   {
    g_controller.state=CT_STATE_ERROR_RECOVERY;
-   CT_LogBlock("OnTick","Ticket identity change was observed but could not be durably checkpointed.");
+   CT_LogBlock("OnTick","History reconciliation changed Registry but durable checkpoint failed.");
    return;
   }
+ }
+ else if(g_snapshot.matching_positions>0)
+ {
+  g_controller.state=CT_STATE_ERROR_RECOVERY;
+  CT_LogBlock("OnTick","Live positions exist without persisted logical identities; fail-closed.");
+  return;
  }
  // Observation and deterministic planning only. No trading action is possible.
 }
