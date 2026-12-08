@@ -10,6 +10,10 @@ input double LimitLot=1.00;
 input double ChannelStep=0.0;
 input long ExpertMagic=26012026;
 #include "Include/CT_Types.mqh"
+#include "Include/CT_PositionRegistry.mqh"
+#include "Include/CT_ExecutionTracker.mqh"
+#include "Include/CT_RebuildProtocol.mqh"
+#include "Include/CT_PriceNormalizer.mqh"
 #include "Include/CT_Channel.mqh"
 #include "Include/CT_PointPlanner.mqh"
 #include "Include/CT_Invariants.mqh"
@@ -74,7 +78,12 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
                         const MqlTradeResult &result)
 {
  CT_EventRecord event;
- if(CT_RegisterServerEvent(trans,ExpertMagic,event))
-  CT_LogEvent("TradeTransaction",event.key,event.kind,"Event journaled; book reconciliation remains authoritative.");
+ if(CT_RegisterServerEvent(trans,_Symbol,ExpertMagic,event))
+  CT_LogEvent("TradeTransaction",event.key,event.kind,"Owned event journaled; book reconciliation remains authoritative.");
+ if(!CT_EventJournalHealthy())
+ {
+  g_controller.state=CT_STATE_ERROR_RECOVERY;
+  CT_LogBlock("TradeTransaction","Event journal capacity exceeded; controller forced into recovery.");
+ }
  // Transaction arrival order is not assumed; this handler never submits another trade request.
 }
