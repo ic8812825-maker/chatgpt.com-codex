@@ -133,7 +133,7 @@ bool CT_EventJournalRestore(const CT_EventRecord &pending[],const ulong next_seq
    ulong previous=committed_sequence;
    for(int i=0;i<ArraySize(pending);i++)
    {
-      if(pending[i].sequence<=previous || pending[i].sequence>=next_sequence ||
+      if(pending[i].sequence!=previous+1 || pending[i].sequence>=next_sequence ||
          pending[i].key==0 || pending[i].kind==CT_EVENT_NONE) return false;
       previous=pending[i].sequence;
       if(pending[i].kind==CT_EVENT_DEAL_ADD)
@@ -141,6 +141,7 @@ bool CT_EventJournalRestore(const CT_EventRecord &pending[],const ulong next_seq
             if(pending[j].kind==CT_EVENT_DEAL_ADD &&
                pending[j].deal_ticket==pending[i].deal_ticket) return false;
    }
+   if(previous+1!=next_sequence) return false;
    g_ct_event_count=ArraySize(pending);
    for(int i=0;i<g_ct_event_count;i++) g_ct_events[i]=pending[i];
    g_ct_event_next_sequence=next_sequence;
