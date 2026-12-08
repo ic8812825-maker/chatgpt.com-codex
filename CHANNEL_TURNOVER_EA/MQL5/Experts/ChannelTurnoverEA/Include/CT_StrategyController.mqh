@@ -4,7 +4,6 @@
 #include "CT_AccountSnapshot.mqh"
 #include "CT_Invariants.mqh"
 #include "CT_StateMachine.mqh"
-#include "CT_StateStore.mqh"
 #include "CT_Logger.mqh"
 
 struct CT_Controller {
@@ -18,13 +17,8 @@ void CT_ControllerInit(CT_Controller &c,const string symbol,const long magic)
    c.t2_evidence.selected_limit_filled=false; c.t2_evidence.initial_loser_closed=false;
    c.t2_evidence.opposite_pair_cancelled=false; c.t2_evidence.initial_survivor_present=false;
    c.role_decision_approved=false; c.restored_from_checkpoint=false;
-   CT_State restored; int cycle=0,gen=0; double p1=0,p2=0,p3=0;
-   if(CT_LoadCycleState(symbol,magic,restored,cycle,gen,p1,p2,p3))
-   {
-      c.state=restored; c.cycle_id=cycle; c.generation=gen; c.t1=p1; c.t2=p2; c.t3=p3;
-      c.restored_from_checkpoint=true;
-      CT_LogState("Controller",c.state,"Checkpoint loaded; T1 will not be restarted. Read-only book reconciliation is required.");
-   }
+   // State restoration is owned exclusively by CT_CheckpointLoader.
+   // Legacy StateStore is deliberately not consulted by controller initialization.
 }
 bool CT_ControllerReconcileRestored(CT_Controller &c,const CT_AccountSnapshot &s)
 {
