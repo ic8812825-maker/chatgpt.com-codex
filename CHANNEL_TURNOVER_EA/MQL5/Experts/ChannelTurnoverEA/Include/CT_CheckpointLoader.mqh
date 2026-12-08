@@ -80,7 +80,8 @@ bool CT_CP_ReadCommit(const string filename,int &generation,ulong &sequence,
    long sum=StringToInteger(f[6]);
    long commit_sum=StringToInteger(f[7]);
    string body=StringFormat("CTCOMMIT|1|%d|%I64u|%s|%d|%u",generation,sequence,f[4],payload_size,(uint)sum);
-   if(generation<0 || payload_size<1 || payload_size>CT_CP_MAX_PAYLOAD_CHARS ||
+   if(generation<0 || sequence!=(ulong)generation+1 ||
+      payload_size<1 || payload_size>CT_CP_MAX_PAYLOAD_CHARS ||
       sum<0 || commit_sum<0 || (uint)commit_sum!=CT_CP_CommitHash(body)) return false;
    checksum=(uint)sum;
    return true;
