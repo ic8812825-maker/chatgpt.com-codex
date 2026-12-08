@@ -178,7 +178,10 @@ bool CT_RegistryStoreSave(const string symbol,const long magic,
    uint written=FileWriteString(h,header+payload);
    FileFlush(h); FileClose(h);
    if(written==0) return false;
-   CT_LogicalPosition temp_items[];\n   CT_RegistryTicketHistory temp_history[];\n   if(!CT_RegistryStoreReadSlot(temp_file,temp_items,temp_history)) return false;\n   if(ArraySize(temp_items)!=ArraySize(items) || ArraySize(temp_history)!=ArraySize(history)) return false;
+   CT_LogicalPosition temp_items[];
+   CT_RegistryTicketHistory temp_history[];
+   if(!CT_RegistryStoreReadSlot(temp_file,temp_items,temp_history)) return false;
+   if(ArraySize(temp_items)!=ArraySize(items) || ArraySize(temp_history)!=ArraySize(history)) return false;
    if(!FileMove(temp_file,FILE_COMMON,target_file,FILE_REWRITE|FILE_COMMON)) return false;
    CT_LogicalPosition verify_items[];
    CT_RegistryTicketHistory verify_history[];
