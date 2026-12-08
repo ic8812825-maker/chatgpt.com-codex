@@ -195,8 +195,9 @@ bool CT_ReconcileStagedCheckpoint(CT_SystemCheckpoint &cp,string &reason,bool &c
    if(!CT_ControllerReconcileRestored(staged_controller,g_snapshot))
    { reason="Controller state is inconsistent with live account book."; return false; }
 
-   cp.registry=staged_registry;
-   cp.ticket_history=staged_history;
+   if(!CT_SystemCheckpointCopyArray(staged_registry,cp.registry) ||
+      !CT_SystemCheckpointCopyTickets(staged_history,cp.ticket_history))
+   { reason="Unable to copy reconciled staging collections into checkpoint."; return false; }
    cp.controller_state=staged_controller.state;
    changed=history_changed;
    if(!CT_SystemCheckpointValidate(cp))
