@@ -65,7 +65,8 @@ bool CT_ExecutionMarkCancelRequested(CT_TrackedLeg &leg)
 {
    if(leg.order_ticket==0 || leg.status==CT_EXEC_FILLED ||
       leg.status==CT_EXEC_CANCELLED || leg.status==CT_EXEC_REJECTED ||
-      leg.status==CT_EXEC_EXPIRED || leg.status==CT_EXEC_CONFLICT ||\n      leg.status==CT_EXEC_RECONCILIATION_REQUIRED) return false;
+      leg.status==CT_EXEC_EXPIRED || leg.status==CT_EXEC_CONFLICT ||
+      leg.status==CT_EXEC_RECONCILIATION_REQUIRED) return false;
    leg.status=CT_EXEC_CANCEL_REQUESTED;
    return true;
 }
@@ -137,7 +138,8 @@ bool CT_ExecutionSetTerminalStatus(CT_TrackedLeg &leg,const CT_ExecutionStatus s
    if(status!=CT_EXEC_CANCELLED && status!=CT_EXEC_REJECTED &&
       status!=CT_EXEC_EXPIRED && status!=CT_EXEC_CONFLICT &&
       status!=CT_EXEC_RECONCILIATION_REQUIRED) return false;
-   if(leg.status==CT_EXEC_FILLED || leg.status==CT_EXEC_CONFLICT ||\n      leg.status==CT_EXEC_RECONCILIATION_REQUIRED) return false;
+   if(leg.status==CT_EXEC_FILLED || leg.status==CT_EXEC_CONFLICT ||
+      leg.status==CT_EXEC_RECONCILIATION_REQUIRED) return false;
    leg.status=status;
    return true;
 }
