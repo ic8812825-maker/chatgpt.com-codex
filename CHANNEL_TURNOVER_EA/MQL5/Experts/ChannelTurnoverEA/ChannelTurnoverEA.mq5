@@ -1,52 +1,80 @@
 #property strict
-#property version   "1.00"
-#property description "Channel Turnover EA - safe research scaffold; trading disabled."
-
-// Channel Turnover EA
-// DESIGN BASELINE 1.0
-// REAL_TRADING_ALLOWED = NO
-//
-// This file is an intentionally non-trading MQL5 scaffold.
-// It does not open, close, modify, or delete orders or positions.
-// Do not enable live execution by changing EnableTrading alone.
-// Trading implementation requires closure of OPEN-01..OPEN-08 and independent tests.
-
-input bool EnableTrading = false;
-
-const bool REAL_TRADING_ALLOWED = false;
-
+#property version "1.10"
+#property description "Channel Turnover EA - non-trading implementation scaffold."
+#define REAL_TRADING_ALLOWED 0
+input bool EnableTrading=false;
+input double InitialLotBuy=1.00;
+input double InitialLotSell=1.00;
+input double StopLot=0.70;
+input double LimitLot=1.00;
+input double ChannelStep=0.0;
+input long ExpertMagic=26012026;
+#include "Include/CT_Types.mqh"
+#include "Include/CT_Channel.mqh"
+#include "Include/CT_PointPlanner.mqh"
+#include "Include/CT_Invariants.mqh"
+#include "Include/CT_AccountSnapshot.mqh"
+#include "Include/CT_Ledger.mqh"
+#include "Include/CT_EventJournal.mqh"
+#include "Include/CT_StateMachine.mqh"
+#include "Include/CT_StateStore.mqh"
+#include "Include/CT_TradeGateway.mqh"
+#include "Include/CT_Logger.mqh"
+#include "Include/CT_StrategyController.mqh"
+CT_Controller g_controller;
+CT_AccountSnapshot g_snapshot;
+CT_PositionRecord g_positions[];
+CT_PendingRecord g_pending[];
 int OnInit()
 {
-   if(EnableTrading && !REAL_TRADING_ALLOWED)
-   {
-      Print("Channel Turnover EA: trading is blocked. REAL_TRADING_ALLOWED=NO.");
-   }
-
-   Print("Channel Turnover EA initialized in research-only mode.");
-   Print("No trading requests will be sent by this scaffold.");
-   return(INIT_SUCCEEDED);
+ if(EnableTrading) CT_LogBlock("Safety","EnableTrading=true is ignored; REAL_TRADING_ALLOWED=NO.");
+ CT_ControllerInit(g_controller,_Symbol,ExpertMagic);
+ if(!CT_ReadAccountSnapshot(_Symbol,ExpertMagic,g_snapshot,g_positions,g_pending)||
+    !g_snapshot.hedging_account||g_snapshot.unmanaged_positions>0||g_snapshot.unmanaged_pending>0)
+ {
+  g_controller.state=CT_STATE_ERROR_RECOVERY;
+  CT_LogBlock("Init","Hedging/account-book preflight failed or unmanaged same-symbol records exist.");
+  return INIT_SUCCEEDED;
+ }
+ if(!g_controller.restored_from_checkpoint &&
+    (g_snapshot.matching_positions>0||g_snapshot.matching_pending>0))
+ {
+  g_controller.state=CT_STATE_ERROR_RECOVERY;
+  CT_LogBlock("Init","Existing matching book without a saved cycle checkpoint; automatic T1 restart prohibited.");
+  return INIT_SUCCEEDED;
+ }
+ if(!CT_ControllerReconcileRestored(g_controller,g_snapshot))
+ {
+  g_controller.state=CT_STATE_ERROR_RECOVERY;
+  CT_LogBlock("Init","Checkpoint/book mismatch or ambiguous intermediate checkpoint; T1 restart prohibited.");
+  return INIT_SUCCEEDED;
+ }
+ CT_LogState("Init",g_controller.state,"Research-only controller initialized; no trade operations are available.");
+ return INIT_SUCCEEDED;
 }
-
 void OnDeinit(const int reason)
 {
-   PrintFormat("Channel Turnover EA stopped. reason=%d", reason);
+ CT_SaveCycleState(_Symbol,ExpertMagic,g_controller.state,g_controller.cycle_id,
+                   g_controller.generation,g_controller.t1,g_controller.t2,g_controller.t3);
+ PrintFormat("[CTEA] Deinitialized, reason=%d",reason);
 }
-
 void OnTick()
 {
-   // Research scaffold only.
-   // Future implementation stages:
-   // 1. Read/validate symbol and account mode.
-   // 2. Reconstruct authoritative positions/orders/history.
-   // 3. Update channel points and state machine.
-   // 4. Produce diagnostics only.
-   // Trading calls remain intentionally absent.
+ if(g_controller.state==CT_STATE_ERROR_RECOVERY) return;
+ if(!CT_ReadAccountSnapshot(_Symbol,ExpertMagic,g_snapshot,g_positions,g_pending)||
+    !g_snapshot.hedging_account||g_snapshot.unmanaged_positions>0||g_snapshot.unmanaged_pending>0)
+ {
+  g_controller.state=CT_STATE_ERROR_RECOVERY;
+  CT_LogBlock("OnTick","Read-only book/account preflight failed; fail-closed.");
+  return;
+ }
+ // Observation and deterministic planning only. No trading action is possible.
 }
-
-void OnTradeTransaction(const MqlTradeTransaction &trans,
-                        const MqlTradeRequest &request,
+void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &request,
                         const MqlTradeResult &result)
 {
-   // Reserved for future reconciliation of actual server-side events.
-   // No trading action is triggered from this handler in baseline 1.0.
+ CT_EventRecord event;
+ if(CT_RegisterServerEvent(trans,ExpertMagic,event))
+  CT_LogEvent("TradeTransaction",event.key,event.kind,"Event journaled; book reconciliation remains authoritative.");
+ // Transaction arrival order is not assumed; this handler never submits another trade request.
 }

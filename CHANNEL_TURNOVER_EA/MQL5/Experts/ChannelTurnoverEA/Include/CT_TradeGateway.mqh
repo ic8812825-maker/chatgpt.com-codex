@@ -1,0 +1,66 @@
+#ifndef CHANNEL_TURNOVER_CT_TRADE_GATEWAY_MQH
+#define CHANNEL_TURNOVER_CT_TRADE_GATEWAY_MQH
+#include "CT_Types.mqh"
+// Pure plan builders only. No request submission exists in this gateway.
+void CT_SetPlan(CT_OrderPlan &p,const CT_PlanAction action,const CT_Direction direction,
+                const CT_PendingKind kind,const double volume,const double price,
+                const int point,const CT_Branch branch,const CT_PositionRole role,
+                const ulong ticket,const string reason)
+{
+ p.action=action;p.direction=direction;p.pending_kind=kind;p.volume=volume;p.price=price;
+ p.target_point=point;p.branch=branch;p.intended_role=role;p.target_ticket=ticket;p.reason=reason;
+}
+bool CT_BuildT1StartupPlan(const double buy_lot,const double sell_lot,const double stop_lot,
+                           const double limit_lot,const double upper,const double lower,CT_OrderPlan &p[])
+{
+ if(buy_lot<=0.0||sell_lot<=0.0||stop_lot<=0.0||limit_lot<=0.0||
+    !MathIsValidNumber(upper)||!MathIsValidNumber(lower)||upper<=lower) return false;
+ if(ArrayResize(p,6)!=6) return false;
+ CT_SetPlan(p[0],CT_PLAN_OPEN_MARKET,CT_DIRECTION_BUY,CT_PENDING_NONE,buy_lot,0,1,CT_BRANCH_UNSELECTED,CT_ROLE_INITIAL_BUY,0,"T1 initial BUY");
+ CT_SetPlan(p[1],CT_PLAN_OPEN_MARKET,CT_DIRECTION_SELL,CT_PENDING_NONE,sell_lot,0,1,CT_BRANCH_UNSELECTED,CT_ROLE_INITIAL_SELL,0,"T1 initial SELL");
+ CT_SetPlan(p[2],CT_PLAN_PLACE_PENDING,CT_DIRECTION_BUY,CT_PENDING_STOP,stop_lot,upper,2,CT_BRANCH_CONTINUATION,CT_ROLE_NEW_SMALL,0,"Upper BUY STOP continuation");
+ CT_SetPlan(p[3],CT_PLAN_PLACE_PENDING,CT_DIRECTION_SELL,CT_PENDING_LIMIT,limit_lot,upper,2,CT_BRANCH_REVERSAL,CT_ROLE_NEW_MAIN,0,"Upper SELL LIMIT reversal");
+ CT_SetPlan(p[4],CT_PLAN_PLACE_PENDING,CT_DIRECTION_SELL,CT_PENDING_STOP,stop_lot,lower,2,CT_BRANCH_CONTINUATION,CT_ROLE_NEW_SMALL,0,"Lower SELL STOP continuation");
+ CT_SetPlan(p[5],CT_PLAN_PLACE_PENDING,CT_DIRECTION_BUY,CT_PENDING_LIMIT,limit_lot,lower,2,CT_BRANCH_REVERSAL,CT_ROLE_NEW_MAIN,0,"Lower BUY LIMIT reversal");
+ return true;
+}
+// Produces the required T2 action intent only. Caller must supply the original position ticket
+// by stable role/identifier and both opposite pending tickets from authoritative reconciliation.
+bool CT_BuildT2ResolutionPlan(const int first_direction,const ulong initial_loser_ticket,
+                             const ulong opposite_stop_ticket,const ulong opposite_limit_ticket,
+                             CT_OrderPlan &p[])
+{
+ if((first_direction!=-1&&first_direction!=1)||initial_loser_ticket==0||
+    opposite_stop_ticket==0||opposite_limit_ticket==0) return false;
+ if(ArrayResize(p,3)!=3) return false;
+ CT_SetPlan(p[0],CT_PLAN_CLOSE_POSITION,CT_DIRECTION_NONE,CT_PENDING_NONE,0,0,2,
+            CT_BRANCH_UNSELECTED,CT_ROLE_UNASSIGNED,initial_loser_ticket,"Close original losing T1 lock leg");
+ CT_SetPlan(p[1],CT_PLAN_CANCEL_PENDING,CT_DIRECTION_NONE,CT_PENDING_NONE,0,0,2,
+            CT_BRANCH_UNSELECTED,CT_ROLE_UNASSIGNED,opposite_stop_ticket,"Cancel opposite STOP");
+ CT_SetPlan(p[2],CT_PLAN_CANCEL_PENDING,CT_DIRECTION_NONE,CT_PENDING_NONE,0,0,2,
+            CT_BRANCH_UNSELECTED,CT_ROLE_UNASSIGNED,opposite_limit_ticket,"Cancel opposite LIMIT");
+ return true;
+}
+bool CT_BuildNextPairPlan(const int direction,const double stop_lot,const double limit_lot,
+                          const double level,const int target_point,CT_OrderPlan &p[])
+{
+ if((direction!=-1&&direction!=1)||stop_lot<=0.0||limit_lot<=0.0||
+    !MathIsValidNumber(level)||target_point<3) return false;
+ if(ArrayResize(p,2)!=2) return false;
+ if(direction>0)
+ {
+  CT_SetPlan(p[0],CT_PLAN_PLACE_PENDING,CT_DIRECTION_BUY,CT_PENDING_STOP,stop_lot,level,target_point,
+             CT_BRANCH_CONTINUATION,CT_ROLE_NEW_SMALL,0,"Next-level BUY STOP continuation");
+  CT_SetPlan(p[1],CT_PLAN_PLACE_PENDING,CT_DIRECTION_SELL,CT_PENDING_LIMIT,limit_lot,level,target_point,
+             CT_BRANCH_REVERSAL,CT_ROLE_NEW_MAIN,0,"Next-level SELL LIMIT reversal");
+ }
+ else
+ {
+  CT_SetPlan(p[0],CT_PLAN_PLACE_PENDING,CT_DIRECTION_SELL,CT_PENDING_STOP,stop_lot,level,target_point,
+             CT_BRANCH_CONTINUATION,CT_ROLE_NEW_SMALL,0,"Next-level SELL STOP continuation");
+  CT_SetPlan(p[1],CT_PLAN_PLACE_PENDING,CT_DIRECTION_BUY,CT_PENDING_LIMIT,limit_lot,level,target_point,
+             CT_BRANCH_REVERSAL,CT_ROLE_NEW_MAIN,0,"Next-level BUY LIMIT reversal");
+ }
+ return true;
+}
+#endif
