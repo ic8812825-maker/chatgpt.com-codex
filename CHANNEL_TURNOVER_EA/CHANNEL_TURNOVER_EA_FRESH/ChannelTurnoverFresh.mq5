@@ -1,6 +1,6 @@
 #property strict
 #property version   "1.30"
-#property description "CHANNEL TURNOVER EA: модульная реализация T1 и T2."
+#property description "CHANNEL TURNOVER EA: T1, T2, T3 и повторяющийся цикл точек."
 
 #include <Trade/Trade.mqh>
 #include "Include/CTN/CTNMarket.mqh"
