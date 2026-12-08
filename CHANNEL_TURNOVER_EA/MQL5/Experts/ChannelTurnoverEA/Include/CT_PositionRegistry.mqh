@@ -89,11 +89,7 @@ bool CT_RegistryResolveRoles(const CT_LogicalPosition &items[],const int cycle_i
    {
       if(!items[i].active || items[i].cycle_id!=cycle_id) continue;
       // The survivor may originate in an earlier generation and must remain eligible.
-      if(items[i].survivor)
-      {
-         if(items[i].logical_id!=survivor_logical_id) survivor_count++;
-         continue;
-      }
+      if(items[i].survivor) {survivor_count++;continue;}
       if(items[i].generation!=generation) continue;
       if(items[i].role==CT_ROLE_FAR_BIG_TO_CLOSE) {big_count++;close_far_big_id=items[i].logical_id;}
       if(items[i].role==CT_ROLE_NEAR_SMALL_TO_CLOSE) {small_count++;close_near_small_id=items[i].logical_id;}
