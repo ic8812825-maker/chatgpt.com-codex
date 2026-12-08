@@ -43,7 +43,13 @@ bool CT_ReadAccountSnapshot(const string symbol,const long magic,CT_AccountSnaps
       else if(ot==ORDER_TYPE_SELL_STOP) {kind=CT_PENDING_STOP;dir=CT_DIRECTION_SELL;}
       else if(ot==ORDER_TYPE_BUY_LIMIT) {kind=CT_PENDING_LIMIT;dir=CT_DIRECTION_BUY;}
       else if(ot==ORDER_TYPE_SELL_LIMIT) {kind=CT_PENDING_LIMIT;dir=CT_DIRECTION_SELL;}
-      else continue;
+      else
+      {
+         // Same-symbol/same-magic order with an unsupported type is not silently ignored.
+         // Surface it as unmanaged so the controller fails closed.
+         s.unmanaged_pending++;
+         continue;
+      }
       int k=ArraySize(pending); if(ArrayResize(pending,k+1)!=k+1) return false;
       pending[k].ticket=ticket; pending[k].symbol=symbol; pending[k].magic=magic;
       pending[k].direction=dir; pending[k].kind=kind;
