@@ -595,6 +595,38 @@ bool CTN_ValidateSavedOrderTag(const string tag)
    return (ticket!=0 && CTN_OrderBelongsToStrategy(ticket,_Symbol,StrategyMagic));
 }
 
+bool CTN_ValidatePositionBookGeneration(const int generation,const int maximum_positions)
+{
+   if(generation<2 || maximum_positions<3 || maximum_positions>5) return false;
+
+   ulong survivor=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,generation,"INITIAL_SURVIVOR");
+   ulong big=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,generation,"BIG");
+   ulong small=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,generation,"SMALL");
+   if(survivor==0 || big==0 || small==0 ||
+      survivor==big || survivor==small || big==small)
+      return false;
+
+   int count=CTN_CountStrategyPositions(_Symbol,StrategyMagic);
+   if(count<3 || count>maximum_positions) return false;
+
+   if(CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,survivor)==0 ||
+      CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,big)==0 ||
+      CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,small)==0)
+      return false;
+
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   double survivor_volume=CTN_PositionVolumeByIdentifier(_Symbol,StrategyMagic,survivor);
+   double big_volume=CTN_PositionVolumeByIdentifier(_Symbol,StrategyMagic,big);
+   double small_volume=CTN_PositionVolumeByIdentifier(_Symbol,StrategyMagic,small);
+   if(MathAbs(survivor_volume-CTN_NormalizeVolume(_Symbol,InitialBuyLots))>tolerance ||
+      MathAbs(big_volume-CTN_NormalizeVolume(_Symbol,ReversalLots))>tolerance ||
+      MathAbs(small_volume-CTN_NormalizeVolume(_Symbol,ContinuationLots))>tolerance)
+      return false;
+
+   return true;
+}
+
 int OnInit()
 {
    trade.SetExpertMagicNumber(StrategyMagic);
@@ -628,6 +660,14 @@ int OnInit()
       SaveState();
       Print("Обнаружена незавершённая сборка T1 после перезапуска: включён RECOVERY.");
    }
+
+   if((int)cycle_state<(int)CYCLE_IDLE || (int)cycle_state>(int)CYCLE_RECOVERY ||
+      (int)first_boundary<(int)BOUNDARY_DOWN || (int)first_boundary>(int)BOUNDARY_UP)
+   {
+      cycle_state=CYCLE_RECOVERY;
+      SaveState();
+      Print("После перезапуска обнаружено недопустимое значение состояния/направления: RECOVERY.");
+   }
    if(cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING)
       cycle_state=(first_boundary==BOUNDARY_NONE ? CYCLE_T1_ACTIVE : CYCLE_T2_PROCESSING);
 
@@ -653,6 +693,34 @@ int OnInit()
          cycle_state=CYCLE_RECOVERY;
          SaveState();
          Print("После перезапуска пара текущей точки отсутствует или не принадлежит символу/Magic: RECOVERY.");
+      }
+   }
+
+   if(cycle_state==CYCLE_T2_ACTIVE)
+   {
+      if(!CTN_ValidatePositionBookGeneration(2,3))
+      {
+         cycle_state=CYCLE_RECOVERY;
+         SaveState();
+         Print("После перезапуска тройка T2 не совпадает с сохранёнными POSITION_IDENTIFIER/объёмами: RECOVERY.");
+      }
+   }
+   else if(cycle_state==CYCLE_T3_WAITING)
+   {
+      if(!CTN_ValidatePositionBookGeneration(2,5))
+      {
+         cycle_state=CYCLE_RECOVERY;
+         SaveState();
+         Print("После перезапуска позиции до завершения T3 не совпадают с реестром либо их количество вне 3..5: RECOVERY.");
+      }
+   }
+   else if(cycle_state==CYCLE_POINTS_WAITING)
+   {
+      if(cycle_generation<3 || !CTN_ValidatePositionBookGeneration(cycle_generation,5))
+      {
+         cycle_state=CYCLE_RECOVERY;
+         SaveState();
+         Print("После перезапуска тройка текущего поколения не совпадает с реестром либо её количество вне 3..5: RECOVERY.");
       }
    }
    Print("CHANNEL TURNOVER EA загружен. T1/T2 и цикл T3/T4+ подключены; ",
