@@ -21,18 +21,18 @@ GitHub compare: 44 commits ahead, 0 behind, 15 changed paths; все пути н
 4. Добавлен docs/CHECKPOINT_RECOVERY_PROTOCOL_1A_6_RU.md — описаны выбор единственного committed поколения, staged load, book/history reconciliation и fail-closed.
 5. Добавлен docs/EVENT_DURABILITY_1A_6_RU.md — зафиксировано правило durable acknowledgement только после сохранения эффектов и sequence.
 6. Добавлен docs/FAULT_INJECTION_RESULTS_1A_6_RU.md — 30 сценариев и честные NOT RUN.
-7. Изменён Include/CT_EventJournal.mqh:
+7. Добавлен Include/CT_SystemCheckpoint.mqh с агрегатным заголовком CT_SystemCheckpoint и межкомпонентным валидатором для Registry/ticket history/Tracker deals/Rebuild/EventJournal. Это только schema/validation layer: коллекции передаются staging-массивами; единого serializer/writer/loader пока нет.\n8. Добавлен MQL5/Scripts/CT_SystemCheckpoint_SelfTest.mq5 для базовых проверок envelope/schema/counts/event sequence.\n9. Изменён Include/CT_EventJournal.mqh:
    - добавлен sequence и position_ticket;
    - DEAL_ADD дедуплицируется по deal_ticket;
    - удалена отдельная запись durable dedup marker в Terminal Global Variables;
    - добавлены export, restore и explicit committed-prefix acknowledgement;
    - restore требует непрерывную последовательность.
-8. Добавлен MQL5/Scripts/CT_EventJournal_SelfTest.mq5 для sequence/export/ack/restore.
-9. Изменён OnTradeTransaction: принятый owned event помещает Controller в ERROR_RECOVERY, пока единый durable checkpoint не интегрирован. Лог больше не выдаёт volatile queue за durable journal.
+10. Добавлен MQL5/Scripts/CT_EventJournal_SelfTest.mq5 для sequence/export/ack/restore.
+11. Изменён OnTradeTransaction: принятый owned event помещает Controller в ERROR_RECOVERY, пока единый durable checkpoint не интегрирован. Лог больше не выдаёт volatile queue за durable journal.
 
 ## 3. Что НЕ реализовано — блокирующие пункты
 
-**P0-1 — единая модель CT_SystemCheckpoint: NOT IMPLEMENTED.** В исходниках ещё нет полного агрегата, включающего Controller/T2Evidence, Registry/ticket history, Tracker/deals, RebuildProtocol, EventJournal и owner fingerprint.
+**P0-1 — единая модель CT_SystemCheckpoint: PARTIAL / SOURCE MODEL ADDED.** Добавлен aggregate header и validator для Controller, Registry/ticket history, Tracker/deals, RebuildProtocol и EventJournal. Но нет полного owned snapshot с коллекциями внутри одной сериализуемой модели, account fingerprint builder и доказанной полноты cross-component validation.
 
 **P0-2 — единая запись: NOT IMPLEMENTED.** Нет единого writer/reader одного payload и общего commit selector для всех компонентов. RegistryStore и StateStore по-прежнему существуют независимо.
 
@@ -70,7 +70,7 @@ GitHub compare: 44 commits ahead, 0 behind, 15 changed paths; все пути н
 - GitHub read-back исходников и документов: выполнен по созданным/изменённым файлам.
 - Compare исходной точки №1A-5: выполнен.
 - Статический поиск запрещённых торговых API: выполнен в исходных MQL5 файлах и повторно для изменённых EA/EventJournal.
-- MQL5 EventJournal self-test source: добавлен, NOT RUN.
+- MQL5 EventJournal и SystemCheckpoint model self-test sources: добавлены, NOT RUN.
 - MetaEditor compile: NOT RUN.
 - MT5 Strategy Tester: NOT RUN.
 - Реальные crash/fault injection: NOT RUN.
