@@ -589,6 +589,12 @@ void ProcessLaterPoints()
                cycle_generation,_Digits,target_point);
 }
 
+bool CTN_ValidateSavedOrderTag(const string tag)
+{
+   ulong ticket=CTN_LoadOrderTicket(StrategyMagic,_Symbol,tag);
+   return (ticket!=0 && CTN_OrderBelongsToStrategy(ticket,_Symbol,StrategyMagic));
+}
+
 int OnInit()
 {
    trade.SetExpertMagicNumber(StrategyMagic);
@@ -625,15 +631,28 @@ int OnInit()
    if(cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING)
       cycle_state=(first_boundary==BOUNDARY_NONE ? CYCLE_T1_ACTIVE : CYCLE_T2_PROCESSING);
 
-   if(cycle_state==CYCLE_T3_WAITING || cycle_state==CYCLE_POINTS_WAITING)
+   if(cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING)
    {
-      int expected_generation=(cycle_state==CYCLE_T3_WAITING ? 3 : cycle_generation+1);
-      if(CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointSmallTag(expected_generation))==0 ||
-         CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointBigTag(expected_generation))==0)
+      if(!CTN_ValidateSavedOrderTag(TAG_UP_BUY_STOP) ||
+         !CTN_ValidateSavedOrderTag(TAG_UP_SELL_LIMIT) ||
+         !CTN_ValidateSavedOrderTag(TAG_DN_SELL_STOP) ||
+         !CTN_ValidateSavedOrderTag(TAG_DN_BUY_LIMIT))
       {
          cycle_state=CYCLE_RECOVERY;
          SaveState();
-         Print("После перезапуска не найдена полная пара текущей точки: RECOVERY.");
+         Print("После перезапуска T1: один или несколько исходных tickets отсутствуют или принадлежат другому символу/Magic: RECOVERY.");
+      }
+   }
+
+   if(cycle_state==CYCLE_T3_WAITING || cycle_state==CYCLE_POINTS_WAITING)
+   {
+      int expected_generation=(cycle_state==CYCLE_T3_WAITING ? 3 : cycle_generation+1);
+      if(!CTN_ValidateSavedOrderTag(CTN_PointSmallTag(expected_generation)) ||
+         !CTN_ValidateSavedOrderTag(CTN_PointBigTag(expected_generation)))
+      {
+         cycle_state=CYCLE_RECOVERY;
+         SaveState();
+         Print("После перезапуска пара текущей точки отсутствует или не принадлежит символу/Magic: RECOVERY.");
       }
    }
    Print("CHANNEL TURNOVER EA загружен. T1/T2 и цикл T3/T4+ подключены; ",
