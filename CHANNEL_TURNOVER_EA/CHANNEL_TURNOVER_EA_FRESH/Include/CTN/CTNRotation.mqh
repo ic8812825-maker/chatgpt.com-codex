@@ -56,7 +56,6 @@ bool CTN_ExecutePositionRotation(CTrade &trade,
                                  const double volume_step)
 {
    if(current_generation<2) return false;
-   if(CTN_CountStrategyPositions(symbol,magic)!=5) return false;
 
    ulong survivor_id=CTN_LoadPositionRoleIdentifier(magic,symbol,
                                                      current_generation,
@@ -65,19 +64,34 @@ bool CTN_ExecutePositionRotation(CTrade &trade,
                                                    current_generation,"BIG");
    ulong old_small_id=CTN_LoadPositionRoleIdentifier(magic,symbol,
                                                      current_generation,"SMALL");
-   if(survivor_id==0 || old_big_id==0 || old_small_id==0) return false;
-   if(survivor_id==old_big_id || survivor_id==old_small_id ||
-      old_big_id==old_small_id) return false;
-
-   // Не закрываем по ticket-порядку или PnL: используются только сохранённые IDs.
-   if(!CTN_CloseIdentifier(trade,symbol,magic,old_big_id)) return false;
-   if(!CTN_CloseIdentifier(trade,symbol,magic,old_small_id)) return false;
-
    ulong new_big_id=CTN_SinglePositionIdentifierForOrder(new_big_order);
    ulong new_small_id=CTN_SinglePositionIdentifierForOrder(new_small_order);
-   if(new_big_id==0 || new_small_id==0) return false;
-   if(new_big_id==new_small_id || new_big_id==survivor_id ||
-      new_small_id==survivor_id) return false;
+   if(survivor_id==0 || old_big_id==0 || old_small_id==0 ||
+      new_big_id==0 || new_small_id==0) return false;
+   if(survivor_id==old_big_id || survivor_id==old_small_id ||
+      old_big_id==old_small_id || new_big_id==new_small_id ||
+      new_big_id==survivor_id || new_small_id==survivor_id ||
+      new_big_id==old_big_id || new_big_id==old_small_id ||
+      new_small_id==old_big_id || new_small_id==old_small_id) return false;
+
+   // До начала/возобновления ротации должны существовать survivor и обе новые позиции.
+   // Старые BIG/SMALL могут уже отсутствовать: это допустимый результат предыдущего
+   // частичного прохода, поэтому повторный вызов продолжает ротацию, а не зависает.
+   if(CTN_FindPositionTicketByIdentifier(symbol,magic,survivor_id)==0 ||
+      CTN_FindPositionTicketByIdentifier(symbol,magic,new_big_id)==0 ||
+      CTN_FindPositionTicketByIdentifier(symbol,magic,new_small_id)==0)
+      return false;
+
+   int positions_before=CTN_CountStrategyPositions(symbol,magic);
+   if(positions_before<3 || positions_before>5) return false;
+
+   // Не закрываем по ticket-порядку или PnL: используем только сохранённые IDs.
+   // Если одна из старых позиций уже закрыта, пропускаем её — это делает шаг
+   // повторяемым после сбоя между двумя закрытиями или после перезапуска.
+   if(CTN_FindPositionTicketByIdentifier(symbol,magic,old_big_id)!=0 &&
+      !CTN_CloseIdentifier(trade,symbol,magic,old_big_id)) return false;
+   if(CTN_FindPositionTicketByIdentifier(symbol,magic,old_small_id)!=0 &&
+      !CTN_CloseIdentifier(trade,symbol,magic,old_small_id)) return false;
 
    if(CTN_CountStrategyPositions(symbol,magic)!=3) return false;
    if(CTN_FindPositionTicketByIdentifier(symbol,magic,survivor_id)==0 ||
