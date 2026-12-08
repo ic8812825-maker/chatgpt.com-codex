@@ -8,6 +8,15 @@ CT_EventRecord g_ct_events[CT_EVENT_JOURNAL_CAPACITY];
 int g_ct_event_count=0;
 bool g_ct_event_journal_degraded=false;
 
+uint CT_EventOwnerHash(const string symbol,const long magic)
+{
+   uint h=2166136261;
+   for(int i=0;i<StringLen(symbol);i++) h=(h^(uint)StringGetCharacter(symbol,i))*16777619;
+   h=(h^(uint)(magic&0xFFFFFFFF))*16777619;
+   h=(h^(uint)((ulong)magic>>32))*16777619;
+   return h;
+}
+
 bool CT_EventOwnedByExpert(const MqlTradeTransaction &trans,const string symbol,const long magic,
                            const CT_ServerEventKind kind)
 {
@@ -58,8 +67,8 @@ bool CT_RegisterServerEvent(const MqlTradeTransaction &trans,const string symbol
       if(g_ct_events[i].key==record.key && g_ct_events[i].kind==record.kind &&
          g_ct_events[i].time_msc==record.time_msc) return false;
 
-   string durable_key=StringFormat("CTEV_%I64d_%d_%I64u_%I64d",magic,(int)record.kind,
-                                   record.key,record.time_msc);
+   string durable_key=StringFormat("CTEV_%u_%d_%I64u_%I64d",CT_EventOwnerHash(symbol,magic),
+                                   (int)record.kind,record.key,record.time_msc);
    if(GlobalVariableCheck(durable_key)) return false;
    if(GlobalVariableSet(durable_key,(double)record.time_msc)<=0) return false;
    GlobalVariablesFlush();
