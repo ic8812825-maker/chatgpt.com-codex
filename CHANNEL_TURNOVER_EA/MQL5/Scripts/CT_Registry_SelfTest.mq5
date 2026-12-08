@@ -59,8 +59,10 @@ void OnStart()
 
    server[0].volume=1.0; ArrayResize(server,2); server[1]=server[0];
    server[1].ticket=9003;
-   Check(!CT_RegistryReconcileSnapshot(registry,server,ticket_history,conflicts,0.00001),
-         "duplicate server identifier rejected");
+   Check(!CT_RegistryReconcileSnapshot(registry,server,ticket_history,conflicts,0.00001) &&
+         ArraySize(conflicts)>0 &&
+         conflicts[0].kind==CT_REGISTRY_DUPLICATE_SERVER_IDENTIFIER,
+         "duplicate server identifier rejected with the declared conflict kind");
 
    ArrayResize(server,0);
    Check(!CT_RegistryReconcileSnapshot(registry,server,ticket_history,conflicts,0.00001),
