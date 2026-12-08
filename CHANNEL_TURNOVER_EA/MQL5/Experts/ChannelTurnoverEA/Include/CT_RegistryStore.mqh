@@ -68,8 +68,11 @@ bool CT_RegistryStoreValidate(const CT_LogicalPosition &items[],
       int owner=CT_RegistryFindByLogicalId(items,history[i].logical_id);
       if(owner<0 || items[owner].position_identifier!=history[i].position_identifier) return false;
       for(int j=i+1;j<ArraySize(history);j++)
-         if(history[i].logical_id==history[j].logical_id &&
-            history[i].current_ticket!=history[j].previous_ticket) return false;
+         if(history[i].logical_id==history[j].logical_id)
+         {
+            if(history[i].current_ticket!=history[j].previous_ticket) return false;
+            break;
+         }
    }
    for(int i=0;i<ArraySize(items);i++)
    {
