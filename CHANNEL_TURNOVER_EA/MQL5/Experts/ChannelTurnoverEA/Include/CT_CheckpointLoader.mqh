@@ -150,8 +150,12 @@ int CT_CheckpointFindLatest(const string symbol,const long magic,
       if(a.sequence==b.sequence)
       {
          if(a.checkpoint_id!=b.checkpoint_id) return -1;
+         string pa,pb; uint ca,cb;
+         if(!CT_CheckpointSerialize(a,pa,ca) || !CT_CheckpointSerialize(b,pb,cb) || ca!=cb) return -1;
          if(!CT_SystemCheckpointCopy(a,latest)) return -1; latest_slot=1; return 1;
       }
+      if((a.sequence>b.sequence && a.sequence-b.sequence!=1) ||
+         (b.sequence>a.sequence && b.sequence-a.sequence!=1)) return -1;
       if(a.sequence>b.sequence) {if(!CT_SystemCheckpointCopy(a,latest)) return -1;latest_slot=1;}
       else {if(!CT_SystemCheckpointCopy(b,latest)) return -1;latest_slot=2;}
       return 1;
