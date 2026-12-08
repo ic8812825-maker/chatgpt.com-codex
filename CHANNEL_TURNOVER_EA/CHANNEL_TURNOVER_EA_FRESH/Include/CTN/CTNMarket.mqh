@@ -43,8 +43,7 @@ bool CTN_TradeResultAccepted(CTrade &engine)
 {
    uint rc=engine.ResultRetcode();
    return (rc==TRADE_RETCODE_DONE ||
-           rc==TRADE_RETCODE_PLACED ||
-           rc==TRADE_RETCODE_DONE_PARTIAL);
+           rc==TRADE_RETCODE_PLACED);
 }
 
 #endif
