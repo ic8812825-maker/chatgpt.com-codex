@@ -70,7 +70,8 @@ bool CT_ExecutionMarkCancelRequested(CT_TrackedLeg &leg)
    return true;
 }
 
-// Feed cumulative server-confirmed fill volume. Repeated values are no-ops; older values are rejected.\nbool CT_ExecutionApplyCumulativeFill(CT_TrackedLeg &leg,const double cumulative_filled,
+// Feed cumulative server-confirmed fill volume. Repeated values are no-ops; older values are rejected.
+bool CT_ExecutionApplyCumulativeFill(CT_TrackedLeg &leg,const double cumulative_filled,
                                      const double volume_step,const double tolerance)
 {
    if(leg.order_ticket==0 || !MathIsValidNumber(cumulative_filled) ||
