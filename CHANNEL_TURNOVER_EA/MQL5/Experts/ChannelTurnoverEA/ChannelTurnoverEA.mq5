@@ -155,7 +155,7 @@ bool CT_InstallSystemCheckpoint(const CT_SystemCheckpoint &cp,string &reason)
    g_controller.t1=cp.t1; g_controller.t2=cp.t2; g_controller.t3=cp.t3;
    g_controller.t2_evidence=cp.t2_evidence;
    g_controller.role_decision_approved=cp.role_decision_approved;
-   g_controller.restored_from_checkpoint=true;
+   g_controller.restored_from_checkpoint=false;
    if(!CT_EventJournalRestore(cp.events,cp.event_next_sequence,cp.event_committed_sequence))
    { reason="EventJournal staging restore failed."; return false; }
    reason="All checkpoint components installed after complete validation and reconciliation.";
