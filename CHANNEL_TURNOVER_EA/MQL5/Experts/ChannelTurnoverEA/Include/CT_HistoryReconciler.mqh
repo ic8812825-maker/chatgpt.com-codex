@@ -88,10 +88,17 @@ bool CT_HistoryReconcileRegistry(const string symbol,const long magic,
          seen_deals[sn]=deal_ticket;
 
          ulong deal_position=(ulong)HistoryDealGetInteger(deal_ticket,DEAL_POSITION_ID);
-         if(deal_position!=position_id) continue;
+         ulong order_ticket=(ulong)HistoryDealGetInteger(deal_ticket,DEAL_ORDER);
+         if(deal_position!=position_id || order_ticket==0)
+         {
+            CT_RegistryAddConflict(conflicts,CT_REGISTRY_HISTORY_ORIGIN_MISMATCH,
+               logical[i].logical_id,position_id,0,0,0,
+               "Selected position history contains a deal with a different position ID or missing order link");
+            record_failed=true;
+            break;
+         }
          string deal_symbol=HistoryDealGetString(deal_ticket,DEAL_SYMBOL);
          long deal_magic=HistoryDealGetInteger(deal_ticket,DEAL_MAGIC);
-         ulong order_ticket=(ulong)HistoryDealGetInteger(deal_ticket,DEAL_ORDER);
          if(deal_symbol!=symbol || deal_magic!=magic)
          {
             CT_RegistryAddConflict(conflicts,CT_REGISTRY_HISTORY_OWNERSHIP_MISMATCH,
