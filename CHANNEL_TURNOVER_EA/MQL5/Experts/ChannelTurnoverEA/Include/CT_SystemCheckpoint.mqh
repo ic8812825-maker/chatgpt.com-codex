@@ -5,15 +5,20 @@
 #include "CT_RebuildProtocol.mqh"
 #include "CT_EventJournal.mqh"
 
-#define CT_SYSTEM_CHECKPOINT_SCHEMA 1
+#define CT_SYSTEM_CHECKPOINT_SCHEMA 2
+#define CT_SYSTEM_CHECKPOINT_MAX_REGISTRY 10000
+#define CT_SYSTEM_CHECKPOINT_MAX_TICKET_HISTORY 50000
+#define CT_SYSTEM_CHECKPOINT_MAX_DEALS 50000
+#define CT_SYSTEM_CHECKPOINT_MAX_EVENTS CT_EVENT_JOURNAL_CAPACITY
 
-// Aggregate header/state model. Variable-length collections are supplied to
-// validation as staging arrays; they must be serialized in the same payload.
+// A checkpoint owns every variable-length collection. Counts are derived from
+// ArraySize; there are no separately mutable count fields.
 struct CT_SystemCheckpoint
 {
    int schema_version;
    ulong sequence;
    int generation;
+   string checkpoint_id;
    string symbol;
    long magic;
    long account_login;
@@ -28,13 +33,13 @@ struct CT_SystemCheckpoint
    CT_T2Evidence t2_evidence;
    bool role_decision_approved;
    CT_TrackedPair tracker;
+   CT_TrackedDeal deals[];
    CT_RebuildRecord rebuild;
+   CT_LogicalPosition registry[];
+   CT_RegistryTicketHistory ticket_history[];
+   CT_EventRecord events[];
    ulong event_next_sequence;
    ulong event_committed_sequence;
-   int registry_count;
-   int ticket_history_count;
-   int tracked_deal_count;
-   int pending_event_count;
 };
 
 bool CT_SystemCheckpointSafeNumber(const double value)
@@ -53,84 +58,98 @@ bool CT_SystemCheckpointValidateLeg(const CT_TrackedLeg &leg)
       leg.remaining_volume<0.0 ||
       leg.filled_volume>leg.requested_volume+1e-8 ||
       MathAbs((leg.requested_volume-leg.filled_volume)-leg.remaining_volume)>1e-8 ||
-      leg.status<CT_EXEC_CREATED || leg.status>CT_EXEC_RECONCILIATION_REQUIRED)
+      leg.status<CT_EXEC_CREATED || leg.status>CT_EXEC_RECONCILIATION_REQUIRED ||
+      leg.deals_count<0 || leg.deals_count>CT_SYSTEM_CHECKPOINT_MAX_DEALS)
       return false;
-   if(leg.status==CT_EXEC_FILLED && leg.remaining_volume!=0.0) return false;
+   if(leg.status==CT_EXEC_FILLED && leg.remaining_volume>1e-8) return false;
    return true;
 }
 
-bool CT_SystemCheckpointValidate(const CT_SystemCheckpoint &cp,
-                                 const CT_LogicalPosition &registry[],
-                                 const CT_RegistryTicketHistory &ticket_history[],
-                                 const CT_TrackedDeal &deals[],
-                                 const CT_EventRecord &events[])
+bool CT_SystemCheckpointValidate(const CT_SystemCheckpoint &cp)
 {
    if(cp.schema_version!=CT_SYSTEM_CHECKPOINT_SCHEMA || cp.sequence==0 ||
-      cp.generation<0 || cp.cycle_id<0 || cp.symbol=="" || cp.magic==0 ||
-      cp.account_login<=0 || cp.account_server=="" ||
+      cp.generation<0 || cp.cycle_id<0 || cp.checkpoint_id=="" ||
+      cp.symbol=="" || cp.magic==0 || cp.account_login<=0 ||
+      cp.account_server=="" ||
       cp.controller_state<CT_STATE_IDLE || cp.controller_state>CT_STATE_ERROR_RECOVERY ||
       !CT_SystemCheckpointSafeNumber(cp.t1) ||
       !CT_SystemCheckpointSafeNumber(cp.t2) ||
       !CT_SystemCheckpointSafeNumber(cp.t3)) return false;
 
-   if(cp.registry_count!=ArraySize(registry) ||
-      cp.ticket_history_count!=ArraySize(ticket_history) ||
-      cp.tracked_deal_count!=ArraySize(deals) ||
-      cp.pending_event_count!=ArraySize(events)) return false;
+   int nr=ArraySize(cp.registry), nt=ArraySize(cp.ticket_history);
+   int nd=ArraySize(cp.deals), ne=ArraySize(cp.events);
+   if(nr>CT_SYSTEM_CHECKPOINT_MAX_REGISTRY ||
+      nt>CT_SYSTEM_CHECKPOINT_MAX_TICKET_HISTORY ||
+      nd>CT_SYSTEM_CHECKPOINT_MAX_DEALS ||
+      ne>CT_SYSTEM_CHECKPOINT_MAX_EVENTS) return false;
 
-   // Registry identities and active/closed representation.
-   for(int i=0;i<ArraySize(registry);i++)
+   for(int i=0;i<nr;i++)
    {
-      CT_LogicalPosition r;\n      r=registry[i];
+      CT_LogicalPosition r;
+      r=cp.registry[i];
       if(r.logical_id=="" || r.position_identifier==0 || !r.identity_confirmed ||
          r.cycle_id<0 || r.generation<0 || !CT_RegistryValidRole(r.role) ||
-         r.direction==CT_DIRECTION_NONE || !CT_SystemCheckpointSafeNumber(r.initial_volume) ||
+         (r.direction!=CT_DIRECTION_BUY && r.direction!=CT_DIRECTION_SELL) ||
+         !CT_SystemCheckpointSafeNumber(r.initial_volume) ||
          !CT_SystemCheckpointSafeNumber(r.current_volume) ||
-         r.initial_volume<=0.0 || r.current_volume<0.0) return false;
+         r.initial_volume<=0.0 || r.current_volume<0.0 ||
+         r.current_volume>r.initial_volume+1e-8) return false;
       if(r.active && (r.current_ticket==0 || r.current_volume<=0.0)) return false;
       if(!r.active && (r.current_ticket!=0 || r.current_volume!=0.0)) return false;
-      for(int j=i+1;j<ArraySize(registry);j++)
-         if(r.logical_id==registry[j].logical_id ||
-            r.position_identifier==registry[j].position_identifier) return false;
+      for(int j=i+1;j<nr;j++)
+         if(r.logical_id==cp.registry[j].logical_id ||
+            r.position_identifier==cp.registry[j].position_identifier) return false;
    }
 
-   // Every ticket-history edge must reference its logical owner and be nontrivial.
-   for(int i=0;i<ArraySize(ticket_history);i++)
+   for(int i=0;i<nt;i++)
    {
-      int owner=CT_RegistryFindByLogicalId(registry,ticket_history[i].logical_id);
-      if(owner<0 || registry[owner].position_identifier!=ticket_history[i].position_identifier ||
-         ticket_history[i].previous_ticket==0 || ticket_history[i].current_ticket==0 ||
-         ticket_history[i].previous_ticket==ticket_history[i].current_ticket) return false;
+      CT_RegistryTicketHistory h;
+      h=cp.ticket_history[i];
+      int owner=CT_RegistryFindByLogicalId(cp.registry,h.logical_id);
+      if(owner<0 || cp.registry[owner].position_identifier!=h.position_identifier ||
+         h.previous_ticket==0 || h.current_ticket==0 ||
+         h.previous_ticket==h.current_ticket) return false;
+      for(int j=i+1;j<nt;j++)
+         if(h.logical_id==cp.ticket_history[j].logical_id &&
+            h.current_ticket!=cp.ticket_history[j].previous_ticket) return false;
    }
 
    bool tracker_idle=(cp.tracker.pair_id=="");
-   if(!tracker_idle &&
-      (!CT_SystemCheckpointValidateLeg(cp.tracker.stop_leg) ||
-       !CT_SystemCheckpointValidateLeg(cp.tracker.limit_leg))) return false;
-   if(tracker_idle && ArraySize(deals)>0) return false;
+   if(tracker_idle)
+   {
+      if(nd!=0 || cp.tracker.stop_leg.order_ticket!=0 ||
+         cp.tracker.limit_leg.order_ticket!=0 || cp.tracker.recovery_required) return false;
+   }
+   else if(!CT_SystemCheckpointValidateLeg(cp.tracker.stop_leg) ||
+           !CT_SystemCheckpointValidateLeg(cp.tracker.limit_leg)) return false;
 
    double stop_volume=0.0,limit_volume=0.0;
-   for(int i=0;i<ArraySize(deals);i++)
+   for(int i=0;i<nd;i++)
    {
-      if(deals[i].deal_ticket==0 || deals[i].order_ticket==0 ||
-         deals[i].position_identifier==0 || !CT_SystemCheckpointSafeNumber(deals[i].volume) ||
-         deals[i].volume<=0.0) return false;
-      for(int j=i+1;j<ArraySize(deals);j++)
-         if(deals[i].deal_ticket==deals[j].deal_ticket) return false;
-      if(!tracker_idle && deals[i].order_ticket==cp.tracker.stop_leg.order_ticket)
-         stop_volume+=deals[i].volume;
-      else if(!tracker_idle && deals[i].order_ticket==cp.tracker.limit_leg.order_ticket)
-         limit_volume+=deals[i].volume;
+      CT_TrackedDeal d;
+      d=cp.deals[i];
+      if(d.deal_ticket==0 || d.order_ticket==0 || d.position_identifier==0 ||
+         !CT_SystemCheckpointSafeNumber(d.volume) || d.volume<=0.0) return false;
+      for(int j=i+1;j<nd;j++)
+         if(d.deal_ticket==cp.deals[j].deal_ticket) return false;
+      if(tracker_idle) return false;
+      if(d.order_ticket==cp.tracker.stop_leg.order_ticket) stop_volume+=d.volume;
+      else if(d.order_ticket==cp.tracker.limit_leg.order_ticket) limit_volume+=d.volume;
       else return false;
    }
    if(!tracker_idle &&
       (MathAbs(stop_volume-cp.tracker.stop_leg.filled_volume)>1e-8 ||
        MathAbs(limit_volume-cp.tracker.limit_leg.filled_volume)>1e-8)) return false;
+   if(!tracker_idle &&
+      (cp.tracker.stop_leg.deals_count!=0 && cp.tracker.stop_leg.deals_count!=nd &&
+       cp.tracker.limit_leg.deals_count!=0)) return false;
 
-   // An active rebuild must refer to three distinct, persisted logical identities.
+   if(cp.rebuild.stage<CT_REBUILD_IDLE || cp.rebuild.stage>CT_REBUILD_RECOVERY)
+      return false;
    if(cp.rebuild.stage!=CT_REBUILD_IDLE)
    {
       if(cp.rebuild.operation_id=="" || cp.rebuild.cycle_id!=cp.cycle_id ||
+         cp.rebuild.from_generation<0 ||
          cp.rebuild.to_generation!=cp.rebuild.from_generation+1 ||
          cp.rebuild.survivor_logical_id=="" ||
          cp.rebuild.first_close_logical_id=="" ||
@@ -138,27 +157,57 @@ bool CT_SystemCheckpointValidate(const CT_SystemCheckpoint &cp,
          cp.rebuild.survivor_logical_id==cp.rebuild.first_close_logical_id ||
          cp.rebuild.survivor_logical_id==cp.rebuild.second_close_logical_id ||
          cp.rebuild.first_close_logical_id==cp.rebuild.second_close_logical_id ||
-         CT_RegistryFindByLogicalId(registry,cp.rebuild.survivor_logical_id)<0 ||
-         CT_RegistryFindByLogicalId(registry,cp.rebuild.first_close_logical_id)<0 ||
-         CT_RegistryFindByLogicalId(registry,cp.rebuild.second_close_logical_id)<0)
+         CT_RegistryFindByLogicalId(cp.registry,cp.rebuild.survivor_logical_id)<0 ||
+         CT_RegistryFindByLogicalId(cp.registry,cp.rebuild.first_close_logical_id)<0 ||
+         CT_RegistryFindByLogicalId(cp.registry,cp.rebuild.second_close_logical_id)<0)
          return false;
    }
 
-   // Pending events must form a gap-free suffix after the committed watermark.
    if(cp.event_next_sequence==0 ||
       cp.event_committed_sequence>=cp.event_next_sequence) return false;
    ulong expected=cp.event_committed_sequence+1;
-   for(int i=0;i<ArraySize(events);i++)
+   for(int i=0;i<ne;i++)
    {
-      if(events[i].sequence!=expected || events[i].key==0 ||
-         events[i].kind==CT_EVENT_NONE) return false;
-      if(events[i].kind==CT_EVENT_DEAL_ADD)
-         for(int j=i+1;j<ArraySize(events);j++)
-            if(events[j].kind==CT_EVENT_DEAL_ADD &&
-               events[j].deal_ticket==events[i].deal_ticket) return false;
+      CT_EventRecord e;
+      e=cp.events[i];
+      if(e.sequence!=expected || e.key==0 || e.kind<=CT_EVENT_NONE ||
+         e.kind>CT_EVENT_POSITION) return false;
+      if(e.kind==CT_EVENT_DEAL_ADD)
+         for(int j=i+1;j<ne;j++)
+            if(cp.events[j].kind==CT_EVENT_DEAL_ADD &&
+               cp.events[j].deal_ticket==e.deal_ticket) return false;
       expected++;
    }
    if(expected!=cp.event_next_sequence) return false;
+   return true;
+}
+
+bool CT_SystemCheckpointCopyArray(const CT_LogicalPosition &src[],CT_LogicalPosition &dst[])
+{
+   int n=ArraySize(src);
+   if(n>CT_SYSTEM_CHECKPOINT_MAX_REGISTRY || ArrayResize(dst,n)!=n) return false;
+   for(int i=0;i<n;i++) dst[i]=src[i];
+   return true;
+}
+bool CT_SystemCheckpointCopyTickets(const CT_RegistryTicketHistory &src[],CT_RegistryTicketHistory &dst[])
+{
+   int n=ArraySize(src);
+   if(n>CT_SYSTEM_CHECKPOINT_MAX_TICKET_HISTORY || ArrayResize(dst,n)!=n) return false;
+   for(int i=0;i<n;i++) dst[i]=src[i];
+   return true;
+}
+bool CT_SystemCheckpointCopyDeals(const CT_TrackedDeal &src[],CT_TrackedDeal &dst[])
+{
+   int n=ArraySize(src);
+   if(n>CT_SYSTEM_CHECKPOINT_MAX_DEALS || ArrayResize(dst,n)!=n) return false;
+   for(int i=0;i<n;i++) dst[i]=src[i];
+   return true;
+}
+bool CT_SystemCheckpointCopyEvents(const CT_EventRecord &src[],CT_EventRecord &dst[])
+{
+   int n=ArraySize(src);
+   if(n>CT_SYSTEM_CHECKPOINT_MAX_EVENTS || ArrayResize(dst,n)!=n) return false;
+   for(int i=0;i<n;i++) dst[i]=src[i];
    return true;
 }
 #endif
