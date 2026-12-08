@@ -45,6 +45,12 @@ bool CT_ExecutionApplyCumulativeFill(CT_TrackedLeg &leg,const double cumulative_
       cumulative_filled<0.0 || volume_step<=0.0 || tolerance<0.0 ||
       cumulative_filled>leg.requested_volume+tolerance) return false;
    if(cumulative_filled+tolerance<leg.filled_volume) return false;
+   if((leg.status==CT_EXEC_CANCELLED || leg.status==CT_EXEC_REJECTED) &&
+      cumulative_filled>leg.filled_volume+tolerance)
+   {
+      leg.status=CT_EXEC_CONFLICT;
+      return false;
+   }
    double bounded=MathMin(cumulative_filled,leg.requested_volume);
    double steps=bounded/volume_step;
    if(MathAbs(steps-MathRound(steps))*volume_step>tolerance) return false;
