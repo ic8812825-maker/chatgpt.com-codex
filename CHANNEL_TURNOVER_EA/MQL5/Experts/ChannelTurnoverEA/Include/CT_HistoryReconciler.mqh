@@ -238,14 +238,15 @@ bool CT_HistoryReconcileRegistry(const string symbol,const long magic,
                "History proves zero remaining volume but a live server position exists");
             continue;
          }
-         if(logical[i].active && !CT_RegistryMarkClosed(logical,position_id))
+         bool was_active=logical[i].active;
+         if(was_active && !CT_RegistryMarkClosed(logical,position_id))
          {
             CT_RegistryAddConflict(conflicts,CT_REGISTRY_INVALID_RECORD,
                logical[i].logical_id,position_id,logical[i].current_ticket,
                logical[i].current_volume,0.0,"Could not mark fully closed logical record");
             continue;
          }
-         if(logical[i].active==false) changed=true;
+         if(was_active) changed=true;
          continue;
       }
 
@@ -270,13 +271,16 @@ bool CT_HistoryReconcileRegistry(const string symbol,const long magic,
       }
       if(MathAbs(logical[i].current_volume-remaining)>volume_tolerance)
       { logical[i].current_volume=remaining; changed=true; }
-      if(logical[i].current_ticket!=server_positions[server_index].ticket &&
-         !CT_RegistryBindTicket(logical,position_id,server_positions[server_index].ticket,ticket_history))
+      if(logical[i].current_ticket!=server_positions[server_index].ticket)
       {
-         CT_RegistryAddConflict(conflicts,CT_REGISTRY_INVALID_RECORD,
-            logical[i].logical_id,position_id,server_positions[server_index].ticket,
-            remaining,server_positions[server_index].volume,"Could not persist mutable ticket transition");
-         continue;
+         if(!CT_RegistryBindTicket(logical,position_id,server_positions[server_index].ticket,ticket_history))
+         {
+            CT_RegistryAddConflict(conflicts,CT_REGISTRY_INVALID_RECORD,
+               logical[i].logical_id,position_id,server_positions[server_index].ticket,
+               remaining,server_positions[server_index].volume,"Could not persist mutable ticket transition");
+            continue;
+         }
+         changed=true;
       }
       if(logical[i].last_reconciled_at==0) { logical[i].last_reconciled_at=TimeCurrent(); changed=true; }
    }
