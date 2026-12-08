@@ -101,10 +101,13 @@ bool SendMarket(const ENUM_ORDER_TYPE type,const double lots,const string tag)
    else if(type==ORDER_TYPE_SELL)
       ok=trade.Sell(lots,_Symbol,0.0,0.0,0.0,tag);
 
-   if(!ok || !CTN_TradeResultAccepted(trade))
+   double volume_step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double actual_volume=trade.ResultVolume();
+   if(!ok || trade.ResultRetcode()!=TRADE_RETCODE_DONE ||
+      actual_volume+volume_step*0.25<lots)
    {
-      PrintFormat("Не подтверждено открытие %s: retcode=%u, %s",
-                  tag,trade.ResultRetcode(),trade.ResultRetcodeDescription());
+      PrintFormat("Не подтверждено полное открытие %s: requested=%.2f actual=%.2f retcode=%u %s",
+                  tag,lots,actual_volume,trade.ResultRetcode(),trade.ResultRetcodeDescription());
       return false;
    }
    return true;
@@ -365,6 +368,8 @@ int OnInit()
 
 void OnTick()
 {
+   if(!EnableTrading) return;
+
    if(cycle_state==CYCLE_IDLE)
    {
       if(EnableTrading) BuildT1();
