@@ -1,0 +1,77 @@
+#ifndef CTN_POINT_TRANSITION_MQH
+#define CTN_POINT_TRANSITION_MQH
+
+// Координатор завершения одной точки T4+.
+// Вызывается после исполнения обеих заявок пары; направление и target-point
+// выбираются внешним планировщиком, здесь они не переопределяются.
+string CTN_PointTransitionKey(const ulong magic,const string symbol,
+                              const int generation)
+{
+   return StringFormat("CTN.%I64u.%s.transition.%d",magic,symbol,generation);
+}
+
+bool CTN_PointTransitionAlreadyCommitted(const string symbol,const ulong magic,
+                                         const int generation,
+                                         const ulong new_big_order,
+                                         const ulong new_small_order)
+{
+   ulong survivor=CTN_LoadPositionRoleIdentifier(magic,symbol,generation+1,
+                                                  "INITIAL_SURVIVOR");
+   ulong big=CTN_LoadPositionRoleIdentifier(magic,symbol,generation+1,"BIG");
+   ulong small=CTN_LoadPositionRoleIdentifier(magic,symbol,generation+1,"SMALL");
+   if(survivor==0 || big==0 || small==0) return false;
+
+   ulong expected_big=CTN_SinglePositionIdentifierForOrder(new_big_order);
+   ulong expected_small=CTN_SinglePositionIdentifierForOrder(new_small_order);
+   if(expected_big==0 || expected_small==0) return false;
+
+   return (big==expected_big && small==expected_small &&
+           CTN_FindPositionTicketByIdentifier(symbol,magic,survivor)!=0 &&
+           CTN_FindPositionTicketByIdentifier(symbol,magic,big)!=0 &&
+           CTN_FindPositionTicketByIdentifier(symbol,magic,small)!=0 &&
+           CTN_CountStrategyPositions(symbol,magic)==3);
+}
+
+bool CTN_ProcessPointTransition(CTrade &trade,
+                                const string symbol,const ulong magic,
+                                const int current_generation,
+                                const double expected_big,
+                                const double expected_small,
+                                const double volume_step)
+{
+   if(current_generation<2) return false;
+
+   ulong small_order=CTN_LoadOrderTicket(magic,symbol,
+                                         CTN_PointSmallTag(current_generation+1));
+   ulong big_order=CTN_LoadOrderTicket(magic,symbol,
+                                       CTN_PointBigTag(current_generation+1));
+   if(small_order==0 || big_order==0) return false;
+
+   // Не начинаем ротацию, пока обе позиции новой пары не исполнены полностью.
+   if(!CTN_OrderIsFullyFilled(small_order,expected_small,symbol) ||
+      !CTN_OrderIsFullyFilled(big_order,expected_big,symbol))
+      return false;
+
+   // После рестарта распознаём уже завершённую ротацию по POSITION_IDENTIFIER,
+   // а не по числу сделок, ticket-порядку или плавающему результату.
+   if(CTN_PointTransitionAlreadyCommitted(symbol,magic,current_generation,
+                                          big_order,small_order))
+   {
+      GlobalVariableSet(CTN_PointTransitionKey(magic,symbol,current_generation),1.0);
+      return true;
+   }
+
+   if(!CTN_ExecutePositionRotation(trade,symbol,magic,current_generation,
+                                   big_order,small_order,expected_big,
+                                   expected_small,volume_step))
+      return false;
+
+   if(!CTN_PointTransitionAlreadyCommitted(symbol,magic,current_generation,
+                                            big_order,small_order))
+      return false;
+
+   GlobalVariableSet(CTN_PointTransitionKey(magic,symbol,current_generation),1.0);
+   return true;
+}
+
+#endif
