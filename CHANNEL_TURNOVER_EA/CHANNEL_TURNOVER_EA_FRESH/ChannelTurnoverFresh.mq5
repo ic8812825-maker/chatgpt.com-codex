@@ -143,7 +143,13 @@ bool SendPending(const ENUM_ORDER_TYPE type,const double lots,
       Print("Не получен ticket отложенного ордера: ",tag);
       return false;
    }
-   CTN_StoreOrderTicket(StrategyMagic,_Symbol,tag,order_ticket);
+   if(!CTN_StoreOrderTicket(StrategyMagic,_Symbol,tag,order_ticket))
+   {
+      // Не допускаем T1 ACTIVE с заявкой, ticket которой не попал в реестр.
+      if(!CTN_CancelNewPointOrder(trade,order_ticket))
+         PrintFormat("RECOVERY: не сохранён ticket %s; отмена order=%I64u не подтверждена",tag,order_ticket);
+      return false;
+   }
    return true;
 }
 
