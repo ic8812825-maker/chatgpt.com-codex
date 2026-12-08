@@ -72,7 +72,7 @@ bool CT_HistoryReconcileRegistry(const string symbol,const long magic,
             if(seen_deals[k]==deal_ticket) duplicate=true;
          if(duplicate)
          {
-            CT_RegistryAddConflict(conflicts,CT_REGISTRY_DUPLICATE_SERVER_IDENTIFIER,
+            CT_RegistryAddConflict(conflicts,CT_REGISTRY_DUPLICATE_DEAL_TICKET,
                logical[i].logical_id,position_id,0,0,0,"Duplicate DEAL_TICKET in selected history");
             record_failed=true;
             break;
