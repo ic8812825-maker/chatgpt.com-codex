@@ -93,14 +93,18 @@ string TargetPointKey()
 {
    return StringFormat("CTN.%I64u.%s.target",StrategyMagic,_Symbol);
 }
-void SaveState()
+bool SaveState()
 {
-   GlobalVariableSet(StateKey(),(double)cycle_state);
-   GlobalVariableSet(DirectionKey(),(double)first_boundary);
-   GlobalVariableSet(GenerationKey(),(double)cycle_generation);
-   GlobalVariableSet(PreviousPointKey(),previous_point);
-   GlobalVariableSet(LatestPointKey(),latest_point);
-   GlobalVariableSet(TargetPointKey(),target_point);
+   bool ok=true;
+   if(GlobalVariableSet(StateKey(),(double)cycle_state)==0) ok=false;
+   if(GlobalVariableSet(DirectionKey(),(double)first_boundary)==0) ok=false;
+   if(GlobalVariableSet(GenerationKey(),(double)cycle_generation)==0) ok=false;
+   if(GlobalVariableSet(PreviousPointKey(),previous_point)==0) ok=false;
+   if(GlobalVariableSet(LatestPointKey(),latest_point)==0) ok=false;
+   if(GlobalVariableSet(TargetPointKey(),target_point)==0) ok=false;
+   if(!ok)
+      PrintFormat("ОШИБКА сохранения состояния торгового цикла: GetLastError=%d",GetLastError());
+   return ok;
 }
 
 bool HasStrategyExposure()
@@ -127,7 +131,8 @@ bool HasStrategyExposure()
 void EnterRecovery(const string reason)
 {
    cycle_state=CYCLE_RECOVERY;
-   SaveState();
+   if(!SaveState())
+      Print("RECOVERY: состояние не удалось полностью сохранить; требуется ручная сверка.");
    Print("CHANNEL TURNOVER: RECOVERY: ",reason,
          ". Автоматическое продолжение цикла остановлено.");
 }
@@ -234,8 +239,13 @@ bool BuildT1()
 
    cycle_state=CYCLE_T1_BUILDING;
    first_boundary=BOUNDARY_NONE;
-   SaveState();
-   GlobalVariableSet(PriceKey(),cycle_t1);
+   if(!SaveState() || GlobalVariableSet(PriceKey(),cycle_t1)==0)
+   {
+      cycle_state=CYCLE_RECOVERY;
+      SaveState();
+      Print("T1 остановлена до отправки заявок: начальное состояние не сохранено.");
+      return false;
+   }
 
    if(!SendMarket(ORDER_TYPE_BUY,buy_lots,TAG_INITIAL_BUY))
    { EnterRecovery("не удалось подтвердить первоначальный BUY"); return false; }
@@ -252,7 +262,11 @@ bool BuildT1()
    { EnterRecovery("не удалось подтвердить нижний BUY LIMIT"); return false; }
 
    cycle_state=CYCLE_T1_ACTIVE;
-   SaveState();
+   if(!SaveState())
+   {
+      EnterRecovery("не удалось сохранить подтверждённое состояние T1");
+      return false;
+   }
    PrintFormat("T1 ACTIVE: BUY %.2f + SELL %.2f; 4 pending; T1=%.*f, upper=%.*f, lower=%.*f",
                buy_lots,sell_lots,_Digits,cycle_t1,_Digits,upper_boundary,
                _Digits,lower_boundary);
@@ -276,7 +290,11 @@ void CaptureFirstBoundary(const ulong order_ticket)
    if(first_boundary!=BOUNDARY_NONE)
    {
       cycle_state=CYCLE_T2_PROCESSING;
-      SaveState();
+      if(!SaveState())
+      {
+         EnterRecovery("не удалось сохранить выбранное направление T2");
+         return;
+      }
       Print("T2: первое исполнение зафиксировало направление ",
             (first_boundary==BOUNDARY_UP ? "ВВЕРХ" : "ВНИЗ"));
    }
@@ -334,7 +352,11 @@ void ProcessT2()
       if(first_boundary!=BOUNDARY_NONE)
       {
          cycle_state=CYCLE_T2_PROCESSING;
-         SaveState();
+         if(!SaveState())
+         {
+            EnterRecovery("не удалось сохранить выбранное направление T2");
+            return;
+         }
       }
    }
    if(first_boundary==BOUNDARY_NONE) return;
@@ -394,7 +416,11 @@ void ProcessT2()
    }
 
    cycle_state=CYCLE_T2_ACTIVE;
-   SaveState();
+   if(!SaveState())
+   {
+      EnterRecovery("не удалось сохранить завершение T2");
+      return;
+   }
    Print("T2 ACTIVE: подтверждены три позиции; сохранены их POSITION_IDENTIFIER и логические роли. ",
          "Исходная прибыльная позиция сохранена.");
 }
@@ -468,7 +494,11 @@ void PrepareT3()
       return;
    }
    cycle_state=CYCLE_T3_WAITING;
-   SaveState();
+   if(!SaveState())
+   {
+      EnterRecovery("пара T3 установлена, но состояние точки не сохранено");
+      return;
+   }
    PrintFormat("T3 ожидается на %.*f; ветвь=%s",
                _Digits,target_point,
                (T3Path==T3_PATH_REVERSAL ? "REVERSAL" : "CONTINUATION"));
@@ -506,7 +536,11 @@ void ProcessT3()
       return;
    }
    cycle_state=CYCLE_POINTS_WAITING;
-   SaveState();
+   if(!SaveState())
+   {
+      EnterRecovery("пара T4 установлена, но состояние точки не сохранено");
+      return;
+   }
    PrintFormat("T3 подтверждена. Старая тройка сохранена; пара T4 установлена на %.*f.",
                _Digits,target_point);
 }
@@ -546,7 +580,11 @@ void ProcessLaterPoints()
       EnterRecovery("ротация завершена, но следующая пара не установлена");
       return;
    }
-   SaveState();
+   if(!SaveState())
+   {
+      EnterRecovery("ротация и установка следующей пары выполнены, но checkpoint не сохранён");
+      return;
+   }
    PrintFormat("Точка поколения %d завершена; следующая цель %.*f, позиции=3, pending=2.",
                cycle_generation,_Digits,target_point);
 }
