@@ -39,7 +39,8 @@ enum CT_RegistryConflictKind {
    CT_REGISTRY_HISTORY_OWNERSHIP_MISMATCH,
    CT_REGISTRY_HISTORY_ORIGIN_MISMATCH,
    CT_REGISTRY_HISTORY_VOLUME_INVALID,
-   CT_REGISTRY_HISTORY_REVERSAL_UNSUPPORTED
+   CT_REGISTRY_HISTORY_REVERSAL_UNSUPPORTED,
+   CT_REGISTRY_DUPLICATE_DEAL_TICKET
 };
 
 struct CT_RegistryConflict {
@@ -280,16 +281,22 @@ bool CT_RegistryResolveRoles(const CT_LogicalPosition &items[],const int cycle_i
    if(survivor<0 || !items[survivor].active || !items[survivor].survivor ||
       !items[survivor].identity_confirmed || items[survivor].cycle_id!=cycle_id)
       return false;
-   int big_count=0,small_count=0,survivor_count=0;
+   int big_count=0,small_count=0,survivor_count=0,active_cycle_count=0;
    for(int i=0;i<ArraySize(items);i++)
    {
       if(!items[i].active || items[i].cycle_id!=cycle_id) continue;
-      if(items[i].survivor) {survivor_count++;continue;}
+      active_cycle_count++;
+      if(items[i].survivor)
+      {
+         survivor_count++;
+         if(items[i].role!=CT_ROLE_SURVIVOR) survivor_count+=1000;
+         continue;
+      }
       if(items[i].generation!=generation) continue;
       if(items[i].role==CT_ROLE_FAR_BIG_TO_CLOSE) {big_count++;close_far_big_id=items[i].logical_id;}
       if(items[i].role==CT_ROLE_NEAR_SMALL_TO_CLOSE) {small_count++;close_near_small_id=items[i].logical_id;}
    }
-   if(survivor_count!=1 || big_count!=1 || small_count!=1)
+   if(active_cycle_count!=3 || survivor_count!=1 || big_count!=1 || small_count!=1)
    {
       close_far_big_id="";
       close_near_small_id="";
