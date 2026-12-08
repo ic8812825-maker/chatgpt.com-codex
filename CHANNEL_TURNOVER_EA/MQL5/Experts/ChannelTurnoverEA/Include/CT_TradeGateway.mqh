@@ -1,6 +1,7 @@
 #ifndef CHANNEL_TURNOVER_CT_TRADE_GATEWAY_MQH
 #define CHANNEL_TURNOVER_CT_TRADE_GATEWAY_MQH
 #include "CT_Types.mqh"
+#include "CT_PositionRegistry.mqh"
 // Pure plan builders only. No request submission exists in this gateway.
 void CT_SetPlan(CT_OrderPlan &p,const CT_PlanAction action,const CT_Direction direction,
                 const CT_PendingKind kind,const double volume,const double price,
@@ -95,6 +96,38 @@ bool CT_BuildRotationPlan(const int direction,const double stop_lot,const double
             target_point,CT_BRANCH_UNSELECTED,CT_ROLE_NEAR_SMALL_TO_CLOSE,near_small_ticket,
             "T4+ close registry-resolved NEAR_SMALL_TO_CLOSE after FAR_BIG close");
  return true;
+}
+
+ 
+// Resolve outgoing broker tickets from the logical Registry; callers cannot select
+// replacement positions by PnL, array order, or a guessed ticket.
+bool CT_BuildRegistryRotationPlan(const CT_LogicalPosition &registry[],
+                                 const int cycle_id,const int generation,
+                                 const string survivor_logical_id,
+                                 const int direction,const double stop_lot,
+                                 const double limit_lot,const double next_level,
+                                 const int target_point,CT_OrderPlan &p[])
+{
+ string far_big_id="",near_small_id="";
+ if(!CT_RegistryResolveRoles(registry,cycle_id,generation,survivor_logical_id,
+                             far_big_id,near_small_id)) return false;
+
+ int far_index=CT_RegistryFindByLogicalId(registry,far_big_id);
+ int small_index=CT_RegistryFindByLogicalId(registry,near_small_id);
+ if(far_index<0 || small_index<0) return false;
+ if(!registry[far_index].active || !registry[small_index].active ||
+    !registry[far_index].identity_confirmed || !registry[small_index].identity_confirmed ||
+    registry[far_index].cycle_id!=cycle_id || registry[small_index].cycle_id!=cycle_id ||
+    registry[far_index].generation!=generation || registry[small_index].generation!=generation ||
+    registry[far_index].role!=CT_ROLE_FAR_BIG_TO_CLOSE ||
+    registry[small_index].role!=CT_ROLE_NEAR_SMALL_TO_CLOSE ||
+    registry[far_index].current_ticket==0 || registry[small_index].current_ticket==0 ||
+    registry[far_index].current_ticket==registry[small_index].current_ticket)
+    return false;
+
+ return CT_BuildRotationPlan(direction,stop_lot,limit_lot,next_level,target_point,
+                             registry[far_index].current_ticket,
+                             registry[small_index].current_ticket,p);
 }
 
 #endif
