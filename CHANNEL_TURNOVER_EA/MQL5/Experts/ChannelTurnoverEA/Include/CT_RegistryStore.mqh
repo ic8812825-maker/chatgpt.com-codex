@@ -42,7 +42,8 @@ bool CT_RegistryStoreValidate(const CT_LogicalPosition &items[],
 {
    for(int i=0;i<ArraySize(items);i++)
    {
-      CT_LogicalPosition r;\n      r=items[i];
+      CT_LogicalPosition r;
+      r=items[i];
       if(!CT_RegistryStoreSafeId(r.logical_id) || r.cycle_id<0 || r.generation<0 ||
          r.origin_point<1 || r.open_point<1 || !CT_RegistryValidRole(r.role) ||
          r.direction==CT_DIRECTION_NONE || r.position_identifier==0 ||
