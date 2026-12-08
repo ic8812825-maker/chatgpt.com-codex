@@ -106,3 +106,66 @@ RegistryStore записывает slot и затем меняет один Glob
 ## 7. Итог исходного аудита
 
 **Блокирующие дефекты подтверждены.** Два буквальных `\\n` делают текущие исходники синтаксически некорректными. Кроме того, текущий checkpoint не владеет коллекциями, а Tracker/Rebuild не имеют runtime owner в EA. До реализации Writer эти несоответствия должны быть устранены явно; нельзя выдавать счётчики/искусственные пустые структуры за полное восстановление.
+
+
+---
+
+## 8. Повторный аудит фактического результата на HEAD c6ce7c3856dd87918e50e034b567a1e4f847498a
+
+**Проверка выполнена:** 2026-12-08.  
+**Фактический удалённый HEAD `work`:** `c6ce7c3856dd87918e50e034b567a1e4f847498a`.  
+**Compare от исходной контрольной точки `a5b6872e06f0f1dabc0df6111b0d4855ee83f0f3`:** 45 commits ahead, 0 behind, 16 changed paths; все 16 путей находятся внутри `CHANNEL_TURNOVER_EA/`.  
+**Ограничение проверки:** удалённая ветка и GitHub contents проверены. Локальный checkout/status и равенство локального `HEAD` с `origin/work` недоступны и не заявляются.
+
+### 8.1. Что фактически добавлено
+
+- `CT_SystemCheckpoint` теперь владеет Registry, ticket history, deals и pending events; содержит controller, tracker, rebuild и sequence поля.
+- Serializer/Deserializer реализованы явным полевым token stream с UTF-8 hex для строк и CRC.
+- Writer/Loader используют два data slot и два соответствующих commit-файла, read-back и staging.
+- EA вызывает checkpoint load/write в OnInit, OnTradeTransaction, OnTick и OnDeinit.
+- Legacy RegistryStore/StateStore Save не обнаружены в новых основных lifecycle-путях; StateStore load исключён из ControllerInit, legacy load оставлен для обнаружения старых данных.
+- EventJournal обнаруживает конфликт повторного pending DEAL_TICKET по доступным полям.
+
+### 8.2. Блокирующие дефекты фактической реализации
+
+**AUD-7 — отсутствует обработка и replay pending events.**  
+В `OnTradeTransaction` событие регистрируется и сразу переводит Controller в `CT_STATE_ERROR_RECOVERY`; затем выполняется запись checkpoint с pending event. Экономические/системные эффекты события не применяются. При следующем запуске `CT_ReconcileStagedCheckpoint` отклоняет checkpoint, если `ArraySize(cp.events)>0`, с причиной «replay/reconciliation not yet implemented». Следовательно, штатное попадание релевантного события в журнал создаёт checkpoint, который Loader может прочитать, но EA не может восстановить и продолжить. Это не durable event processing и не удовлетворяет P0-5/P0-6.
+
+**AUD-8 — durable acknowledgement не связан с commit.**  
+`CT_EventJournalMarkCommittedThrough` существует, но вызовов в lifecycle нет. В checkpoint сохраняется прежний `event_committed_sequence`, pending очередь не переводится в committed ledger, а уже подтверждённые DEAL_TICKET не имеют постоянного dedup ledger. Повтор после перезапуска не закрыт.
+
+**AUD-9 — staged install не является транзакционным.**  
+`CT_InstallSystemCheckpoint` сначала изменяет рабочие Registry/ticket/deals и глобальные Tracker/Rebuild/Controller, а `CT_EventJournalRestore` вызывает после этих изменений. Если restore вернёт false, рабочие подсистемы уже частично заменены. Это нарушает требование «проверить всё до изменения рабочих структур». Блокировка Controller снижает риск запуска, но не превращает частичное применение в атомарную установку.
+
+**AUD-10 — согласованность snapshot не доказана полным revision protocol.**  
+`CT_BuildSystemCheckpoint` сравнивает `g_runtime_revision` до/после копирования, однако корректность этой проверки зависит от увеличения revision при каждом изменении каждого источника. Текущие lifecycle-пути не предоставляют полного инкапсулированного mutation protocol для Registry, Tracker, Rebuild, Controller и EventJournal. Сам по себе счётчик без обязательного охвата всех mutation sites не доказывает согласованный снимок.
+
+**AUD-11 — фактические runtime Tracker/Rebuild остаются idle-only.**  
+EA инициализирует `g_tracker` и `g_rebuild` пустыми в OnInit. В текущем scaffold не найден полноценный runtime pipeline, который меняет их через события и восстанавливает активные операции. Сериализация структур существует, но активное состояние подсистем в жизненном цикле не ведётся. Поэтому наличие полей в checkpoint не означает, что весь реальный state этих подсистем охвачен.
+
+**AUD-12 — round-trip тесты не доказывают требуемый disk round-trip всех коллекций.**  
+RoundTrip self-test проверяет Serialize/Deserialize полного fixture, но сравнивает лишь выбранные поля, а не все поля всех коллекций. Storage self-test вызывает production Writer/Loader, но использует пустой checkpoint. Сквозной тест непустого checkpoint через Serialize → Write → Read → Deserialize → Validate с полным сравнением отсутствует.
+
+**AUD-13 — fault-injection матрица не реализована.**  
+В storage self-test присутствуют две записи, проверка выбора последнего поколения, повреждение payload нового слота и повреждение второго payload. Не обнаружены исполняемые сценарии для повреждения commit record, прерывания на каждом шаге writer, двух последовательных отказов, повторов событий после рестарта, сбоя между effects/checkpoint/ack и остальные 30+10 сценариев. Документ корректно указывает NOT RUN, но критерий P0-8 не выполнен.
+
+**AUD-14 — in-memory и hardware guarantees не доказаны.**  
+MQL5/MT5 compile и исполнение self-tests не подтверждены. Чистота локального дерева недоступна. Ни `FileFlush`, ни read-back сами по себе не доказывают сохранность при потере питания или повреждении файловой системы.
+
+### 8.3. Порядок подсистем хранения
+
+| Подсистема | Снимок в SystemCheckpoint | Фактическое состояние lifecycle | Вердикт |
+|---|---|---|---|
+| PositionRegistry | Registry + ticket history arrays | Копируется из runtime globals; reconciliation обновляет Registry | PARTIAL |
+| RegistryStore | Данные дублируются в Registry/ticket history | Legacy load только для detection; новые Save-вызовы в lifecycle не обнаружены | PARTIAL |
+| ExecutionTracker | CT_TrackedPair + deals | Глобальный объект инициализируется idle; активный runtime pipeline не найден | PARTIAL |
+| RebuildProtocol | CT_RebuildRecord | Глобальный объект инициализируется idle; активный runtime pipeline не найден | PARTIAL |
+| StateStore | Controller state/cycle/generation/points/evidence | StateStore load исключён из ControllerInit; legacy load только для detection | PARTIAL |
+| EventJournal | pending events + next/committed sequence | Pending события пишутся, но replay и durable ack отсутствуют | FAIL |
+| Account/position book | Не является источником долговременной истины | Читается заново для reconciliation | PARTIAL |
+
+### 8.4. Решение по порядку выполнения
+
+Аудит останавливается на Этапе 1. Не следует расширять Serializer/Writer/Loader или добавлять новые тестовые заглушки до исправления AUD-7…AUD-11: без определённой семантики обработки pending events и полного runtime ownership нельзя корректно доказать, что сохраняется и восстанавливается фактическое состояние всей системы. Следующий безопасный шаг — сначала определить и реализовать полный event processing/replay + durable acknowledgement transaction и изолированный staged install, не включая реальную торговлю. После этого можно продолжать сквозные испытания.
+
+**Вердикт повторного аудита:** PARTIAL; ТЗ №1A-7 не выполнено и не принято. P0-5 и P0-6 имеют блокирующие функциональные пробелы; P0-8 не реализован/не запускался. MetaEditor/MT5: NOT RUN.
