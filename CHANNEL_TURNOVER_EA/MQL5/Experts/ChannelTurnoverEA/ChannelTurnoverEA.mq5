@@ -33,7 +33,6 @@ CT_PendingRecord g_pending[];
 CT_LogicalPosition g_registry[];
 CT_RegistryTicketHistory g_ticket_history[];
 CT_RegistryConflict g_registry_conflicts[];
-bool g_registry_store_loaded=false;
 bool g_registry_session_valid=false;
 int OnInit()
 {
@@ -79,7 +78,6 @@ int OnInit()
   CT_LogBlock("Init","Logical registry and live position snapshot conflict; no role inference permitted.");
   return INIT_SUCCEEDED;
  }
- g_registry_session_valid=true;
  g_registry_session_valid=true;
  CT_LogState("Init",g_controller.state,"Research-only controller initialized; no trade operations are available.");
  return INIT_SUCCEEDED;
