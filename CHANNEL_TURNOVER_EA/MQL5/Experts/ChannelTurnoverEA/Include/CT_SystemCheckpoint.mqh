@@ -241,4 +241,22 @@ bool CT_SystemCheckpointCopyEvents(const CT_EventRecord &src[],CT_EventRecord &d
    for(int i=0;i<n;i++) dst[i]=src[i];
    return true;
 }
+
+bool CT_SystemCheckpointCopy(const CT_SystemCheckpoint &src,CT_SystemCheckpoint &dst)
+{
+   dst.schema_version=src.schema_version; dst.sequence=src.sequence;
+   dst.generation=src.generation; dst.checkpoint_id=src.checkpoint_id;
+   dst.symbol=src.symbol; dst.magic=src.magic; dst.account_login=src.account_login;
+   dst.account_server=src.account_server; dst.account_company=src.account_company;
+   dst.created_at=src.created_at; dst.controller_state=src.controller_state;
+   dst.cycle_id=src.cycle_id; dst.t1=src.t1; dst.t2=src.t2; dst.t3=src.t3;
+   dst.t2_evidence=src.t2_evidence; dst.role_decision_approved=src.role_decision_approved;
+   dst.tracker=src.tracker; dst.rebuild=src.rebuild;
+   dst.event_next_sequence=src.event_next_sequence;
+   dst.event_committed_sequence=src.event_committed_sequence;
+   return CT_SystemCheckpointCopyArray(src.registry,dst.registry) &&
+          CT_SystemCheckpointCopyTickets(src.ticket_history,dst.ticket_history) &&
+          CT_SystemCheckpointCopyDeals(src.deals,dst.deals) &&
+          CT_SystemCheckpointCopyEvents(src.events,dst.events);
+}
 #endif
