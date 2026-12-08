@@ -78,6 +78,18 @@ double CTN_OrderFilledVolume(const ulong order_ticket)
    return volume;
 }
 
+bool CTN_OrderBelongsToStrategy(const ulong order_ticket,
+                                  const string symbol,const ulong magic)
+{
+   if(order_ticket==0) return false;
+   if(OrderSelect(order_ticket))
+      return (OrderGetString(ORDER_SYMBOL)==symbol &&
+              (ulong)OrderGetInteger(ORDER_MAGIC)==magic);
+   if(!HistoryOrderSelect(order_ticket)) return false;
+   return (HistoryOrderGetString(order_ticket,ORDER_SYMBOL)==symbol &&
+           (ulong)HistoryOrderGetInteger(order_ticket,ORDER_MAGIC)==magic);
+}
+
 bool CTN_OrderIsFullyFilled(const ulong order_ticket,const double expected_volume,
                             const string symbol)
 {
