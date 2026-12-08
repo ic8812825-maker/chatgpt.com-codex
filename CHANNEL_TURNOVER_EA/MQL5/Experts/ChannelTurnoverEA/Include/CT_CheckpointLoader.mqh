@@ -33,11 +33,14 @@ bool CT_CP_WriteBytes(const string filename,const string value)
    int count=n-1;
    int h=FileOpen(filename,FILE_WRITE|FILE_BIN|FILE_COMMON);
    if(h==INVALID_HANDLE) return false;
+   ResetLastError();
    uint written=FileWriteArray(h,bytes,0,count);
+   int write_error=GetLastError();
+   ResetLastError();
    FileFlush(h);
-   bool flush_ok=(GetLastError()==0);
+   int flush_error=GetLastError();
    FileClose(h);
-   return (written==(uint)count && flush_ok);
+   return (written==(uint)count && write_error==0 && flush_error==0);
 }
 bool CT_CP_ReadBytes(const string filename,string &value)
 {
