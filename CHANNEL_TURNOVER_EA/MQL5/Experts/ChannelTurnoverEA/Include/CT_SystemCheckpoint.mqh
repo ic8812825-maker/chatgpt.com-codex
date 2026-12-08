@@ -71,6 +71,10 @@ bool CT_SystemCheckpointValidate(const CT_SystemCheckpoint &cp)
       cp.generation<0 || cp.cycle_id<0 || cp.checkpoint_id=="" ||
       cp.symbol=="" || cp.magic==0 || cp.account_login<=0 ||
       cp.account_server=="" ||
+      StringLen(cp.checkpoint_id)>128 || StringLen(cp.symbol)>128 ||
+      StringLen(cp.account_server)>256 || StringLen(cp.account_company)>256 ||
+      StringLen(cp.tracker.pair_id)>256 ||
+      cp.created_at<=0 ||
       cp.controller_state<CT_STATE_IDLE || cp.controller_state>CT_STATE_ERROR_RECOVERY ||
       !CT_SystemCheckpointSafeNumber(cp.t1) ||
       !CT_SystemCheckpointSafeNumber(cp.t2) ||
@@ -110,8 +114,11 @@ bool CT_SystemCheckpointValidate(const CT_SystemCheckpoint &cp)
          h.previous_ticket==0 || h.current_ticket==0 ||
          h.previous_ticket==h.current_ticket) return false;
       for(int j=i+1;j<nt;j++)
-         if(h.logical_id==cp.ticket_history[j].logical_id &&
-            h.current_ticket!=cp.ticket_history[j].previous_ticket) return false;
+         if(h.logical_id==cp.ticket_history[j].logical_id)
+         {
+            if(h.current_ticket!=cp.ticket_history[j].previous_ticket) return false;
+            break;
+         }
    }
 
    bool tracker_idle=(cp.tracker.pair_id=="");
@@ -124,6 +131,7 @@ bool CT_SystemCheckpointValidate(const CT_SystemCheckpoint &cp)
            !CT_SystemCheckpointValidateLeg(cp.tracker.limit_leg)) return false;
 
    double stop_volume=0.0,limit_volume=0.0;
+   int stop_deals=0,limit_deals=0;
    for(int i=0;i<nd;i++)
    {
       CT_TrackedDeal d;
@@ -133,16 +141,16 @@ bool CT_SystemCheckpointValidate(const CT_SystemCheckpoint &cp)
       for(int j=i+1;j<nd;j++)
          if(d.deal_ticket==cp.deals[j].deal_ticket) return false;
       if(tracker_idle) return false;
-      if(d.order_ticket==cp.tracker.stop_leg.order_ticket) stop_volume+=d.volume;
-      else if(d.order_ticket==cp.tracker.limit_leg.order_ticket) limit_volume+=d.volume;
+      if(d.order_ticket==cp.tracker.stop_leg.order_ticket) {stop_volume+=d.volume;stop_deals++;}
+      else if(d.order_ticket==cp.tracker.limit_leg.order_ticket) {limit_volume+=d.volume;limit_deals++;}
       else return false;
    }
    if(!tracker_idle &&
       (MathAbs(stop_volume-cp.tracker.stop_leg.filled_volume)>1e-8 ||
        MathAbs(limit_volume-cp.tracker.limit_leg.filled_volume)>1e-8)) return false;
    if(!tracker_idle &&
-      (cp.tracker.stop_leg.deals_count!=0 && cp.tracker.stop_leg.deals_count!=nd &&
-       cp.tracker.limit_leg.deals_count!=0)) return false;
+      (cp.tracker.stop_leg.deals_count!=stop_deals ||
+       cp.tracker.limit_leg.deals_count!=limit_deals)) return false;
 
    if(cp.rebuild.stage<CT_REBUILD_IDLE || cp.rebuild.stage>CT_REBUILD_RECOVERY)
       return false;
@@ -171,11 +179,18 @@ bool CT_SystemCheckpointValidate(const CT_SystemCheckpoint &cp)
       CT_EventRecord e;
       e=cp.events[i];
       if(e.sequence!=expected || e.key==0 || e.kind<=CT_EVENT_NONE ||
-         e.kind>CT_EVENT_POSITION) return false;
-      if(e.kind==CT_EVENT_DEAL_ADD)
-         for(int j=i+1;j<ne;j++)
-            if(cp.events[j].kind==CT_EVENT_DEAL_ADD &&
-               cp.events[j].deal_ticket==e.deal_ticket) return false;
+         e.kind>CT_EVENT_POSITION || e.time_msc<0) return false;
+      if(e.kind==CT_EVENT_DEAL_ADD && (e.deal_ticket==0 || e.key!=e.deal_ticket)) return false;
+      if((e.kind==CT_EVENT_ORDER_ADD || e.kind==CT_EVENT_ORDER_UPDATE ||
+          e.kind==CT_EVENT_ORDER_DELETE) && (e.order_ticket==0 || e.key!=e.order_ticket)) return false;
+      if(e.kind==CT_EVENT_POSITION && (e.position_ticket==0 || e.key!=e.position_ticket)) return false;
+      for(int j=i+1;j<ne;j++)
+      {
+         if(e.kind==CT_EVENT_DEAL_ADD && cp.events[j].kind==CT_EVENT_DEAL_ADD &&
+            cp.events[j].deal_ticket==e.deal_ticket) return false;
+         if(e.kind==cp.events[j].kind && e.key==cp.events[j].key &&
+            e.time_msc==cp.events[j].time_msc) return false;
+      }
       expected++;
    }
    if(expected!=cp.event_next_sequence) return false;
