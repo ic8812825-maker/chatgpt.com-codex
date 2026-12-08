@@ -68,5 +68,24 @@ void OnStart()
    Check(!CT_RegistryReconcileSnapshot(registry,server,ticket_history,conflicts,0.00001),
          "missing active logical position rejected");
 
+   CT_LogicalPosition role_book[];
+   ArrayResize(role_book,3);
+   MakeLogical(role_book[0],"SURVIVOR",7101,9101);
+   MakeLogical(role_book[1],"FAR-BIG",7102,9102);
+   MakeLogical(role_book[2],"NEAR-SMALL",7103,9103);
+   role_book[0].survivor=true; role_book[0].role=CT_ROLE_SURVIVOR;
+   role_book[0].generation=1;
+   role_book[1].role=CT_ROLE_FAR_BIG_TO_CLOSE; role_book[1].generation=2;
+   role_book[2].role=CT_ROLE_NEAR_SMALL_TO_CLOSE; role_book[2].generation=2;
+   string far_id="",small_id="";
+   Check(CT_RegistryResolveRoles(role_book,1,2,"SURVIVOR",far_id,small_id) &&
+         far_id=="FAR-BIG" && small_id=="NEAR-SMALL",
+         "three exact active roles resolve by explicit logical identity");
+   ArrayResize(role_book,4);
+   MakeLogical(role_book[3],"EXTRA",7104,9104);
+   role_book[3].role=CT_ROLE_NEW_MAIN; role_book[3].generation=2;
+   Check(!CT_RegistryResolveRoles(role_book,1,2,"SURVIVOR",far_id,small_id),
+         "role resolution rejects an extra active position in the cycle");
+
    PrintFormat("CT Registry self-test: PASS=%d FAIL=%d",g_pass,g_fail);
 }
