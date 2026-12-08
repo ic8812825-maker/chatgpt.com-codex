@@ -81,7 +81,7 @@ bool CT_SystemCheckpointValidate(const CT_SystemCheckpoint &cp,
    // Registry identities and active/closed representation.
    for(int i=0;i<ArraySize(registry);i++)
    {
-      const CT_LogicalPosition &r=registry[i];
+      CT_LogicalPosition r;\n      r=registry[i];
       if(r.logical_id=="" || r.position_identifier==0 || !r.identity_confirmed ||
          r.cycle_id<0 || r.generation<0 || !CT_RegistryValidRole(r.role) ||
          r.direction==CT_DIRECTION_NONE || !CT_SystemCheckpointSafeNumber(r.initial_volume) ||
