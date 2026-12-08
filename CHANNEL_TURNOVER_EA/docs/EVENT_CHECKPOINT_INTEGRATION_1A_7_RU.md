@@ -7,6 +7,7 @@
 - Writer сохраняет pending event и аварийное состояние в одном SystemCheckpoint.
 - Если запись не подтверждена, событие остаётся только volatile и логируется как недолговечное.
 - Отдельного Global Variable dedup marker нет.
+- Повторный pending DEAL_TICKET с идентичным содержимым распознаётся как duplicate; тот же ticket с отличающимися order/position/time полями переводит журнал в degraded, а контроллер — в ERROR_RECOVERY.
 
 Не реализовано:
 - Callback не применяет события к Registry/Tracker/Rebuild/Controller и не имеет законченного идемпотентного replay pipeline.
