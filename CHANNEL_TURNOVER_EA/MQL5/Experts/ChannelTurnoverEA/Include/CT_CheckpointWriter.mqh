@@ -77,7 +77,6 @@ bool CT_CheckpointWrite(CT_SystemCheckpoint &candidate,string &reason)
       confirmed.sequence!=candidate.sequence)
    { reason="Full committed generation verification failed."; g_ct_checkpoint_writer_busy=false; return false; }
 
-   candidate=confirmed;
    reason=StringFormat("Committed and read-back verified generation %d sequence %I64u in slot %d.",
                        candidate.generation,candidate.sequence,target_slot);
    g_ct_checkpoint_writer_busy=false;
