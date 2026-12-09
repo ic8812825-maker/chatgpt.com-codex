@@ -54,6 +54,40 @@ bool CTN_CloseIdentifier(CTrade &trade,const string symbol,
    return (CTN_FindPositionTicketByIdentifier(symbol,magic,position_id)==0);
 }
 
+// До закрытия старых позиций проверяет, что новый POSITION_IDENTIFIER
+// действительно создан нужным ордером и имеет ожидаемые направление и объём.
+bool CTN_RotationPositionMatchesOrder(const string symbol,const ulong magic,
+                                      const ulong position_id,const ulong order_ticket,
+                                      const double expected_volume,
+                                      const double volume_step)
+{
+   if(position_id==0 || order_ticket==0 || expected_volume<=0.0) return false;
+   ulong position_ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
+   if(position_ticket==0 || !PositionSelectByTicket(position_ticket)) return false;
+   if(PositionGetString(POSITION_SYMBOL)!=symbol ||
+      (ulong)PositionGetInteger(POSITION_MAGIC)!=magic) return false;
+
+   ENUM_ORDER_TYPE order_type=(ENUM_ORDER_TYPE)-1;
+   if(OrderSelect(order_ticket))
+      order_type=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+   else if(HistoryOrderSelect(order_ticket))
+      order_type=(ENUM_ORDER_TYPE)HistoryOrderGetInteger(order_ticket,ORDER_TYPE);
+   else
+      return false;
+
+   ENUM_POSITION_TYPE expected_type;
+   if(order_type==ORDER_TYPE_BUY_STOP || order_type==ORDER_TYPE_BUY_LIMIT)
+      expected_type=POSITION_TYPE_BUY;
+   else if(order_type==ORDER_TYPE_SELL_STOP || order_type==ORDER_TYPE_SELL_LIMIT)
+      expected_type=POSITION_TYPE_SELL;
+   else
+      return false;
+
+   double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
+   return ((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)==expected_type &&
+           MathAbs(PositionGetDouble(POSITION_VOLUME)-expected_volume)<=tolerance);
+}
+
 // Вызывается только после полного исполнения обеих заявок очередной точки.
 // Старые BIG и SMALL закрываются; старый INITIAL_SURVIVOR сохраняется.
 // Новые роли регистрируются лишь после подтверждения конечной тройки.
@@ -96,10 +130,37 @@ bool CTN_ExecutePositionRotation(CTrade &trade,
    int positions_before=CTN_CountStrategyPositions(symbol,magic);
    if(positions_before<3 || positions_before>5) return false;
 
+   double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
+   ulong old_big_ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,old_big_id);
+   ulong old_small_ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,old_small_id);
+
+   // До любого закрытия проверяем обе новые позиции по исходным ордерам,
+   // включая направление и полный фактический объём.
+   if(!CTN_RotationPositionMatchesOrder(symbol,magic,new_big_id,new_big_order,
+                                         expected_big,volume_step) ||
+      !CTN_RotationPositionMatchesOrder(symbol,magic,new_small_id,new_small_order,
+                                         expected_small,volume_step))
+      return false;
+
+   // Старые позиции закрываются только если их объёмы соответствуют ролям.
+   // Уже закрытая позиция допустима при повторном входе после сбоя.
+   if(old_big_ticket!=0)
+   {
+      if(!PositionSelectByTicket(old_big_ticket) ||
+         MathAbs(PositionGetDouble(POSITION_VOLUME)-expected_big)>tolerance)
+         return false;
+   }
+   if(old_small_ticket!=0)
+   {
+      if(!PositionSelectByTicket(old_small_ticket) ||
+         MathAbs(PositionGetDouble(POSITION_VOLUME)-expected_small)>tolerance)
+         return false;
+   }
+
    // Не закрываем по ticket-порядку или PnL: используем только сохранённые IDs.
    // Если одна из старых позиций уже закрыта, пропускаем её — это делает шаг
    // повторяемым после сбоя между двумя закрытиями или после перезапуска.
-   if(CTN_FindPositionTicketByIdentifier(symbol,magic,old_big_id)!=0 &&
+   if(old_big_ticket!=0 &&
       !CTN_CloseIdentifier(trade,symbol,magic,old_big_id)) return false;
    if(CTN_FindPositionTicketByIdentifier(symbol,magic,old_small_id)!=0 &&
       !CTN_CloseIdentifier(trade,symbol,magic,old_small_id)) return false;
@@ -108,11 +169,6 @@ bool CTN_ExecutePositionRotation(CTrade &trade,
    if(CTN_FindPositionTicketByIdentifier(symbol,magic,survivor_id)==0 ||
       CTN_FindPositionTicketByIdentifier(symbol,magic,new_big_id)==0 ||
       CTN_FindPositionTicketByIdentifier(symbol,magic,new_small_id)==0)
-      return false;
-
-   double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
-   if(MathAbs(CTN_PositionVolumeByIdentifier(symbol,magic,new_big_id)-expected_big)>tolerance ||
-      MathAbs(CTN_PositionVolumeByIdentifier(symbol,magic,new_small_id)-expected_small)>tolerance)
       return false;
 
    int next_generation=current_generation+1;
