@@ -1031,14 +1031,21 @@ bool CTN_ValidateLivePointPositionSet(const int generation,
 
    if(old_big_ticket!=0)
    {
-      if(!PositionSelectByTicket(old_big_ticket) ||
-         MathAbs(PositionGetDouble(POSITION_VOLUME)-big_expected)>tolerance)
+      if(!PositionSelectByTicket(old_big_ticket)) return false;
+      double remaining_big=PositionGetDouble(POSITION_VOLUME);
+      // До полного исполнения обеих заявок ротация ещё не разрешена:
+      // старая позиция должна сохранять исходный объём. После полного
+      // исполнения допускаем только частично закрытый остаток того же ID.
+      if(remaining_big<=tolerance || remaining_big>big_expected+tolerance ||
+         (!both_orders_filled && MathAbs(remaining_big-big_expected)>tolerance))
          return false;
    }
    if(old_small_ticket!=0)
    {
-      if(!PositionSelectByTicket(old_small_ticket) ||
-         MathAbs(PositionGetDouble(POSITION_VOLUME)-small_expected)>tolerance)
+      if(!PositionSelectByTicket(old_small_ticket)) return false;
+      double remaining_small=PositionGetDouble(POSITION_VOLUME);
+      if(remaining_small<=tolerance || remaining_small>small_expected+tolerance ||
+         (!both_orders_filled && MathAbs(remaining_small-small_expected)>tolerance))
          return false;
    }
 
