@@ -195,7 +195,9 @@ bool CTN_StoreT2LosingIdentifier(const ulong magic,const string symbol,
 {
    if(position_id==0) return false;
    string key=CTN_T2LosingIdentifierPrefix(magic,symbol)+StringFormat("%I64u",position_id);
-   return GlobalVariableSet(key,1.0)>0;
+   if(StringLen(key)>63 || GlobalVariableSet(key,1.0)==0) return false;
+   GlobalVariablesFlush();
+   return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
 }
 
 ulong CTN_LoadT2LosingIdentifier(const ulong magic,const string symbol)
