@@ -766,15 +766,26 @@ bool CTN_ValidateT1PendingPlan()
 
 bool CTN_ValidateInitialLockState()
 {
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+
    if(first_boundary==BOUNDARY_NONE)
    {
       ulong buy_ticket=CTN_FindPositionByComment(_Symbol,InstanceMagic(),TAG_INITIAL_BUY);
       ulong sell_ticket=CTN_FindPositionByComment(_Symbol,InstanceMagic(),TAG_INITIAL_SELL);
       if(buy_ticket==0 || sell_ticket==0 || buy_ticket==sell_ticket) return false;
-      if(!PositionSelectByTicket(buy_ticket) || !PositionSelectByTicket(sell_ticket)) return false;
-      double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
-      double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
-      return (MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,InitialSellLots))<=tolerance);
+
+      if(!PositionSelectByTicket(buy_ticket) ||
+         (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)!=POSITION_TYPE_BUY ||
+         MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,InitialBuyLots))>tolerance)
+         return false;
+
+      if(!PositionSelectByTicket(sell_ticket) ||
+         (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)!=POSITION_TYPE_SELL ||
+         MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,InitialSellLots))>tolerance)
+         return false;
+
+      return true;
    }
 
    string survivor_comment=(first_boundary==BOUNDARY_UP ? TAG_INITIAL_BUY : TAG_INITIAL_SELL);
@@ -782,124 +793,31 @@ bool CTN_ValidateInitialLockState()
    ulong survivor_ticket=CTN_FindPositionByComment(_Symbol,InstanceMagic(),survivor_comment);
    if(survivor_ticket==0 || !PositionSelectByTicket(survivor_ticket)) return false;
 
-   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
-   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   ENUM_POSITION_TYPE survivor_type=(first_boundary==BOUNDARY_UP ? POSITION_TYPE_BUY : POSITION_TYPE_SELL);
    double survivor_lots=(first_boundary==BOUNDARY_UP ? InitialBuyLots : InitialSellLots);
-   if(MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,survivor_lots))>tolerance)
+   if((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)!=survivor_type ||
+      MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,survivor_lots))>tolerance)
       return false;
 
    ulong losing_id=CTN_LoadT2LosingIdentifier(InstanceMagic(),_Symbol);
+   double losing_lots=(first_boundary==BOUNDARY_UP ? InitialSellLots : InitialBuyLots);
+   ENUM_POSITION_TYPE losing_type=(first_boundary==BOUNDARY_UP ? POSITION_TYPE_SELL : POSITION_TYPE_BUY);
    if(losing_id==0)
    {
       ulong losing_ticket=CTN_FindPositionByComment(_Symbol,InstanceMagic(),losing_comment);
       if(losing_ticket==0 || !PositionSelectByTicket(losing_ticket)) return false;
-      return (MathAbs(PositionGetDouble(POSITION_VOLUME)-
-                       CTN_NormalizeVolume(_Symbol,(first_boundary==BOUNDARY_UP ? InitialSellLots : InitialBuyLots)))<=tolerance);
+      return ((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)==losing_type &&
+              MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,losing_lots))<=tolerance);
    }
 
    ulong losing_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),losing_id);
    if(losing_ticket!=0)
    {
       if(!PositionSelectByTicket(losing_ticket)) return false;
-      return (MathAbs(PositionGetDouble(POSITION_VOLUME)-
-                       CTN_NormalizeVolume(_Symbol,(first_boundary==BOUNDARY_UP ? InitialSellLots : InitialBuyLots)))<=tolerance);
+      return ((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)==losing_type &&
+              MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,losing_lots))<=tolerance);
    }
    return CTN_PositionIdentifierHasExitDeal(losing_id);
-}
-
-bool CTN_ValidateLivePointPositionSet(const int generation,const ulong small_order,const ulong big_order)
-{
-   if(small_order==0 || big_order==0 || small_order==big_order) return false;
-
-   ulong survivor=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,generation,"INITIAL_SURVIVOR");
-   ulong old_big=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,generation,"BIG");
-   ulong old_small=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,generation,"SMALL");
-   if(survivor==0 || old_big==0 || old_small==0 ||
-      survivor==old_big || survivor==old_small || old_big==old_small)
-      return false;
-
-   ulong new_small=CTN_SinglePositionIdentifierForOrder(small_order);
-   ulong new_big=CTN_SinglePositionIdentifierForOrder(big_order);
-   if(new_small!=0 && (new_small==survivor || new_small==old_big || new_small==old_small)) return false;
-   if(new_big!=0 && (new_big==survivor || new_big==old_big || new_big==old_small || new_big==new_small)) return false;
-
-   double small_filled=CTN_OrderFilledVolume(small_order);
-   double big_filled=CTN_OrderFilledVolume(big_order);
-   if((small_filled>0.0 && new_small==0) || (big_filled>0.0 && new_big==0)) return false;
-   if((small_filled<=0.0 && new_small!=0) || (big_filled<=0.0 && new_big!=0)) return false;
-
-   bool old_big_live=(CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),old_big)!=0);
-   bool old_small_live=(CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),old_small)!=0);
-   bool new_pair_filled=(CTN_OrderIsFullyFilled(small_order,CTN_NormalizeVolume(_Symbol,ContinuationLots),_Symbol) &&
-                         CTN_OrderIsFullyFilled(big_order,CTN_NormalizeVolume(_Symbol,ReversalLots),_Symbol));
-
-   // До полного исполнения новой пары старые BIG и SMALL обязаны оставаться.
-   // После полного исполнения допускается возобновление ротации, если одно
-   // или оба старых закрытия уже прошли до перезапуска терминала.
-   if((!old_big_live || !old_small_live) && !new_pair_filled) return false;
-   if(!old_big_live && !CTN_PositionIdentifierHasExitDeal(old_big)) return false;
-   if(!old_small_live && !CTN_PositionIdentifierHasExitDeal(old_small)) return false;
-
-   if(CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),survivor)==0)
-      return false;
-   if(new_small!=0 && CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),new_small)==0) return false;
-   if(new_big!=0 && CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),new_big)==0) return false;
-
-   int expected_positions=1+(old_big_live ? 1 : 0)+(old_small_live ? 1 : 0)+
-                          (new_small!=0 ? 1 : 0)+(new_big!=0 ? 1 : 0);
-   if(CTN_CountStrategyPositions(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol))!=expected_positions)
-      return false;
-
-   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
-   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
-   if(MathAbs(CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),survivor)-
-              CTN_NormalizeVolume(_Symbol,InitialBuyLots))>tolerance) return false;
-   if(old_big_live &&
-      MathAbs(CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),old_big)-
-              CTN_NormalizeVolume(_Symbol,ReversalLots))>tolerance) return false;
-   if(old_small_live &&
-      MathAbs(CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),old_small)-
-              CTN_NormalizeVolume(_Symbol,ContinuationLots))>tolerance) return false;
-   if(new_big!=0 &&
-      MathAbs(CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),new_big)-
-              CTN_NormalizeVolume(_Symbol,ReversalLots))>tolerance) return false;
-   if(new_small!=0 &&
-      MathAbs(CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),new_small)-
-              CTN_NormalizeVolume(_Symbol,ContinuationLots))>tolerance) return false;
-
-   return true;
-}
-
-bool CTN_ValidatePositionBookGeneration(const int generation,const int maximum_positions)
-{
-   if(generation<2 || maximum_positions<3 || maximum_positions>5) return false;
-
-   ulong survivor=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,generation,"INITIAL_SURVIVOR");
-   ulong big=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,generation,"BIG");
-   ulong small=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,generation,"SMALL");
-   if(survivor==0 || big==0 || small==0 ||
-      survivor==big || survivor==small || big==small)
-      return false;
-
-   int count=CTN_CountStrategyPositions(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol));
-   if(count<3 || count>maximum_positions) return false;
-
-   if(CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),survivor)==0 ||
-      CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),big)==0 ||
-      CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),small)==0)
-      return false;
-
-   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
-   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
-   double survivor_volume=CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),survivor);
-   double big_volume=CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),big);
-   double small_volume=CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),small);
-   if(MathAbs(survivor_volume-CTN_NormalizeVolume(_Symbol,InitialBuyLots))>tolerance ||
-      MathAbs(big_volume-CTN_NormalizeVolume(_Symbol,ReversalLots))>tolerance ||
-      MathAbs(small_volume-CTN_NormalizeVolume(_Symbol,ContinuationLots))>tolerance)
-      return false;
-
-   return true;
 }
 
 int OnInit()
