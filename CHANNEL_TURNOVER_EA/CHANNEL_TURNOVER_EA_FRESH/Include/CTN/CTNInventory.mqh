@@ -15,10 +15,29 @@ uint CTN_KeyHash(const string value)
    return hash;
 }
 
+// Второй независимый 32-битный отпечаток снижает риск совпадения ключей
+// разных symbol/tag/role при хранении в Global Variables терминала.
+uint CTN_KeyHashSecondary(const string value)
+{
+   uint hash=(uint)2654435769;
+   for(int i=0;i<StringLen(value);++i)
+   {
+      hash^=(uint)StringGetCharacter(value,i);
+      hash*=(uint)2246822519;
+   }
+   if(hash==0) hash=1;
+   return hash;
+}
+
+string CTN_KeyFingerprint(const string value)
+{
+   return StringFormat("%u.%u",CTN_KeyHash(value),CTN_KeyHashSecondary(value));
+}
+
 string CTN_OrderTicketPrefix(const ulong magic,const string symbol,const string tag)
 {
-   uint identity=CTN_KeyHash(symbol+"|"+tag);
-   return StringFormat("CTN.O.%I64u.%u.",magic,identity);
+   string identity=CTN_KeyFingerprint(symbol+"|"+tag);
+   return StringFormat("CTN.O.%I64u.%s.",magic,identity);
 }
 
 string CTN_LegacyOrderTicketPrefix(const ulong magic,const string symbol,const string tag)
