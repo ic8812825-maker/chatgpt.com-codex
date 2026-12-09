@@ -1100,6 +1100,20 @@ bool CTN_ValidateInitialLockState()
 
 int OnInit()
 {
+   // Не допускаем молчаливого выбора ветви CONTINUATION при некорректном
+   // числовом значении enum, переданном через set-файл/параметры терминала.
+   if(ChannelStep<=0.0 ||
+      CTN_NormalizeVolume(_Symbol,InitialBuyLots)<=0.0 ||
+      CTN_NormalizeVolume(_Symbol,InitialSellLots)<=0.0 ||
+      CTN_NormalizeVolume(_Symbol,ContinuationLots)<=0.0 ||
+      CTN_NormalizeVolume(_Symbol,ReversalLots)<=0.0 ||
+      (int)T3Path<(int)T3_PATH_UNSELECTED ||
+      (int)T3Path>(int)T3_PATH_CONTINUATION)
+   {
+      Print("Некорректные параметры торговой системы: A, объёмы или T3Path. Инициализация запрещена.");
+      return INIT_PARAMETERS_INCORRECT;
+   }
+
    if(!AcquireInstanceLock())
       return INIT_FAILED;
 
