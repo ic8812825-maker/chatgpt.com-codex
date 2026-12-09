@@ -4,8 +4,14 @@
 // Флаг различает подтверждённое отсутствие событий и временную невозможность
 // прочитать историю. При неопределённости восстановление ждёт повторной сверки.
 bool g_ctn_history_access_uncertain=false;
-void CTN_ResetHistoryAccessStatus(){ g_ctn_history_access_uncertain=false; }
+bool g_ctn_order_inventory_ambiguous=false;
+void CTN_ResetHistoryAccessStatus()
+{
+   g_ctn_history_access_uncertain=false;
+   g_ctn_order_inventory_ambiguous=false;
+}
 bool CTN_HistoryAccessUncertain(){ return g_ctn_history_access_uncertain; }
+bool CTN_OrderInventoryAmbiguous(){ return g_ctn_order_inventory_ambiguous; }
 
 // Global Variables ограничивают имя 63 символами. Полные tag/symbol
 // поэтому хешируются, а 64-битный ticket остаётся точным десятичным суффиксом.
@@ -72,7 +78,11 @@ ulong CTN_FindOrderTicketByComment(const ulong magic,const string symbol,
       if(OrderGetString(ORDER_SYMBOL)!=symbol ||
          (ulong)OrderGetInteger(ORDER_MAGIC)!=magic ||
          OrderGetString(ORDER_COMMENT)!=comment) continue;
-      if(found!=0 && found!=ticket) return 0;
+      if(found!=0 && found!=ticket)
+      {
+         g_ctn_order_inventory_ambiguous=true;
+         return 0;
+      }
       found=ticket;
    }
 
@@ -109,7 +119,11 @@ ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag
          long parsed=StringToInteger(StringSubstr(name,prefix_len));
          if(parsed<=0) continue;
          ulong ticket=(ulong)parsed;
-         if(saved!=0 && saved!=ticket) return 0;
+         if(saved!=0 && saved!=ticket)
+         {
+            g_ctn_order_inventory_ambiguous=true;
+            return 0;
+         }
          saved=ticket;
       }
    }
@@ -118,8 +132,17 @@ ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag
    // восстанавливаем его по уникальному комментарию и фактическому журналу.
    // Несколько совпадений или недоступная история не дают права создавать новую заявку.
    ulong observed=CTN_FindOrderTicketByComment(magic,symbol,tag);
-   if(g_ctn_history_access_uncertain || observed==0) return 0;
-   if(saved!=0 && saved!=observed) return 0;
+   if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous) return 0;
+   if(observed==0)
+   {
+      if(saved!=0) g_ctn_history_access_uncertain=true;
+      return 0;
+   }
+   if(saved!=0 && saved!=observed)
+   {
+      g_ctn_order_inventory_ambiguous=true;
+      return 0;
+   }
    if(saved==0 && !CTN_StoreOrderTicket(magic,symbol,tag,observed))
       return 0;
    return observed;
