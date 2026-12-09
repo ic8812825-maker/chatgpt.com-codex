@@ -109,7 +109,11 @@ bool CTN_PositionExistsByComment(const string symbol,const ulong magic,
 double CTN_OrderFilledVolume(const ulong order_ticket)
 {
    if(order_ticket==0) return 0.0;
-   if(!HistorySelect(0,TimeCurrent())) return 0.0;
+   if(!HistorySelect(0,TimeCurrent()))
+   {
+      g_ctn_history_access_uncertain=true;
+      return 0.0;
+   }
 
    double volume=0.0;
    int total=HistoryDealsTotal();
@@ -166,7 +170,11 @@ bool CTN_OrderMatchesPlan(const ulong order_ticket,const string symbol,
    }
    else
    {
-      if(!HistoryOrderSelect(order_ticket)) return false;
+      if(!HistoryOrderSelect(order_ticket))
+      {
+         g_ctn_history_access_uncertain=true;
+         return false;
+      }
       actual_symbol=HistoryOrderGetString(order_ticket,ORDER_SYMBOL);
       actual_magic=(ulong)HistoryOrderGetInteger(order_ticket,ORDER_MAGIC);
       actual_type=(ENUM_ORDER_TYPE)HistoryOrderGetInteger(order_ticket,ORDER_TYPE);
@@ -253,7 +261,12 @@ bool CTN_OrderIsActive(const ulong order_ticket)
 
 bool CTN_OrderIsAlreadyCancelled(const ulong order_ticket)
 {
-   if(order_ticket==0 || !HistoryOrderSelect(order_ticket)) return false;
+   if(order_ticket==0) return false;
+   if(!HistoryOrderSelect(order_ticket))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
    ENUM_ORDER_STATE state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(order_ticket,ORDER_STATE);
    return (state==ORDER_STATE_CANCELED || state==ORDER_STATE_EXPIRED);
 }
