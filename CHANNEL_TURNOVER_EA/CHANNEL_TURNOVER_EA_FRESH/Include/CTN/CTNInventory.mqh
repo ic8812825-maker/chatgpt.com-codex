@@ -57,6 +57,19 @@ string CTN_LegacyOrderTicketPrefix(const ulong magic,const string symbol,const s
    return StringFormat("CTN.%I64u.%s.order.%s.",magic,symbol,tag);
 }
 
+string CTN_OrderIntentKey(const ulong magic,const string symbol,const string tag)
+{
+   return StringFormat("CTN.I.%I64u.%s",magic,CTN_KeyFingerprint(symbol+"|"+tag));
+}
+
+bool CTN_StoreOrderIntent(const ulong magic,const string symbol,const string tag)
+{
+   string key=CTN_OrderIntentKey(magic,symbol,tag);
+   if(StringLen(key)>63 || GlobalVariableSet(key,1.0)==0) return false;
+   GlobalVariablesFlush();
+   return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
+}
+
 bool CTN_StoreOrderTicket(const ulong magic,const string symbol,
                           const string tag,const ulong ticket)
 {
@@ -135,7 +148,10 @@ ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag
    if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous) return 0;
    if(observed==0)
    {
-      if(saved!=0) g_ctn_history_access_uncertain=true;
+      if(saved!=0)
+         g_ctn_history_access_uncertain=true;
+      else if(GlobalVariableCheck(CTN_OrderIntentKey(magic,symbol,tag)))
+         g_ctn_order_inventory_ambiguous=true;
       return 0;
    }
    if(saved!=0 && saved!=observed)
