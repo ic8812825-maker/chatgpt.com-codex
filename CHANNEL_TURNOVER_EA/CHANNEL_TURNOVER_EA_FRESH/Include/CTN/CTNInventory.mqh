@@ -61,11 +61,44 @@ bool CTN_StoreOrderTicket(const ulong magic,const string symbol,
    return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
 }
 
+ulong CTN_FindOrderTicketByComment(const ulong magic,const string symbol,
+                                      const string comment)
+{
+   ulong found=0;
+   for(int i=OrdersTotal()-1;i>=0;--i)
+   {
+      ulong ticket=OrderGetTicket(i);
+      if(ticket==0) continue;
+      if(OrderGetString(ORDER_SYMBOL)!=symbol ||
+         (ulong)OrderGetInteger(ORDER_MAGIC)!=magic ||
+         OrderGetString(ORDER_COMMENT)!=comment) continue;
+      if(found!=0 && found!=ticket) return 0;
+      found=ticket;
+   }
+
+   if(!HistorySelect(0,TimeCurrent()))
+   {
+      g_ctn_history_access_uncertain=true;
+      return 0;
+   }
+   for(int i=HistoryOrdersTotal()-1;i>=0;--i)
+   {
+      ulong ticket=HistoryOrderGetTicket(i);
+      if(ticket==0) continue;
+      if(HistoryOrderGetString(ticket,ORDER_SYMBOL)!=symbol ||
+         (ulong)HistoryOrderGetInteger(ticket,ORDER_MAGIC)!=magic ||
+         HistoryOrderGetString(ticket,ORDER_COMMENT)!=comment) continue;
+      if(found!=0 && found!=ticket) return 0;
+      found=ticket;
+   }
+   return found;
+}
+
 ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag)
 {
    string prefixes[2]={CTN_OrderTicketPrefix(magic,symbol,tag),
                        CTN_LegacyOrderTicketPrefix(magic,symbol,tag)};
-   ulong found=0;
+   ulong saved=0;
    for(int p=0;p<2;++p)
    {
       int prefix_len=StringLen(prefixes[p]);
@@ -76,11 +109,20 @@ ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag
          long parsed=StringToInteger(StringSubstr(name,prefix_len));
          if(parsed<=0) continue;
          ulong ticket=(ulong)parsed;
-         if(found!=0 && found!=ticket) return 0;
-         found=ticket;
+         if(saved!=0 && saved!=ticket) return 0;
+         saved=ticket;
       }
    }
-   return found;
+
+   // Если терминал остановился после ответа брокера, но до сохранения ticket,
+   // восстанавливаем его по уникальному комментарию и фактическому журналу.
+   // Несколько совпадений или недоступная история не дают права создавать новую заявку.
+   ulong observed=CTN_FindOrderTicketByComment(magic,symbol,tag);
+   if(g_ctn_history_access_uncertain || observed==0) return 0;
+   if(saved!=0 && saved!=observed) return 0;
+   if(saved==0 && !CTN_StoreOrderTicket(magic,symbol,tag,observed))
+      return 0;
+   return observed;
 }
 
 ulong CTN_FindPositionByComment(const string symbol,const ulong magic,
