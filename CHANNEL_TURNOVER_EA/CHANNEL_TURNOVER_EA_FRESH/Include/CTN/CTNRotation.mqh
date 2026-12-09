@@ -140,6 +140,7 @@ bool CTN_PositionExitConfirmedAfterOrders(const ulong position_id,
       return false;
 
    long latest_fill_msc=0;
+   ulong latest_fill_deal=0;
    for(int i=0;i<HistoryDealsTotal();++i)
    {
       ulong deal=HistoryDealGetTicket(i);
@@ -149,12 +150,18 @@ bool CTN_PositionExitConfirmedAfterOrders(const ulong position_id,
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
       if(entry!=DEAL_ENTRY_IN && entry!=DEAL_ENTRY_INOUT) continue;
       long time_msc=(long)HistoryDealGetInteger(deal,DEAL_TIME_MSC);
-      if(time_msc>latest_fill_msc) latest_fill_msc=time_msc;
+      if(time_msc>latest_fill_msc ||
+         (time_msc==latest_fill_msc && deal>latest_fill_deal))
+      {
+         latest_fill_msc=time_msc;
+         latest_fill_deal=deal;
+      }
    }
-   if(latest_fill_msc==0 || !HistorySelectByPosition(position_id)) return false;
+   if(latest_fill_msc==0 || latest_fill_deal==0 ||
+      !HistorySelectByPosition(position_id)) return false;
 
    double exited_volume=0.0;
-   long latest_exit_msc=0;
+   ulong latest_exit_deal=0;
    for(int i=0;i<HistoryDealsTotal();++i)
    {
       ulong deal=HistoryDealGetTicket(i);
@@ -163,13 +170,18 @@ bool CTN_PositionExitConfirmedAfterOrders(const ulong position_id,
       if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY && entry!=DEAL_ENTRY_INOUT)
          continue;
       long time_msc=(long)HistoryDealGetInteger(deal,DEAL_TIME_MSC);
-      if(time_msc<=latest_fill_msc) continue;
+      // Время сделки имеет точность до миллисекунды. При равной метке
+      // используем возрастающий deal ticket, чтобы не отвергать закрытие,
+      // фактически зарегистрированное после исполнения новой пары.
+      bool after_latest_fill=(time_msc>latest_fill_msc ||
+                              (time_msc==latest_fill_msc && deal>latest_fill_deal));
+      if(!after_latest_fill) continue;
       exited_volume+=HistoryDealGetDouble(deal,DEAL_VOLUME);
-      if(time_msc>latest_exit_msc) latest_exit_msc=time_msc;
+      if(deal>latest_exit_deal) latest_exit_deal=deal;
    }
 
    double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
-   return (latest_exit_msc>latest_fill_msc &&
+   return (latest_exit_deal>latest_fill_deal &&
            MathAbs(exited_volume-expected_volume)<=tolerance);
 }
 
