@@ -764,6 +764,49 @@ bool CTN_ValidateT1PendingPlan()
       CTN_OrderMatchesPlan(tickets[3],_Symbol,InstanceMagic(),ORDER_TYPE_BUY_LIMIT,lower,big);
 }
 
+bool CTN_ValidateInitialLockState()
+{
+   if(first_boundary==BOUNDARY_NONE)
+   {
+      ulong buy_ticket=CTN_FindPositionByComment(_Symbol,InstanceMagic(),TAG_INITIAL_BUY);
+      ulong sell_ticket=CTN_FindPositionByComment(_Symbol,InstanceMagic(),TAG_INITIAL_SELL);
+      if(buy_ticket==0 || sell_ticket==0 || buy_ticket==sell_ticket) return false;
+      if(!PositionSelectByTicket(buy_ticket) || !PositionSelectByTicket(sell_ticket)) return false;
+      double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+      double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+      return (MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,InitialSellLots))<=tolerance);
+   }
+
+   string survivor_comment=(first_boundary==BOUNDARY_UP ? TAG_INITIAL_BUY : TAG_INITIAL_SELL);
+   string losing_comment=(first_boundary==BOUNDARY_UP ? TAG_INITIAL_SELL : TAG_INITIAL_BUY);
+   ulong survivor_ticket=CTN_FindPositionByComment(_Symbol,InstanceMagic(),survivor_comment);
+   if(survivor_ticket==0 || !PositionSelectByTicket(survivor_ticket)) return false;
+
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   double survivor_lots=(first_boundary==BOUNDARY_UP ? InitialBuyLots : InitialSellLots);
+   if(MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,survivor_lots))>tolerance)
+      return false;
+
+   ulong losing_id=CTN_LoadT2LosingIdentifier(InstanceMagic(),_Symbol);
+   if(losing_id==0)
+   {
+      ulong losing_ticket=CTN_FindPositionByComment(_Symbol,InstanceMagic(),losing_comment);
+      if(losing_ticket==0 || !PositionSelectByTicket(losing_ticket)) return false;
+      return (MathAbs(PositionGetDouble(POSITION_VOLUME)-
+                       CTN_NormalizeVolume(_Symbol,(first_boundary==BOUNDARY_UP ? InitialSellLots : InitialBuyLots)))<=tolerance);
+   }
+
+   ulong losing_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),losing_id);
+   if(losing_ticket!=0)
+   {
+      if(!PositionSelectByTicket(losing_ticket)) return false;
+      return (MathAbs(PositionGetDouble(POSITION_VOLUME)-
+                       CTN_NormalizeVolume(_Symbol,(first_boundary==BOUNDARY_UP ? InitialSellLots : InitialBuyLots)))<=tolerance);
+   }
+   return CTN_PositionIdentifierHasExitDeal(losing_id);
+}
+
 bool CTN_ValidateLivePointPositionSet(const int generation,const ulong small_order,const ulong big_order)
 {
    if(small_order==0 || big_order==0 || small_order==big_order) return false;
@@ -916,7 +959,7 @@ int OnInit()
 
    if(cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING)
    {
-      if(!CTN_ValidateT1PendingPlan())
+      if(!CTN_ValidateInitialLockState() || !CTN_ValidateT1PendingPlan())
       {
          cycle_state=CYCLE_RECOVERY;
          SaveState();
