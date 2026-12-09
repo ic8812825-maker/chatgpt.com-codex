@@ -968,7 +968,10 @@ bool CTN_ValidatePositionAgainstOrder(const ulong position_id,const ulong order_
    else if(HistoryOrderSelect(order_ticket))
       order_type=(ENUM_ORDER_TYPE)HistoryOrderGetInteger(order_ticket,ORDER_TYPE);
    else
+   {
+      g_ctn_history_access_uncertain=true;
       return false;
+   }
 
    ENUM_POSITION_TYPE expected_type;
    if(order_type==ORDER_TYPE_BUY_STOP || order_type==ORDER_TYPE_BUY_LIMIT)
