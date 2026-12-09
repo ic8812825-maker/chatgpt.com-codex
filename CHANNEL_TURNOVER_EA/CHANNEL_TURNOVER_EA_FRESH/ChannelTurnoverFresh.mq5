@@ -271,6 +271,13 @@ bool LoadState()
                 GlobalVariableGet(CheckpointSlotKey(1,"commit"))>0.0;
 
    int selected=-1;
+   if((marker0 && !v0) || (marker1 && !v1))
+   {
+      // Положительный commit при повреждённых полях означает повреждение
+      // уже подтверждённого поколения. Откат к более старому слоту запрещён.
+      g_checkpoint_corrupt=true;
+      return false;
+   }
    if(v0 && v1)
    {
       if(seq0==seq1)
@@ -340,6 +347,11 @@ bool LoadState()
 
 bool SaveState()
 {
+   if(g_checkpoint_corrupt)
+   {
+      Print("Checkpoint повреждён: автоматическая перезапись слотов запрещена.");
+      return false;
+   }
    if(!g_checkpoint_loaded && GlobalVariableCheck(StateKey()))
    {
       Print("Checkpoint не загружен: перезапись запрещена.");
