@@ -767,8 +767,9 @@ bool CTN_ValidateT1PendingPlan()
       CTN_OrderMatchesPlan(tickets[3],_Symbol,InstanceMagic(),ORDER_TYPE_BUY_LIMIT,lower,big);
 }
 
-// Проверяет одну активную позицию по POSITION_IDENTIFIER и параметрам
-// полностью исполненного ордера, который должен был её создать.
+// Проверяет открытую позицию, созданную заявкой, в том числе при частичном
+// исполнении. expected_volume здесь равен фактическому объёму fills, а не
+// первоначальному объёму заявки.
 bool CTN_ValidatePositionAgainstOrder(const ulong position_id,const ulong order_ticket,
                                       const double expected_volume)
 {
@@ -778,9 +779,15 @@ bool CTN_ValidatePositionAgainstOrder(const ulong position_id,const ulong order_
    if(PositionGetString(POSITION_SYMBOL)!=_Symbol ||
       (ulong)PositionGetInteger(POSITION_MAGIC)!=InstanceMagic())
       return false;
-   if(!HistoryOrderSelect(order_ticket)) return false;
 
-   ENUM_ORDER_TYPE order_type=(ENUM_ORDER_TYPE)HistoryOrderGetInteger(order_ticket,ORDER_TYPE);
+   ENUM_ORDER_TYPE order_type=(ENUM_ORDER_TYPE)-1;
+   if(OrderSelect(order_ticket))
+      order_type=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+   else if(HistoryOrderSelect(order_ticket))
+      order_type=(ENUM_ORDER_TYPE)HistoryOrderGetInteger(order_ticket,ORDER_TYPE);
+   else
+      return false;
+
    ENUM_POSITION_TYPE expected_type;
    if(order_type==ORDER_TYPE_BUY_STOP || order_type==ORDER_TYPE_BUY_LIMIT)
       expected_type=POSITION_TYPE_BUY;
@@ -834,69 +841,83 @@ bool CTN_ValidatePositionBookGeneration(const int generation,const int expected_
    return true;
 }
 
-// Восстановление ожидания точки допускает частично завершённую ротацию:
-// прежние BIG/SMALL уже могли быть закрыты до перезапуска. Survivor и обе
-// новые позиции должны существовать; каждая из прежних позиций, если ещё
-// открыта, должна сохранять свой объём. Всего допустимо 3..5 позиций.
+// Восстановление ожидания точки проверяет каждую фактически открытую позицию
+// по объёму fills её заявки. До полного исполнения обеих заявок старая тройка
+// должна оставаться целой. После полного исполнения допускается продолжение
+// уже начатой адресной ротации: одна или обе старые позиции могли быть закрыты.
 bool CTN_ValidateLivePointPositionSet(const int generation,
                                      const ulong small_order,const ulong big_order)
 {
    if(generation<2 || small_order==0 || big_order==0 || small_order==big_order)
       return false;
 
-   int count=CTN_CountStrategyPositions(_Symbol,InstanceMagic());
-   if(count<3 || count>5) return false;
-
    ulong survivor=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,generation,"INITIAL_SURVIVOR");
    ulong old_big=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,generation,"BIG");
    ulong old_small=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,generation,"SMALL");
-   ulong new_small=CTN_SinglePositionIdentifierForOrder(small_order);
-   ulong new_big=CTN_SinglePositionIdentifierForOrder(big_order);
    if(survivor==0 || old_big==0 || old_small==0 ||
-      new_small==0 || new_big==0 ||
-      survivor==old_big || survivor==old_small || old_big==old_small ||
-      new_small==new_big || new_small==survivor || new_big==survivor ||
-      new_small==old_big || new_small==old_small ||
-      new_big==old_big || new_big==old_small)
+      survivor==old_big || survivor==old_small || old_big==old_small)
       return false;
 
-   ulong survivor_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),survivor);
-   if(survivor_ticket==0 || !PositionSelectByTicket(survivor_ticket))
-      return false;
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
    double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
    double survivor_lots=(first_boundary==BOUNDARY_UP ? InitialBuyLots : InitialSellLots);
    ENUM_POSITION_TYPE survivor_type=(first_boundary==BOUNDARY_UP ? POSITION_TYPE_BUY : POSITION_TYPE_SELL);
-   if(first_boundary==BOUNDARY_NONE ||
+   ulong survivor_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),survivor);
+   if(first_boundary==BOUNDARY_NONE || survivor_ticket==0 || !PositionSelectByTicket(survivor_ticket) ||
       (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)!=survivor_type ||
       MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,survivor_lots))>tolerance)
       return false;
 
-   // Старые позиции могут отсутствовать только как результат уже выполненной
-   // части ротации. Если они ещё открыты, их объём обязан соответствовать роли.
+   double small_filled=CTN_OrderFilledVolume(small_order);
+   double big_filled=CTN_OrderFilledVolume(big_order);
+   double small_expected=CTN_NormalizeVolume(_Symbol,ContinuationLots);
+   double big_expected=CTN_NormalizeVolume(_Symbol,ReversalLots);
+   if(small_filled>small_expected+tolerance || big_filled>big_expected+tolerance)
+      return false;
+
+   ulong new_small=CTN_SinglePositionIdentifierForOrder(small_order);
+   ulong new_big=CTN_SinglePositionIdentifierForOrder(big_order);
+   bool small_has_fill=(small_filled>tolerance);
+   bool big_has_fill=(big_filled>tolerance);
+   if(small_has_fill!=(new_small!=0) || big_has_fill!=(new_big!=0))
+      return false;
+
+   if(new_small!=0 &&
+      (new_small==survivor || new_small==old_big || new_small==old_small ||
+       !CTN_ValidatePositionAgainstOrder(new_small,small_order,small_filled)))
+      return false;
+   if(new_big!=0 &&
+      (new_big==survivor || new_big==old_big || new_big==old_small ||
+       new_big==new_small ||
+       !CTN_ValidatePositionAgainstOrder(new_big,big_order,big_filled)))
+      return false;
+
    ulong old_big_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),old_big);
+   ulong old_small_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),old_small);
+   bool both_orders_filled=
+      CTN_OrderIsFullyFilled(small_order,small_expected,_Symbol) &&
+      CTN_OrderIsFullyFilled(big_order,big_expected,_Symbol);
+
+   if(!both_orders_filled && (old_big_ticket==0 || old_small_ticket==0))
+      return false;
+
    if(old_big_ticket!=0)
    {
       if(!PositionSelectByTicket(old_big_ticket) ||
-         MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,ReversalLots))>tolerance)
+         MathAbs(PositionGetDouble(POSITION_VOLUME)-big_expected)>tolerance)
          return false;
    }
-   ulong old_small_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),old_small);
    if(old_small_ticket!=0)
    {
       if(!PositionSelectByTicket(old_small_ticket) ||
-         MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,ContinuationLots))>tolerance)
+         MathAbs(PositionGetDouble(POSITION_VOLUME)-small_expected)>tolerance)
          return false;
    }
 
-   if(!CTN_OrderIsFullyFilled(small_order,CTN_NormalizeVolume(_Symbol,ContinuationLots),_Symbol) ||
-      !CTN_OrderIsFullyFilled(big_order,CTN_NormalizeVolume(_Symbol,ReversalLots),_Symbol))
-      return false;
-   if(!CTN_ValidatePositionAgainstOrder(new_small,small_order,CTN_NormalizeVolume(_Symbol,ContinuationLots)) ||
-      !CTN_ValidatePositionAgainstOrder(new_big,big_order,CTN_NormalizeVolume(_Symbol,ReversalLots)))
-      return false;
-
-   return true;
+   int expected_positions=1+(old_big_ticket!=0 ? 1 : 0)+(old_small_ticket!=0 ? 1 : 0)+
+                          (new_small!=0 ? 1 : 0)+(new_big!=0 ? 1 : 0);
+   return (CTN_CountStrategyPositions(_Symbol,InstanceMagic())==expected_positions &&
+           expected_positions>=3 && expected_positions<=5);
 }
 
 // Проверяет сохранённую пару при восстановлении по той же геометрии,
