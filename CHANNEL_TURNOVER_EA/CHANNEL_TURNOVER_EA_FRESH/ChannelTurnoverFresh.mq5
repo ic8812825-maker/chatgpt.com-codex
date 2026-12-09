@@ -1131,7 +1131,7 @@ bool CTN_ValidatePersistedStateFields()
       return true;
 
    if(!GlobalVariableCheck(PriceKey()) ||
-      !MathIsValidNumber(cycle_t1) || cycle_t1<=0.0 ||
+      !MathIsValidNumber(cycle_t1) ||
       !MathIsValidNumber(upper_boundary) ||
       !MathIsValidNumber(lower_boundary) ||
       upper_boundary<=lower_boundary)
@@ -1222,7 +1222,7 @@ int OnInit()
       cycle_state=(ENUM_CYCLE_STATE)(int)GlobalVariableGet(StateKey());
    if(GlobalVariableCheck(PriceKey()))
       cycle_t1=GlobalVariableGet(PriceKey());
-   if(cycle_t1>0.0 && ChannelStep>0.0)
+   if(GlobalVariableCheck(PriceKey()) && MathIsValidNumber(cycle_t1) && ChannelStep>0.0)
    {
       upper_boundary=CTN_NormalizePrice(_Symbol,cycle_t1+ChannelStep);
       lower_boundary=CTN_NormalizePrice(_Symbol,cycle_t1-ChannelStep);
