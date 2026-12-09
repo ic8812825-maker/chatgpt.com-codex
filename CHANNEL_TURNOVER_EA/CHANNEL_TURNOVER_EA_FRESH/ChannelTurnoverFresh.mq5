@@ -585,6 +585,27 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
            CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,big_tag)!=0);
 }
 
+// Сверяет сохранённую первоначальную позицию, которая должна пережить
+// каждую ротацию. Проверяется именно POSITION_IDENTIFIER, направление и объём.
+bool CTN_ValidateSurvivorRole(const int generation)
+{
+   if(first_boundary==BOUNDARY_NONE || generation<2) return false;
+   ulong survivor=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,generation,"INITIAL_SURVIVOR");
+   if(survivor==0) return false;
+   ulong ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),survivor);
+   if(ticket==0 || !PositionSelectByTicket(ticket)) return false;
+
+   ENUM_POSITION_TYPE expected_type=(first_boundary==BOUNDARY_UP ? POSITION_TYPE_BUY : POSITION_TYPE_SELL);
+   double expected_lots=CTN_NormalizeVolume(_Symbol,
+                           first_boundary==BOUNDARY_UP ? InitialBuyLots : InitialSellLots);
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   return (PositionGetString(POSITION_SYMBOL)==_Symbol &&
+           (ulong)PositionGetInteger(POSITION_MAGIC)==InstanceMagic() &&
+           (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)==expected_type &&
+           MathAbs(PositionGetDouble(POSITION_VOLUME)-expected_lots)<=tolerance);
+}
+
 bool CTN_CompleteT3Rotation()
 {
    // В T3 исполняется новая пара. Из прежней тройки закрываются BIG и SMALL,
@@ -592,6 +613,11 @@ bool CTN_CompleteT3Rotation()
    ulong big_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointBigTag(3));
    ulong small_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointSmallTag(3));
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   if(!CTN_ValidateSurvivorRole(2))
+   {
+      Print("RECOVERY: исходная сохранённая позиция перед ротацией T3 изменила направление/объём или отсутствует.");
+      return false;
+   }
    if(!CTN_ExecutePositionRotation(trade,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),2,
                                    big_order,small_order,
                                    CTN_NormalizeVolume(_Symbol,ReversalLots),
@@ -606,7 +632,10 @@ bool CTN_CompleteT3Rotation()
            CTN_CountStrategyPositions(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol))==3 &&
            CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),survivor)!=0 &&
            CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),big_id)!=0 &&
-           CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),small_id)!=0);
+           CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),small_id)!=0 &&
+           CTN_ValidateSurvivorRole(3) &&
+           CTN_ValidatePositionAgainstOrder(big_id,big_order,CTN_NormalizeVolume(_Symbol,ReversalLots)) &&
+           CTN_ValidatePositionAgainstOrder(small_id,small_order,CTN_NormalizeVolume(_Symbol,ContinuationLots)));
 }
 
 void PrepareT3()
@@ -704,10 +733,28 @@ void ProcessLaterPoints()
    if(!CTN_NextPointPairFullyFilled(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),next_generation,small,big))
       return;
 
+   if(!CTN_ValidateSurvivorRole(cycle_generation))
+   {
+      EnterRecovery("сохранённая первоначальная позиция перед ротацией отсутствует или изменила направление/объём");
+      return;
+   }
    if(!CTN_ProcessPointTransition(trade,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),cycle_generation,
                                   big,small,SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)))
    {
       EnterRecovery("пара точки полностью исполнена, но адресная ротация не подтверждена");
+      return;
+   }
+
+   int committed_generation=cycle_generation+1;
+   ulong committed_survivor=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,committed_generation,"INITIAL_SURVIVOR");
+   ulong committed_big=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,committed_generation,"BIG");
+   ulong committed_small=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,committed_generation,"SMALL");
+   if(committed_survivor==0 || committed_big==0 || committed_small==0 ||
+      !CTN_ValidateSurvivorRole(committed_generation) ||
+      !CTN_ValidatePositionAgainstOrder(committed_big,big,CTN_NormalizeVolume(_Symbol,ReversalLots)) ||
+      !CTN_ValidatePositionAgainstOrder(committed_small,small,CTN_NormalizeVolume(_Symbol,ContinuationLots)))
+   {
+      EnterRecovery("после ротации новая тройка не совпадает с сохранённой позицией и fills двух заявок");
       return;
    }
 
