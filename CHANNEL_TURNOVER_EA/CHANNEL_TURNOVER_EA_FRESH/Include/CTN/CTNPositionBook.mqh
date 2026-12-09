@@ -54,7 +54,12 @@ ulong CTN_PositionIdentifierByComment(const string symbol,const ulong magic,
 // а не объединяются в одну выдуманную позицию.
 ulong CTN_SinglePositionIdentifierForOrder(const ulong order_ticket)
 {
-   if(order_ticket==0 || !HistorySelect(0,TimeCurrent())) return 0;
+   if(order_ticket==0) return 0;
+   if(!HistorySelect(0,TimeCurrent()))
+   {
+      g_ctn_history_access_uncertain=true;
+      return 0;
+   }
 
    ulong found=0;
    for(int i=0;i<HistoryDealsTotal();i++)
@@ -227,7 +232,12 @@ ulong CTN_LoadT2LosingIdentifier(const ulong magic,const string symbol)
 // среди открытых позиций этого экземпляра.
 bool CTN_PositionIdentifierHasExitDeal(const ulong position_id)
 {
-   if(position_id==0 || !HistorySelectByPosition(position_id)) return false;
+   if(position_id==0) return false;
+   if(!HistorySelectByPosition(position_id))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
    for(int i=0;i<HistoryDealsTotal();++i)
    {
       ulong deal=HistoryDealGetTicket(i);
