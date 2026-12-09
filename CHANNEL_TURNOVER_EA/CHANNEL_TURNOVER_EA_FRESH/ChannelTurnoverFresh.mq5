@@ -195,33 +195,54 @@ string TargetPointKey()
 }
 bool SaveState()
 {
-   // StateKey — маркер подтверждённого checkpoint. Пока остальные поля
-   // обновляются, опубликованное состояние принудительно остаётся RECOVERY.
-   // Рабочее состояние записывается последним и только после всех полей.
+   // Сначала публикуем и сбрасываем защитное состояние. Пока полный набор
+   // полей не записан и не прочитан обратно, рабочий checkpoint недействителен.
    if(GlobalVariableSet(StateKey(),(double)CYCLE_RECOVERY)==0)
    {
       PrintFormat("ОШИБКА установки защитного маркера checkpoint: GetLastError=%d",GetLastError());
       return false;
    }
-   // Сначала гарантированно сбрасываем защитный маркер на диск:
-   // даже аварийное завершение во время записи полей оставит RECOVERY.
    GlobalVariablesFlush();
+   if(!GlobalVariableCheck(StateKey()) ||
+      GlobalVariableGet(StateKey())!=(double)CYCLE_RECOVERY)
+   {
+      Print("ОШИБКА обратного чтения защитного маркера checkpoint.");
+      return false;
+   }
 
+   // Все значения, включая T1, записываются одним поколением. Global Variables
+   // не дают транзакции, поэтому StateKey остаётся RECOVERY до полной проверки.
    bool ok=true;
+   if(GlobalVariableSet(PriceKey(),cycle_t1)==0) ok=false;
    if(GlobalVariableSet(DirectionKey(),(double)first_boundary)==0) ok=false;
    if(GlobalVariableSet(GenerationKey(),(double)cycle_generation)==0) ok=false;
    if(GlobalVariableSet(PreviousPointKey(),previous_point)==0) ok=false;
    if(GlobalVariableSet(LatestPointKey(),latest_point)==0) ok=false;
    if(GlobalVariableSet(TargetPointKey(),target_point)==0) ok=false;
+   GlobalVariablesFlush();
 
-   if(!ok)
+   if(!ok ||
+      !GlobalVariableCheck(PriceKey()) ||
+      !GlobalVariableCheck(DirectionKey()) ||
+      !GlobalVariableCheck(GenerationKey()) ||
+      !GlobalVariableCheck(PreviousPointKey()) ||
+      !GlobalVariableCheck(LatestPointKey()) ||
+      !GlobalVariableCheck(TargetPointKey()) ||
+      GlobalVariableGet(PriceKey())!=cycle_t1 ||
+      GlobalVariableGet(DirectionKey())!=(double)first_boundary ||
+      GlobalVariableGet(GenerationKey())!=(double)cycle_generation ||
+      GlobalVariableGet(PreviousPointKey())!=previous_point ||
+      GlobalVariableGet(LatestPointKey())!=latest_point ||
+      GlobalVariableGet(TargetPointKey())!=target_point)
    {
-      PrintFormat("ОШИБКА сохранения полей checkpoint; состояние оставлено в RECOVERY: GetLastError=%d",
+      PrintFormat("ОШИБКА записи/обратного чтения обязательных полей checkpoint; состояние оставлено в RECOVERY: GetLastError=%d",
                   GetLastError());
       GlobalVariablesFlush();
       return false;
    }
 
+   // Рабочее состояние публикуется последним. Затем проверяем именно то
+   // значение, которое будет прочитано следующим запуском EA.
    if(GlobalVariableSet(StateKey(),(double)cycle_state)==0)
    {
       PrintFormat("ОШИБКА публикации checkpoint; состояние оставлено в RECOVERY: GetLastError=%d",
@@ -230,6 +251,14 @@ bool SaveState()
       return false;
    }
    GlobalVariablesFlush();
+   if(!GlobalVariableCheck(StateKey()) ||
+      GlobalVariableGet(StateKey())!=(double)cycle_state)
+   {
+      GlobalVariableSet(StateKey(),(double)CYCLE_RECOVERY);
+      GlobalVariablesFlush();
+      Print("ОШИБКА обратного чтения опубликованного checkpoint; возвращён защитный RECOVERY.");
+      return false;
+   }
    return true;
 }
 
@@ -365,7 +394,7 @@ bool BuildT1()
 
    cycle_state=CYCLE_T1_BUILDING;
    first_boundary=BOUNDARY_NONE;
-   if(!SaveState() || GlobalVariableSet(PriceKey(),cycle_t1)==0)
+   if(!SaveState())
    {
       cycle_state=CYCLE_RECOVERY;
       SaveState();
@@ -1268,6 +1297,15 @@ int OnInit()
       Print("Обнаружена незавершённая сборка T1 после перезапуска: включён RECOVERY.");
    }
 
+   // CYCLE_IDLE не является разрешением на новую T1, если на счёте остались
+   // позиции или заявки этого Magic и символа (в том числе при утрате checkpoint).
+   if(cycle_state==CYCLE_IDLE && HasStrategyExposure())
+   {
+      cycle_state=CYCLE_RECOVERY;
+      SaveState();
+      Print("CYCLE_IDLE при наличии позиций/ордеров экземпляра: новая T1 запрещена, включён RECOVERY.");
+   }
+
    if((int)cycle_state<(int)CYCLE_IDLE || (int)cycle_state>(int)CYCLE_RECOVERY ||
       (int)first_boundary<(int)BOUNDARY_DOWN || (int)first_boundary>(int)BOUNDARY_UP)
    {
@@ -1277,6 +1315,20 @@ int OnInit()
    }
    if(cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING)
       cycle_state=(first_boundary==BOUNDARY_NONE ? CYCLE_T1_ACTIVE : CYCLE_T2_PROCESSING);
+
+   if(cycle_state!=CYCLE_IDLE &&
+      (!GlobalVariableCheck(StateKey()) ||
+       !GlobalVariableCheck(PriceKey()) ||
+       !GlobalVariableCheck(DirectionKey()) ||
+       !GlobalVariableCheck(GenerationKey()) ||
+       !GlobalVariableCheck(PreviousPointKey()) ||
+       !GlobalVariableCheck(LatestPointKey()) ||
+       !GlobalVariableCheck(TargetPointKey())))
+   {
+      cycle_state=CYCLE_RECOVERY;
+      SaveState();
+      Print("После перезапуска checkpoint неполон: отсутствует одно или несколько обязательных полей; RECOVERY.");
+   }
 
    if(!CTN_ValidatePersistedStateFields())
    {
