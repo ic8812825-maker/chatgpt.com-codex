@@ -84,10 +84,17 @@ bool AcquireInstanceLock()
 
    double current=GlobalVariableGet(key);
    datetime now=TimeLocal();
-   if(current!=0.0 && ((double)now-current)<60.0)
+   // Истёкший heartbeat не доказывает остановку прежнего экземпляра:
+   // терминал мог быть временно приостановлен или потерять соединение.
+   // Поэтому автоматический перехват ненулевой блокировки запрещён.
+   // После аварийного завершения терминала требуется ручная сверка и снятие
+   // stale-lock только после подтверждения, что прежний экземпляр остановлен.
+   if(current!=0.0)
    {
-      PrintFormat("Экземпляр для %s уже активен (lease %.0f). Второй запуск запрещён.",
-                  _Symbol,current);
+      double age=(double)now-current;
+      PrintFormat("Блокировка символа %s уже занята (heartbeat=%.0f, возраст=%.0f сек.). "
+                  "Автоматический перехват запрещён: отсутствие heartbeat не доказывает остановку владельца.",
+                  _Symbol,current,age);
       return false;
    }
 
