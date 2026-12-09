@@ -9,8 +9,8 @@
 string CTN_RolePrefix(const ulong magic,const string symbol,
                       const int generation,const string role)
 {
-   uint identity=CTN_KeyHash(symbol+"|"+IntegerToString(generation)+"|"+role);
-   return StringFormat("CTN.R.%I64u.%u.",magic,identity);
+   string identity=CTN_KeyFingerprint(symbol+"|"+IntegerToString(generation)+"|"+role);
+   return StringFormat("CTN.R.%I64u.%s.",magic,identity);
 }
 
 string CTN_LegacyRolePrefix(const ulong magic,const string symbol,
