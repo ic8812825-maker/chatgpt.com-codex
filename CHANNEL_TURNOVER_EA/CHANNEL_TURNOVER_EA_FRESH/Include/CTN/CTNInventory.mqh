@@ -1,6 +1,12 @@
 #ifndef CTN_INVENTORY_MQH
 #define CTN_INVENTORY_MQH
 
+// Флаг различает подтверждённое отсутствие событий и временную невозможность
+// прочитать историю. При неопределённости восстановление ждёт повторной сверки.
+bool g_ctn_history_access_uncertain=false;
+void CTN_ResetHistoryAccessStatus(){ g_ctn_history_access_uncertain=false; }
+bool CTN_HistoryAccessUncertain(){ return g_ctn_history_access_uncertain; }
+
 // Global Variables ограничивают имя 63 символами. Полные tag/symbol
 // поэтому хешируются, а 64-битный ticket остаётся точным десятичным суффиксом.
 uint CTN_KeyHash(const string value)
@@ -127,7 +133,11 @@ bool CTN_OrderBelongsToStrategy(const ulong order_ticket,
    if(OrderSelect(order_ticket))
       return (OrderGetString(ORDER_SYMBOL)==symbol &&
               (ulong)OrderGetInteger(ORDER_MAGIC)==magic);
-   if(!HistoryOrderSelect(order_ticket)) return false;
+   if(!HistoryOrderSelect(order_ticket))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
    return (HistoryOrderGetString(order_ticket,ORDER_SYMBOL)==symbol &&
            (ulong)HistoryOrderGetInteger(order_ticket,ORDER_MAGIC)==magic);
 }
@@ -187,7 +197,11 @@ bool CTN_OrderIsFullyFilled(const ulong order_ticket,const double expected_volum
    // Суммы сделок недостаточно: при частичном исполнении остаток заявки
    // может ещё находиться на рынке. Проверяем также финальное состояние
    // исторического ордера и его исходный объём.
-   if(!HistoryOrderSelect(order_ticket)) return false;
+   if(!HistoryOrderSelect(order_ticket))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
    ENUM_ORDER_STATE state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(order_ticket,ORDER_STATE);
    if(state!=ORDER_STATE_FILLED) return false;
    for(int i=OrdersTotal()-1;i>=0;--i)
@@ -207,7 +221,12 @@ bool CTN_OrderIsFullyFilled(const ulong order_ticket,const double expected_volum
 
 bool CTN_OrderIsTerminalIncomplete(const ulong order_ticket)
 {
-   if(order_ticket==0 || !HistoryOrderSelect(order_ticket)) return false;
+   if(order_ticket==0) return false;
+   if(!HistoryOrderSelect(order_ticket))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
    ENUM_ORDER_STATE state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(order_ticket,ORDER_STATE);
    // Терминальное состояние без полного исполнения нельзя трактовать как
    // завершённую точку. Никакой автоматической компенсации здесь не выдумываем.
@@ -250,7 +269,11 @@ int CTN_DetectFirstBoundary(const ulong up_stop,const ulong up_limit,
    int first_side=0;
    bool tied=false;
 
-   if(!HistorySelect(0,TimeCurrent())) return 0;
+   if(!HistorySelect(0,TimeCurrent()))
+   {
+      g_ctn_history_access_uncertain=true;
+      return 0;
+   }
    for(int i=0;i<HistoryDealsTotal();i++)
    {
       ulong deal=HistoryDealGetTicket(i);
