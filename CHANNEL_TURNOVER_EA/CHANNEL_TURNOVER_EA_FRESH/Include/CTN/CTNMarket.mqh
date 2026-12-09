@@ -46,4 +46,16 @@ bool CTN_TradeResultAccepted(CTrade &engine)
            rc==TRADE_RETCODE_PLACED);
 }
 
+
+bool CTN_IsStepAlignedToTick(const string symbol,const double price_step)
+{
+   double tick_size=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
+   if(tick_size<=0.0 || price_step<=0.0) return false;
+
+   double tick_units=price_step/tick_size;
+   double nearest_units=MathRound(tick_units);
+   double tolerance=MathMax(0.0000001,MathAbs(tick_units)*0.000000001);
+   return (MathAbs(tick_units-nearest_units)<=tolerance);
+}
+
 #endif
