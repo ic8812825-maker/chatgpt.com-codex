@@ -235,5 +235,24 @@ bool CTN_PositionIdentifierHasExitDeal(const ulong position_id)
    return false;
 }
 
+// Суммирует фактически исполненный выходной объём по одному POSITION_IDENTIFIER.
+// Используется для подтверждения полного закрытия, а не только наличия
+// хотя бы одной выходной сделки.
+double CTN_PositionIdentifierExitVolume(const ulong position_id)
+{
+   if(position_id==0 || !HistorySelectByPosition(position_id)) return 0.0;
+
+   double volume=0.0;
+   for(int i=0;i<HistoryDealsTotal();++i)
+   {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0) continue;
+      ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY || entry==DEAL_ENTRY_INOUT)
+         volume+=HistoryDealGetDouble(deal,DEAL_VOLUME);
+   }
+   return volume;
+}
+
 
 #endif
