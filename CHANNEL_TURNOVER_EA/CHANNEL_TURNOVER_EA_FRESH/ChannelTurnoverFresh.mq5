@@ -1124,6 +1124,67 @@ bool CTN_ValidateInitialLockState()
    return CTN_PositionIdentifierHasExitDeal(losing_id);
 }
 
+
+bool CTN_ValidatePersistedStateFields()
+{
+   if(cycle_state==CYCLE_IDLE || cycle_state==CYCLE_RECOVERY)
+      return true;
+
+   if(!GlobalVariableCheck(PriceKey()) ||
+      !MathIsValidNumber(cycle_t1) || cycle_t1<=0.0 ||
+      !MathIsValidNumber(upper_boundary) ||
+      !MathIsValidNumber(lower_boundary) ||
+      upper_boundary<=lower_boundary)
+      return false;
+
+   double tick_size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+   if(tick_size<=0.0) tick_size=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+   double price_tolerance=(tick_size>0.0 ? tick_size*0.25 : 0.0000001);
+   if(MathAbs((upper_boundary-lower_boundary)-2.0*ChannelStep)>price_tolerance)
+      return false;
+
+   if(cycle_state==CYCLE_T1_ACTIVE && first_boundary!=BOUNDARY_NONE)
+      return false;
+
+   if(cycle_state==CYCLE_T2_ACTIVE ||
+      cycle_state==CYCLE_T3_WAITING ||
+      cycle_state==CYCLE_POINTS_WAITING)
+   {
+      if(first_boundary==BOUNDARY_NONE)
+         return false;
+   }
+
+   if(cycle_state==CYCLE_T3_WAITING)
+   {
+      if(!GlobalVariableCheck(GenerationKey()) ||
+         !GlobalVariableCheck(PreviousPointKey()) ||
+         !GlobalVariableCheck(LatestPointKey()) ||
+         !GlobalVariableCheck(TargetPointKey()) ||
+         cycle_generation!=2 ||
+         !MathIsValidNumber(previous_point) ||
+         !MathIsValidNumber(latest_point) ||
+         !MathIsValidNumber(target_point) ||
+         MathAbs(target_point-previous_point)<=price_tolerance)
+         return false;
+   }
+
+   if(cycle_state==CYCLE_POINTS_WAITING)
+   {
+      if(!GlobalVariableCheck(GenerationKey()) ||
+         !GlobalVariableCheck(PreviousPointKey()) ||
+         !GlobalVariableCheck(LatestPointKey()) ||
+         !GlobalVariableCheck(TargetPointKey()) ||
+         cycle_generation<3 ||
+         !MathIsValidNumber(previous_point) ||
+         !MathIsValidNumber(latest_point) ||
+         !MathIsValidNumber(target_point) ||
+         MathAbs(target_point-latest_point)<=price_tolerance)
+         return false;
+   }
+
+   return true;
+}
+
 int OnInit()
 {
    // Не допускаем молчаливого выбора ветви CONTINUATION при некорректном
@@ -1193,6 +1254,13 @@ int OnInit()
    }
    if(cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING)
       cycle_state=(first_boundary==BOUNDARY_NONE ? CYCLE_T1_ACTIVE : CYCLE_T2_PROCESSING);
+
+   if(!CTN_ValidatePersistedStateFields())
+   {
+      cycle_state=CYCLE_RECOVERY;
+      SaveState();
+      Print("После перезапуска обязательные поля состояния/геометрии отсутствуют или некорректны: RECOVERY.");
+   }
 
    if(cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING)
    {
