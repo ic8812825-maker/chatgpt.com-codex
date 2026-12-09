@@ -110,7 +110,10 @@ bool CTN_RotationPositionMatchesOrder(const string symbol,const ulong magic,
    else if(HistoryOrderSelect(order_ticket))
       order_type=(ENUM_ORDER_TYPE)HistoryOrderGetInteger(order_ticket,ORDER_TYPE);
    else
+   {
+      g_ctn_history_access_uncertain=true;
       return false;
+   }
 
    ENUM_POSITION_TYPE expected_type;
    if(order_type==ORDER_TYPE_BUY_STOP || order_type==ORDER_TYPE_BUY_LIMIT)
@@ -137,7 +140,10 @@ bool CTN_PositionExitConfirmedAfterOrders(const ulong position_id,
    if(position_id==0 || first_order==0 || second_order==0 ||
       first_order==second_order || expected_volume<=0.0 ||
       !HistorySelect(0,TimeCurrent()))
+   {
+      g_ctn_history_access_uncertain=true;
       return false;
+   }
 
    long latest_fill_msc=0;
    ulong latest_fill_deal=0;
@@ -157,8 +163,12 @@ bool CTN_PositionExitConfirmedAfterOrders(const ulong position_id,
          latest_fill_deal=deal;
       }
    }
-   if(latest_fill_msc==0 || latest_fill_deal==0 ||
-      !HistorySelectByPosition(position_id)) return false;
+   if(latest_fill_msc==0 || latest_fill_deal==0) return false;
+   if(!HistorySelectByPosition(position_id))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
 
    double exited_volume=0.0;
    ulong latest_exit_deal=0;
