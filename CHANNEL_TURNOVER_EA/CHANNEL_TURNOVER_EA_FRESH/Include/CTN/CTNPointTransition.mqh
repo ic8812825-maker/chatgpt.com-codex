@@ -40,6 +40,11 @@ bool CTN_StorePointTransitionCommitted(const string symbol,const ulong magic,
    return true;
 }
 
+bool CTN_PointTransitionAlreadyCommitted(const string symbol,const ulong magic,
+                                         const int generation,
+                                         const ulong new_big_order,
+                                         const ulong new_small_order);
+
 // Проверка маркера завершения при восстановлении. Сам маркер не заменяет
 // сверку торгового счёта: он принимается только вместе с подтверждённой
 // тройкой, привязанной к обоим order tickets и существующей по identifiers.
