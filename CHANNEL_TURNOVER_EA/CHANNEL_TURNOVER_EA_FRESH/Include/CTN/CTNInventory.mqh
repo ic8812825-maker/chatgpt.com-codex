@@ -326,10 +326,22 @@ bool CTN_OrderIsFullyFilled(const ulong order_ticket,const double expected_volum
    double step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
    double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
    double initial_volume=HistoryOrderGetDouble(order_ticket,ORDER_VOLUME_INITIAL);
-   if(MathAbs(initial_volume-expected_volume)>tolerance) return false;
+   if(MathAbs(initial_volume-expected_volume)>tolerance)
+   {
+      g_ctn_order_inventory_ambiguous=true;
+      return false;
+   }
 
    double filled_volume=CTN_OrderFilledVolume(order_ticket);
-   return (MathAbs(filled_volume-expected_volume)<=tolerance);
+   if(g_ctn_history_access_uncertain) return false;
+   if(MathAbs(filled_volume-expected_volume)>tolerance)
+   {
+      // Исторический ордер помечен FILLED, но сумма фактических входящих
+      // сделок не равна требуемому объёму: это противоречие, а не ожидание.
+      g_ctn_order_inventory_ambiguous=true;
+      return false;
+   }
+   return true;
 }
 
 bool CTN_OrderIsTerminalIncomplete(const ulong order_ticket)
