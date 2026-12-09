@@ -55,6 +55,7 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
    string big_tag=CTN_PointBigTag(next_generation);
    ulong existing_small=CTN_LoadOrderTicket(magic,symbol,small_tag);
    ulong existing_big=CTN_LoadOrderTicket(magic,symbol,big_tag);
+   if(g_ctn_history_access_uncertain) return false;
    if(existing_small!=0 || existing_big!=0) return false;
 
    bool small_ok=false;
