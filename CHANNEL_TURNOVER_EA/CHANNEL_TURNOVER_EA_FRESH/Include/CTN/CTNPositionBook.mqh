@@ -131,4 +131,56 @@ bool CTN_RegisterT2PositionBook(const string symbol,const ulong magic,
    return true;
 }
 
+
+string CTN_T2LosingIdentifierPrefix(const ulong magic,const string symbol)
+{
+   return StringFormat("CTN.%I64u.%s.t2_loser.",magic,symbol);
+}
+
+// POSITION_IDENTIFIER сохраняется в имени Global Variable как строка,
+// чтобы checkpoint не терял точность 64-битного идентификатора.
+bool CTN_StoreT2LosingIdentifier(const ulong magic,const string symbol,
+                                 const ulong position_id)
+{
+   if(position_id==0) return false;
+   string key=CTN_T2LosingIdentifierPrefix(magic,symbol)+StringFormat("%I64u",position_id);
+   return GlobalVariableSet(key,1.0)>0;
+}
+
+ulong CTN_LoadT2LosingIdentifier(const ulong magic,const string symbol)
+{
+   string prefix=CTN_T2LosingIdentifierPrefix(magic,symbol);
+   int prefix_len=StringLen(prefix);
+   ulong found=0;
+   for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+   {
+      string name=GlobalVariableName(i);
+      if(StringFind(name,prefix)!=0) continue;
+      long parsed=StringToInteger(StringSubstr(name,prefix_len));
+      if(parsed<=0) continue;
+      ulong id=(ulong)parsed;
+      if(found!=0 && found!=id) return 0;
+      found=id;
+   }
+   return found;
+}
+
+// Проверяет факт выхода из позиции по её неизменяемому identifier.
+// Вызывающая сторона дополнительно убеждается, что позиция отсутствует
+// среди открытых позиций этого экземпляра.
+bool CTN_PositionIdentifierHasExitDeal(const ulong position_id)
+{
+   if(position_id==0 || !HistorySelectByPosition(position_id)) return false;
+   for(int i=0;i<HistoryDealsTotal();++i)
+   {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0) continue;
+      ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY || entry==DEAL_ENTRY_INOUT)
+         return true;
+   }
+   return false;
+}
+
+
 #endif
