@@ -346,7 +346,8 @@ bool CTN_OrderIsTerminalIncomplete(const ulong order_ticket)
    // завершённую точку. Никакой автоматической компенсации здесь не выдумываем.
    return (state==ORDER_STATE_CANCELED ||
            state==ORDER_STATE_EXPIRED ||
-           state==ORDER_STATE_REJECTED);
+           state==ORDER_STATE_REJECTED ||
+           state==ORDER_STATE_PARTIAL);
 }
 
 bool CTN_OrderHasAnyFill(const ulong order_ticket)
