@@ -4,6 +4,7 @@
 
 #include <Trade/Trade.mqh>
 #include "Include/CTN/CTNMarket.mqh"
+#include "Include/CTN/CTNInstance.mqh"
 #include "Include/CTN/CTNInventory.mqh"
 #include "Include/CTN/CTNPointExecution.mqh"
 #include "Include/CTN/CTNPositionBook.mqh"
@@ -58,6 +59,35 @@ double previous_point=0.0;
 double latest_point=0.0;
 double target_point=0.0;
 
+// Magic Number изолирует экземпляры по символам. Все торговые и учётные
+// операции этого окна используют один и тот же вычисленный идентификатор.
+ulong InstanceMagic()
+{
+   return CTN_SymbolMagic(StrategyMagic,_Symbol);
+}
+
+bool HasLegacyMagicExposure()
+{
+   if(InstanceMagic()==StrategyMagic) return false;
+   for(int i=PositionsTotal()-1;i>=0;--i)
+   {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0) continue;
+      if(PositionGetString(POSITION_SYMBOL)==_Symbol &&
+         (ulong)PositionGetInteger(POSITION_MAGIC)==StrategyMagic)
+         return true;
+   }
+   for(int i=OrdersTotal()-1;i>=0;--i)
+   {
+      ulong ticket=OrderGetTicket(i);
+      if(ticket==0) continue;
+      if(OrderGetString(ORDER_SYMBOL)==_Symbol &&
+         (ulong)OrderGetInteger(ORDER_MAGIC)==StrategyMagic)
+         return true;
+   }
+   return false;
+}
+
 string TAG_INITIAL_BUY   ="CTN:T1:INITIAL_BUY";
 string TAG_INITIAL_SELL  ="CTN:T1:INITIAL_SELL";
 string TAG_UP_BUY_STOP   ="CTN:T1:UP_BUY_STOP";
@@ -67,31 +97,31 @@ string TAG_DN_BUY_LIMIT  ="CTN:T1:DN_BUY_LIMIT";
 
 string StateKey()
 {
-   return StringFormat("CTN.%I64u.%s.state",StrategyMagic,_Symbol);
+   return StringFormat("CTN.%I64u.%s.state",CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol);
 }
 string PriceKey()
 {
-   return StringFormat("CTN.%I64u.%s.t1",StrategyMagic,_Symbol);
+   return StringFormat("CTN.%I64u.%s.t1",CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol);
 }
 string DirectionKey()
 {
-   return StringFormat("CTN.%I64u.%s.direction",StrategyMagic,_Symbol);
+   return StringFormat("CTN.%I64u.%s.direction",CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol);
 }
 string GenerationKey()
 {
-   return StringFormat("CTN.%I64u.%s.generation",StrategyMagic,_Symbol);
+   return StringFormat("CTN.%I64u.%s.generation",CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol);
 }
 string PreviousPointKey()
 {
-   return StringFormat("CTN.%I64u.%s.previous",StrategyMagic,_Symbol);
+   return StringFormat("CTN.%I64u.%s.previous",CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol);
 }
 string LatestPointKey()
 {
-   return StringFormat("CTN.%I64u.%s.latest",StrategyMagic,_Symbol);
+   return StringFormat("CTN.%I64u.%s.latest",CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol);
 }
 string TargetPointKey()
 {
-   return StringFormat("CTN.%I64u.%s.target",StrategyMagic,_Symbol);
+   return StringFormat("CTN.%I64u.%s.target",CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol);
 }
 bool SaveState()
 {
@@ -114,7 +144,7 @@ bool HasStrategyExposure()
       ulong ticket=PositionGetTicket(i);
       if(ticket==0) continue;
       if(PositionGetString(POSITION_SYMBOL)==_Symbol &&
-         (ulong)PositionGetInteger(POSITION_MAGIC)==StrategyMagic)
+         (ulong)PositionGetInteger(POSITION_MAGIC)==CTN_SymbolMagic(StrategyMagic,_Symbol))
          return true;
    }
    for(int i=OrdersTotal()-1;i>=0;--i)
@@ -122,7 +152,7 @@ bool HasStrategyExposure()
       ulong ticket=OrderGetTicket(i);
       if(ticket==0) continue;
       if(OrderGetString(ORDER_SYMBOL)==_Symbol &&
-         (ulong)OrderGetInteger(ORDER_MAGIC)==StrategyMagic)
+         (ulong)OrderGetInteger(ORDER_MAGIC)==CTN_SymbolMagic(StrategyMagic,_Symbol))
          return true;
    }
    return false;
@@ -183,7 +213,7 @@ bool SendPending(const ENUM_ORDER_TYPE type,const double lots,
       Print("Не получен ticket отложенного ордера: ",tag);
       return false;
    }
-   if(!CTN_StoreOrderTicket(StrategyMagic,_Symbol,tag,order_ticket))
+   if(!CTN_StoreOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,tag,order_ticket))
    {
       // Не допускаем T1 ACTIVE с заявкой, ticket которой не попал в реестр.
       if(!CTN_CancelNewPointOrder(trade,order_ticket))
@@ -277,10 +307,10 @@ void CaptureFirstBoundary(const ulong order_ticket)
 {
    if(first_boundary!=BOUNDARY_NONE || order_ticket==0) return;
 
-   ulong up1=CTN_LoadOrderTicket(StrategyMagic,_Symbol,TAG_UP_BUY_STOP);
-   ulong up2=CTN_LoadOrderTicket(StrategyMagic,_Symbol,TAG_UP_SELL_LIMIT);
-   ulong dn1=CTN_LoadOrderTicket(StrategyMagic,_Symbol,TAG_DN_SELL_STOP);
-   ulong dn2=CTN_LoadOrderTicket(StrategyMagic,_Symbol,TAG_DN_BUY_LIMIT);
+   ulong up1=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,TAG_UP_BUY_STOP);
+   ulong up2=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,TAG_UP_SELL_LIMIT);
+   ulong dn1=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,TAG_DN_SELL_STOP);
+   ulong dn2=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,TAG_DN_BUY_LIMIT);
 
    if(order_ticket==up1 || order_ticket==up2)
       first_boundary=BOUNDARY_UP;
@@ -334,10 +364,10 @@ void ProcessT2()
    if(cycle_state!=CYCLE_T1_ACTIVE && cycle_state!=CYCLE_T2_PROCESSING)
       return;
 
-   ulong up_stop=CTN_LoadOrderTicket(StrategyMagic,_Symbol,TAG_UP_BUY_STOP);
-   ulong up_limit=CTN_LoadOrderTicket(StrategyMagic,_Symbol,TAG_UP_SELL_LIMIT);
-   ulong dn_stop=CTN_LoadOrderTicket(StrategyMagic,_Symbol,TAG_DN_SELL_STOP);
-   ulong dn_limit=CTN_LoadOrderTicket(StrategyMagic,_Symbol,TAG_DN_BUY_LIMIT);
+   ulong up_stop=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,TAG_UP_BUY_STOP);
+   ulong up_limit=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,TAG_UP_SELL_LIMIT);
+   ulong dn_stop=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,TAG_DN_SELL_STOP);
+   ulong dn_limit=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,TAG_DN_BUY_LIMIT);
 
    if(first_boundary==BOUNDARY_NONE)
    {
@@ -386,7 +416,7 @@ void ProcessT2()
 
    // При движении вверх закрывается исходный SELL; при движении вниз — исходный BUY.
    string losing_comment=(first_boundary==BOUNDARY_UP ? TAG_INITIAL_SELL : TAG_INITIAL_BUY);
-   ulong losing_ticket=CTN_FindPositionByComment(_Symbol,StrategyMagic,losing_comment);
+   ulong losing_ticket=CTN_FindPositionByComment(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),losing_comment);
    if(losing_ticket==0)
    {
       EnterRecovery("не найдена однозначно исходная убыточная позиция "+losing_comment);
@@ -400,14 +430,14 @@ void ProcessT2()
       EnterRecovery("закрытие исходной убыточной позиции T2 не подтверждено");
       return;
    }
-   if(CTN_PositionExistsByComment(_Symbol,StrategyMagic,losing_comment))
+   if(CTN_PositionExistsByComment(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),losing_comment))
    {
       EnterRecovery("после команды закрытия исходная позиция всё ещё существует");
       return;
    }
 
    string survivor_comment=(first_boundary==BOUNDARY_UP ? TAG_INITIAL_BUY : TAG_INITIAL_SELL);
-   if(!CTN_RegisterT2PositionBook(_Symbol,StrategyMagic,survivor_comment,
+   if(!CTN_RegisterT2PositionBook(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),survivor_comment,
                                   selected_big,selected_small,big_lots,small_lots,
                                   SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)))
    {
@@ -429,42 +459,42 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
 {
    string small_tag=CTN_PointSmallTag(generation);
    string big_tag=CTN_PointBigTag(generation);
-   ulong small_ticket=CTN_LoadOrderTicket(StrategyMagic,_Symbol,small_tag);
-   ulong big_ticket=CTN_LoadOrderTicket(StrategyMagic,_Symbol,big_tag);
+   ulong small_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,small_tag);
+   ulong big_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,big_tag);
    if(small_ticket!=0 || big_ticket!=0)
       return (small_ticket!=0 && big_ticket!=0);
 
    double small_lots=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    double big_lots=CTN_NormalizeVolume(_Symbol,ReversalLots);
-   if(!CTN_PlaceNextPointPair(trade,_Symbol,StrategyMagic,generation,
+   if(!CTN_PlaceNextPointPair(trade,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),generation,
                               from_point,to_point,small_lots,big_lots))
       return false;
-   return (CTN_LoadOrderTicket(StrategyMagic,_Symbol,small_tag)!=0 &&
-           CTN_LoadOrderTicket(StrategyMagic,_Symbol,big_tag)!=0);
+   return (CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,small_tag)!=0 &&
+           CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,big_tag)!=0);
 }
 
 bool CTN_CompleteT3Rotation()
 {
    // В T3 исполняется новая пара. Из прежней тройки закрываются BIG и SMALL,
    // а первоначальная сохранённая позиция остаётся открытой.
-   ulong big_order=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointBigTag(3));
-   ulong small_order=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointSmallTag(3));
+   ulong big_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointBigTag(3));
+   ulong small_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointSmallTag(3));
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
-   if(!CTN_ExecutePositionRotation(trade,_Symbol,StrategyMagic,2,
+   if(!CTN_ExecutePositionRotation(trade,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),2,
                                    big_order,small_order,
                                    CTN_NormalizeVolume(_Symbol,ReversalLots),
                                    CTN_NormalizeVolume(_Symbol,ContinuationLots),
                                    step))
       return false;
 
-   ulong survivor=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,3,"INITIAL_SURVIVOR");
-   ulong big_id=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,3,"BIG");
-   ulong small_id=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,3,"SMALL");
+   ulong survivor=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,3,"INITIAL_SURVIVOR");
+   ulong big_id=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,3,"BIG");
+   ulong small_id=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,3,"SMALL");
    return (survivor!=0 && big_id!=0 && small_id!=0 &&
-           CTN_CountStrategyPositions(_Symbol,StrategyMagic)==3 &&
-           CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,survivor)!=0 &&
-           CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,big_id)!=0 &&
-           CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,small_id)!=0);
+           CTN_CountStrategyPositions(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol))==3 &&
+           CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),survivor)!=0 &&
+           CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),big_id)!=0 &&
+           CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),small_id)!=0);
 }
 
 void PrepareT3()
@@ -509,14 +539,14 @@ void ProcessT3()
    if(cycle_state!=CYCLE_T3_WAITING) return;
    double small=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    double big=CTN_NormalizeVolume(_Symbol,ReversalLots);
-   ulong small_ticket=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointSmallTag(3));
-   ulong big_ticket=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointBigTag(3));
+   ulong small_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointSmallTag(3));
+   ulong big_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointBigTag(3));
    if(CTN_OrderIsTerminalIncomplete(small_ticket) || CTN_OrderIsTerminalIncomplete(big_ticket))
    {
       EnterRecovery("пара T3 завершилась без полного исполнения");
       return;
    }
-   if(!CTN_NextPointPairFullyFilled(_Symbol,StrategyMagic,3,small,big))
+   if(!CTN_NextPointPairFullyFilled(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),3,small,big))
       return;
    if(!CTN_CompleteT3Rotation())
    {
@@ -552,17 +582,17 @@ void ProcessLaterPoints()
    double small=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    double big=CTN_NormalizeVolume(_Symbol,ReversalLots);
 
-   ulong small_ticket=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointSmallTag(next_generation));
-   ulong big_ticket=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointBigTag(next_generation));
+   ulong small_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointSmallTag(next_generation));
+   ulong big_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointBigTag(next_generation));
    if(CTN_OrderIsTerminalIncomplete(small_ticket) || CTN_OrderIsTerminalIncomplete(big_ticket))
    {
       EnterRecovery("пара очередной точки завершилась без полного исполнения");
       return;
    }
-   if(!CTN_NextPointPairFullyFilled(_Symbol,StrategyMagic,next_generation,small,big))
+   if(!CTN_NextPointPairFullyFilled(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),next_generation,small,big))
       return;
 
-   if(!CTN_ProcessPointTransition(trade,_Symbol,StrategyMagic,cycle_generation,
+   if(!CTN_ProcessPointTransition(trade,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),cycle_generation,
                                   big,small,SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)))
       return;
 
@@ -591,17 +621,17 @@ void ProcessLaterPoints()
 
 bool CTN_ValidateSavedOrderTag(const string tag)
 {
-   ulong ticket=CTN_LoadOrderTicket(StrategyMagic,_Symbol,tag);
-   return (ticket!=0 && CTN_OrderBelongsToStrategy(ticket,_Symbol,StrategyMagic));
+   ulong ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,tag);
+   return (ticket!=0 && CTN_OrderBelongsToStrategy(ticket,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol)));
 }
 
 bool CTN_ValidateLivePointPositionSet(const int generation,const ulong small_order,const ulong big_order)
 {
    if(small_order==0 || big_order==0 || small_order==big_order) return false;
 
-   ulong survivor=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,generation,"INITIAL_SURVIVOR");
-   ulong old_big=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,generation,"BIG");
-   ulong old_small=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,generation,"SMALL");
+   ulong survivor=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,generation,"INITIAL_SURVIVOR");
+   ulong old_big=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,generation,"BIG");
+   ulong old_small=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,generation,"SMALL");
    if(survivor==0 || old_big==0 || old_small==0 ||
       survivor==old_big || survivor==old_small || old_big==old_small)
       return false;
@@ -617,14 +647,14 @@ bool CTN_ValidateLivePointPositionSet(const int generation,const ulong small_ord
    if((small_filled<=0.0 && new_small!=0) || (big_filled<=0.0 && new_big!=0)) return false;
 
    int expected_positions=3+(new_small!=0 ? 1 : 0)+(new_big!=0 ? 1 : 0);
-   if(CTN_CountStrategyPositions(_Symbol,StrategyMagic)!=expected_positions) return false;
+   if(CTN_CountStrategyPositions(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol))!=expected_positions) return false;
 
-   if(CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,survivor)==0 ||
-      CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,old_big)==0 ||
-      CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,old_small)==0)
+   if(CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),survivor)==0 ||
+      CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),old_big)==0 ||
+      CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),old_small)==0)
       return false;
-   if(new_small!=0 && CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,new_small)==0) return false;
-   if(new_big!=0 && CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,new_big)==0) return false;
+   if(new_small!=0 && CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),new_small)==0) return false;
+   if(new_big!=0 && CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),new_big)==0) return false;
 
    return true;
 }
@@ -633,26 +663,26 @@ bool CTN_ValidatePositionBookGeneration(const int generation,const int maximum_p
 {
    if(generation<2 || maximum_positions<3 || maximum_positions>5) return false;
 
-   ulong survivor=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,generation,"INITIAL_SURVIVOR");
-   ulong big=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,generation,"BIG");
-   ulong small=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,generation,"SMALL");
+   ulong survivor=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,generation,"INITIAL_SURVIVOR");
+   ulong big=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,generation,"BIG");
+   ulong small=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,generation,"SMALL");
    if(survivor==0 || big==0 || small==0 ||
       survivor==big || survivor==small || big==small)
       return false;
 
-   int count=CTN_CountStrategyPositions(_Symbol,StrategyMagic);
+   int count=CTN_CountStrategyPositions(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol));
    if(count<3 || count>maximum_positions) return false;
 
-   if(CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,survivor)==0 ||
-      CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,big)==0 ||
-      CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,small)==0)
+   if(CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),survivor)==0 ||
+      CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),big)==0 ||
+      CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),small)==0)
       return false;
 
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
    double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
-   double survivor_volume=CTN_PositionVolumeByIdentifier(_Symbol,StrategyMagic,survivor);
-   double big_volume=CTN_PositionVolumeByIdentifier(_Symbol,StrategyMagic,big);
-   double small_volume=CTN_PositionVolumeByIdentifier(_Symbol,StrategyMagic,small);
+   double survivor_volume=CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),survivor);
+   double big_volume=CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),big);
+   double small_volume=CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),small);
    if(MathAbs(survivor_volume-CTN_NormalizeVolume(_Symbol,InitialBuyLots))>tolerance ||
       MathAbs(big_volume-CTN_NormalizeVolume(_Symbol,ReversalLots))>tolerance ||
       MathAbs(small_volume-CTN_NormalizeVolume(_Symbol,ContinuationLots))>tolerance)
@@ -663,7 +693,14 @@ bool CTN_ValidatePositionBookGeneration(const int generation,const int maximum_p
 
 int OnInit()
 {
-   trade.SetExpertMagicNumber(StrategyMagic);
+   if(HasLegacyMagicExposure())
+   {
+      PrintFormat("Обнаружены позиции/ордера текущего символа со старым базовым Magic=%I64u. ",
+                  StrategyMagic,
+                  "Автоматический запуск запрещён во избежание захвата чужого/предыдущего цикла.");
+      return INIT_FAILED;
+   }
+   trade.SetExpertMagicNumber(InstanceMagic());
    trade.SetDeviationInPoints(DeviationPoints);
    trade.SetTypeFillingBySymbol(_Symbol);
    trade.SetAsyncMode(false);
@@ -741,8 +778,8 @@ int OnInit()
    }
    else if(cycle_state==CYCLE_T3_WAITING)
    {
-      ulong small_order=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointSmallTag(3));
-      ulong big_order=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointBigTag(3));
+      ulong small_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointSmallTag(3));
+      ulong big_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointBigTag(3));
       if(!CTN_ValidatePositionBookGeneration(2,5) ||
          !CTN_ValidateLivePointPositionSet(2,small_order,big_order))
       {
@@ -754,8 +791,8 @@ int OnInit()
    else if(cycle_state==CYCLE_POINTS_WAITING)
    {
       int next_generation=cycle_generation+1;
-      ulong small_order=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointSmallTag(next_generation));
-      ulong big_order=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointBigTag(next_generation));
+      ulong small_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointSmallTag(next_generation));
+      ulong big_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointBigTag(next_generation));
       if(cycle_generation<3 ||
          !CTN_ValidatePositionBookGeneration(cycle_generation,5) ||
          !CTN_ValidateLivePointPositionSet(cycle_generation,small_order,big_order))
@@ -765,8 +802,8 @@ int OnInit()
          Print("После перезапуска позиции точки не совпадают с реестром и фактическими fills пары: RECOVERY.");
       }
    }
-   Print("CHANNEL TURNOVER EA загружен. T1/T2 и цикл T3/T4+ подключены; ",
-         "торговля разрешается только при EnableTrading=true.");
+   Print("CHANNEL TURNOVER EA загружен. Символ=%s Magic=%I64u; цикл изолирован для этого окна. ",
+         "торговля разрешается только при EnableTrading=true.",_Symbol,InstanceMagic());
    return INIT_SUCCEEDED;
 }
 
@@ -794,7 +831,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    if(trans.type!=TRADE_TRANSACTION_DEAL_ADD || trans.deal==0) return;
    if(!HistoryDealSelect(trans.deal)) return;
    if(HistoryDealGetString(trans.deal,DEAL_SYMBOL)!=_Symbol) return;
-   if((ulong)HistoryDealGetInteger(trans.deal,DEAL_MAGIC)!=StrategyMagic) return;
+   if((ulong)HistoryDealGetInteger(trans.deal,DEAL_MAGIC)!=CTN_SymbolMagic(StrategyMagic,_Symbol)) return;
 
    ulong order_ticket=(ulong)HistoryDealGetInteger(trans.deal,DEAL_ORDER);
    // Направление определяется ProcessT2 по полной истории исполнений,
