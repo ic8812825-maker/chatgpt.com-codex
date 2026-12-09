@@ -1164,7 +1164,7 @@ bool CTN_ValidatePersistedStateFields()
          !MathIsValidNumber(previous_point) ||
          !MathIsValidNumber(latest_point) ||
          !MathIsValidNumber(target_point) ||
-         MathAbs(target_point-previous_point)<=price_tolerance)
+         MathAbs(MathAbs(target_point-previous_point)-ChannelStep)>price_tolerance)
          return false;
    }
 
@@ -1178,7 +1178,7 @@ bool CTN_ValidatePersistedStateFields()
          !MathIsValidNumber(previous_point) ||
          !MathIsValidNumber(latest_point) ||
          !MathIsValidNumber(target_point) ||
-         MathAbs(target_point-latest_point)<=price_tolerance)
+         MathAbs(MathAbs(target_point-latest_point)-ChannelStep)>price_tolerance)
          return false;
    }
 
