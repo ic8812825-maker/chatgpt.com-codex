@@ -294,6 +294,12 @@ bool HasStrategyExposure()
 
 void EnterRecovery(const string reason)
 {
+   if(CTN_HistoryAccessUncertain())
+   {
+      g_restore_waiting_for_history=true;
+      Print("RECOVERY отложен: история временно недоступна, сверка будет повторена. Причина: ",reason);
+      return;
+   }
    cycle_state=CYCLE_RECOVERY;
    if(!SaveState())
       Print("RECOVERY: состояние не удалось полностью сохранить; требуется ручная сверка.");
@@ -377,6 +383,7 @@ bool BuildT1()
 
    double buy_lots=CTN_NormalizeVolume(_Symbol,InitialBuyLots);
    double sell_lots=CTN_NormalizeVolume(_Symbol,InitialSellLots);
+   if(CTN_HistoryAccessUncertain()) return false;
    double small_lots=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    double big_lots=CTN_NormalizeVolume(_Symbol,ReversalLots);
    if(buy_lots<=0.0 || sell_lots<=0.0 || small_lots<=0.0 || big_lots<=0.0)
@@ -1452,6 +1459,7 @@ void OnTick()
    if(g_restore_waiting_for_history && !CTN_ValidateRestoredTradingState()) return;
    if(!EnableTrading) return;
 
+   CTN_ResetHistoryAccessStatus();
    if(cycle_state==CYCLE_IDLE)
    {
       if(EnableTrading) BuildT1();
@@ -1460,9 +1468,13 @@ void OnTick()
    if(cycle_state==CYCLE_RECOVERY) return;
 
    ProcessT2();
+   if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return; }
    if(cycle_state==CYCLE_T2_ACTIVE) PrepareT3();
+   if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return; }
    if(cycle_state==CYCLE_T3_WAITING) ProcessT3();
+   if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return; }
    if(cycle_state==CYCLE_POINTS_WAITING) ProcessLaterPoints();
+   if(CTN_HistoryAccessUncertain()) g_restore_waiting_for_history=true;
 }
 
 void OnTradeTransaction(const MqlTradeTransaction &trans,
