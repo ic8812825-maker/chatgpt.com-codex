@@ -47,10 +47,47 @@ ulong CTN_LoadPositionRoleIdentifier(const ulong magic,const string symbol,
 bool CTN_CloseIdentifier(CTrade &trade,const string symbol,
                          const ulong magic,const ulong position_id)
 {
-   ulong ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
-   if(ticket==0) return false;
-   if(!trade.PositionClose(ticket) || trade.ResultRetcode()!=TRADE_RETCODE_DONE)
-      return false;
+   if(position_id==0) return false;
+
+   double volume_step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
+
+   // Закрываем только сохранённый POSITION_IDENTIFIER. Если сервер исполнил
+   // закрытие частично, повторяем команду для остатка той же позиции.
+   // Отсутствие позиции после запроса — окончательное подтверждение закрытия.
+   for(int attempt=0;attempt<8;attempt++)
+   {
+      ulong ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
+      if(ticket==0) return true;
+      if(!PositionSelectByTicket(ticket)) return false;
+      if(PositionGetString(POSITION_SYMBOL)!=symbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC)!=magic)
+         return false;
+
+      double before_volume=PositionGetDouble(POSITION_VOLUME);
+      if(before_volume<=tolerance) return false;
+
+      bool request_ok=trade.PositionClose(ticket);
+      uint retcode=trade.ResultRetcode();
+
+      ulong remaining_ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
+      if(remaining_ticket==0) return true;
+      if(!PositionSelectByTicket(remaining_ticket)) return false;
+
+      double remaining_volume=PositionGetDouble(POSITION_VOLUME);
+      // Продолжение разрешено только при подтверждённом уменьшении объёма.
+      // При отказе без изменения позиции не повторяем команду вслепую.
+      if(remaining_volume<=tolerance) return false;
+      if(remaining_volume>=before_volume-tolerance)
+      {
+         PrintFormat("Закрытие POSITION_IDENTIFIER=%I64u не продвинулось: request=%s retcode=%u volume=%.8f",
+                     position_id,(request_ok ? "true" : "false"),retcode,remaining_volume);
+         return false;
+      }
+   }
+
+   // Лимит повторов исчерпан: остаток не закрываем другой позицией и
+   // возвращаем ошибку для перехода контроллера в RECOVERY.
    return (CTN_FindPositionTicketByIdentifier(symbol,magic,position_id)==0);
 }
 
