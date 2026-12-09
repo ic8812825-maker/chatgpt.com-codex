@@ -195,16 +195,36 @@ string TargetPointKey()
 }
 bool SaveState()
 {
+   // StateKey — маркер подтверждённого checkpoint. Пока остальные поля
+   // обновляются, опубликованное состояние принудительно остаётся RECOVERY.
+   // Рабочее состояние записывается последним и только после всех полей.
+   if(GlobalVariableSet(StateKey(),(double)CYCLE_RECOVERY)==0)
+   {
+      PrintFormat("ОШИБКА установки защитного маркера checkpoint: GetLastError=%d",GetLastError());
+      return false;
+   }
+
    bool ok=true;
-   if(GlobalVariableSet(StateKey(),(double)cycle_state)==0) ok=false;
    if(GlobalVariableSet(DirectionKey(),(double)first_boundary)==0) ok=false;
    if(GlobalVariableSet(GenerationKey(),(double)cycle_generation)==0) ok=false;
    if(GlobalVariableSet(PreviousPointKey(),previous_point)==0) ok=false;
    if(GlobalVariableSet(LatestPointKey(),latest_point)==0) ok=false;
    if(GlobalVariableSet(TargetPointKey(),target_point)==0) ok=false;
+
    if(!ok)
-      PrintFormat("ОШИБКА сохранения состояния торгового цикла: GetLastError=%d",GetLastError());
-   return ok;
+   {
+      PrintFormat("ОШИБКА сохранения полей checkpoint; состояние оставлено в RECOVERY: GetLastError=%d",
+                  GetLastError());
+      return false;
+   }
+
+   if(GlobalVariableSet(StateKey(),(double)cycle_state)==0)
+   {
+      PrintFormat("ОШИБКА публикации checkpoint; состояние оставлено в RECOVERY: GetLastError=%d",
+                  GetLastError());
+      return false;
+   }
+   return true;
 }
 
 bool HasStrategyExposure()
