@@ -738,15 +738,44 @@ bool CTN_ValidateLivePointPositionSet(const int generation,const ulong small_ord
    if((small_filled>0.0 && new_small==0) || (big_filled>0.0 && new_big==0)) return false;
    if((small_filled<=0.0 && new_small!=0) || (big_filled<=0.0 && new_big!=0)) return false;
 
-   int expected_positions=3+(new_small!=0 ? 1 : 0)+(new_big!=0 ? 1 : 0);
-   if(CTN_CountStrategyPositions(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol))!=expected_positions) return false;
+   bool old_big_live=(CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),old_big)!=0);
+   bool old_small_live=(CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),old_small)!=0);
+   bool new_pair_filled=(CTN_OrderIsFullyFilled(small_order,CTN_NormalizeVolume(_Symbol,ContinuationLots),_Symbol) &&
+                         CTN_OrderIsFullyFilled(big_order,CTN_NormalizeVolume(_Symbol,ReversalLots),_Symbol));
 
-   if(CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),survivor)==0 ||
-      CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),old_big)==0 ||
-      CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),old_small)==0)
+   // До полного исполнения новой пары старые BIG и SMALL обязаны оставаться.
+   // После полного исполнения допускается возобновление ротации, если одно
+   // или оба старых закрытия уже прошли до перезапуска терминала.
+   if((!old_big_live || !old_small_live) && !new_pair_filled) return false;
+   if(!old_big_live && !CTN_PositionIdentifierHasExitDeal(old_big)) return false;
+   if(!old_small_live && !CTN_PositionIdentifierHasExitDeal(old_small)) return false;
+
+   if(CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),survivor)==0)
       return false;
    if(new_small!=0 && CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),new_small)==0) return false;
    if(new_big!=0 && CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),new_big)==0) return false;
+
+   int expected_positions=1+(old_big_live ? 1 : 0)+(old_small_live ? 1 : 0)+
+                          (new_small!=0 ? 1 : 0)+(new_big!=0 ? 1 : 0);
+   if(CTN_CountStrategyPositions(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol))!=expected_positions)
+      return false;
+
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   if(MathAbs(CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),survivor)-
+              CTN_NormalizeVolume(_Symbol,InitialBuyLots))>tolerance) return false;
+   if(old_big_live &&
+      MathAbs(CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),old_big)-
+              CTN_NormalizeVolume(_Symbol,ReversalLots))>tolerance) return false;
+   if(old_small_live &&
+      MathAbs(CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),old_small)-
+              CTN_NormalizeVolume(_Symbol,ContinuationLots))>tolerance) return false;
+   if(new_big!=0 &&
+      MathAbs(CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),new_big)-
+              CTN_NormalizeVolume(_Symbol,ReversalLots))>tolerance) return false;
+   if(new_small!=0 &&
+      MathAbs(CTN_PositionVolumeByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),new_small)-
+              CTN_NormalizeVolume(_Symbol,ContinuationLots))>tolerance) return false;
 
    return true;
 }
@@ -876,8 +905,7 @@ int OnInit()
    {
       ulong small_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointSmallTag(3));
       ulong big_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointBigTag(3));
-      if(!CTN_ValidatePositionBookGeneration(2,5) ||
-         !CTN_ValidateLivePointPositionSet(2,small_order,big_order))
+      if(!CTN_ValidateLivePointPositionSet(2,small_order,big_order))
       {
          cycle_state=CYCLE_RECOVERY;
          SaveState();
@@ -890,7 +918,6 @@ int OnInit()
       ulong small_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointSmallTag(next_generation));
       ulong big_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointBigTag(next_generation));
       if(cycle_generation<3 ||
-         !CTN_ValidatePositionBookGeneration(cycle_generation,5) ||
          !CTN_ValidateLivePointPositionSet(cycle_generation,small_order,big_order))
       {
          cycle_state=CYCLE_RECOVERY;
