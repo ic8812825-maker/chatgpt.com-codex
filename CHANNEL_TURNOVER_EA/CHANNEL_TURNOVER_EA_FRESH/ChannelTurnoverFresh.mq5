@@ -882,6 +882,14 @@ int OnInit()
 void OnTick()
 {
    if(!g_instance_lock_owned) return;
+   if(!GlobalVariableCheck(InstanceLockKey()) ||
+      GlobalVariableGet(InstanceLockKey())!=g_instance_lock_value)
+   {
+      g_instance_lock_owned=false;
+      PrintFormat("КРИТИЧЕСКИ: блокировка символа %s принадлежит другому экземпляру. Торговые действия остановлены.",
+                  _Symbol);
+      return;
+   }
    if(!EnableTrading) return;
 
    if(cycle_state==CYCLE_IDLE)
