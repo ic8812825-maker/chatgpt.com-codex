@@ -9,8 +9,8 @@ string CTN_RoleBindingKey(const ulong magic,const string symbol,
                           const int generation,const string role,
                           const ulong position_id)
 {
-   uint identity=CTN_KeyHash(symbol+"|"+IntegerToString(generation)+"|"+role);
-   return StringFormat("CTN.R.%I64u.%u.%I64u",magic,identity,position_id);
+   string identity=CTN_KeyFingerprint(symbol+"|"+IntegerToString(generation)+"|"+role);
+   return StringFormat("CTN.R.%I64u.%s.%I64u",magic,identity,position_id);
 }
 
 bool CTN_StorePositionRole(const ulong magic,const string symbol,
@@ -134,8 +134,8 @@ bool CTN_RegisterT2PositionBook(const string symbol,const ulong magic,
 
 string CTN_T2LosingIdentifierPrefix(const ulong magic,const string symbol)
 {
-   uint identity=CTN_KeyHash(symbol+"|T2_LOSER");
-   return StringFormat("CTN.L.%I64u.%u.",magic,identity);
+   string identity=CTN_KeyFingerprint(symbol+"|T2_LOSER");
+   return StringFormat("CTN.L.%I64u.%s.",magic,identity);
 }
 
 string CTN_LegacyT2LosingIdentifierPrefix(const ulong magic,const string symbol)
