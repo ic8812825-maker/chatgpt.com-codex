@@ -88,6 +88,54 @@ bool CTN_RotationPositionMatchesOrder(const string symbol,const ulong magic,
            MathAbs(PositionGetDouble(POSITION_VOLUME)-expected_volume)<=tolerance);
 }
 
+// Подтверждает, что старая позиция закрыта именно после исполнения обеих
+// новых заявок текущей точки. Одного отсутствия POSITION_IDENTIFIER недостаточно:
+// позиция могла исчезнуть до ротации по внешней причине.
+bool CTN_PositionExitConfirmedAfterOrders(const ulong position_id,
+                                           const ulong first_order,
+                                           const ulong second_order,
+                                           const double expected_volume,
+                                           const double volume_step)
+{
+   if(position_id==0 || first_order==0 || second_order==0 ||
+      first_order==second_order || expected_volume<=0.0 ||
+      !HistorySelect(0,TimeCurrent()))
+      return false;
+
+   long latest_fill_msc=0;
+   for(int i=0;i<HistoryDealsTotal();++i)
+   {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0) continue;
+      ulong order=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
+      if(order!=first_order && order!=second_order) continue;
+      ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      if(entry!=DEAL_ENTRY_IN && entry!=DEAL_ENTRY_INOUT) continue;
+      long time_msc=(long)HistoryDealGetInteger(deal,DEAL_TIME_MSC);
+      if(time_msc>latest_fill_msc) latest_fill_msc=time_msc;
+   }
+   if(latest_fill_msc==0 || !HistorySelectByPosition(position_id)) return false;
+
+   double exited_volume=0.0;
+   long latest_exit_msc=0;
+   for(int i=0;i<HistoryDealsTotal();++i)
+   {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0) continue;
+      ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY && entry!=DEAL_ENTRY_INOUT)
+         continue;
+      long time_msc=(long)HistoryDealGetInteger(deal,DEAL_TIME_MSC);
+      if(time_msc<=latest_fill_msc) continue;
+      exited_volume+=HistoryDealGetDouble(deal,DEAL_VOLUME);
+      if(time_msc>latest_exit_msc) latest_exit_msc=time_msc;
+   }
+
+   double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
+   return (latest_exit_msc>latest_fill_msc &&
+           MathAbs(exited_volume-expected_volume)<=tolerance);
+}
+
 // Вызывается только после полного исполнения обеих заявок очередной точки.
 // Старые BIG и SMALL закрываются; старый INITIAL_SURVIVOR сохраняется.
 // Новые роли регистрируются лишь после подтверждения конечной тройки.
@@ -158,12 +206,29 @@ bool CTN_ExecutePositionRotation(CTrade &trade,
    }
 
    // Не закрываем по ticket-порядку или PnL: используем только сохранённые IDs.
-   // Если одна из старых позиций уже закрыта, пропускаем её — это делает шаг
-   // повторяемым после сбоя между двумя закрытиями или после перезапуска.
+   // Если старая позиция уже отсутствует, принимаем это только при наличии
+   // полного exit-события после исполнения обеих новых заявок этой точки.
+   if(old_big_ticket==0 &&
+      !CTN_PositionExitConfirmedAfterOrders(old_big_id,new_big_order,new_small_order,
+                                            expected_big,volume_step))
+      return false;
+   if(old_small_ticket==0 &&
+      !CTN_PositionExitConfirmedAfterOrders(old_small_id,new_big_order,new_small_order,
+                                            expected_small,volume_step))
+      return false;
+
    if(old_big_ticket!=0 &&
       !CTN_CloseIdentifier(trade,symbol,magic,old_big_id)) return false;
-   if(CTN_FindPositionTicketByIdentifier(symbol,magic,old_small_id)!=0 &&
+   if(old_small_ticket!=0 &&
       !CTN_CloseIdentifier(trade,symbol,magic,old_small_id)) return false;
+
+   // Закрытие должно быть подтверждено историей после fills, а не только
+   // отсутствием позиции в текущем списке терминала.
+   if(!CTN_PositionExitConfirmedAfterOrders(old_big_id,new_big_order,new_small_order,
+                                             expected_big,volume_step) ||
+      !CTN_PositionExitConfirmedAfterOrders(old_small_id,new_big_order,new_small_order,
+                                             expected_small,volume_step))
+      return false;
 
    if(CTN_CountStrategyPositions(symbol,magic)!=3) return false;
    if(CTN_FindPositionTicketByIdentifier(symbol,magic,survivor_id)==0 ||
