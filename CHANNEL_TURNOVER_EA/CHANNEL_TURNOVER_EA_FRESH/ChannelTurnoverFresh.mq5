@@ -76,6 +76,10 @@ string InstanceLockKey()
 double g_instance_lock_value=0.0;
 bool g_instance_lock_owned=false;
 bool g_restore_waiting_for_history=false;
+int g_checkpoint_active_slot=-1;
+double g_checkpoint_sequence=0.0;
+bool g_checkpoint_loaded=false;
+bool g_checkpoint_corrupt=false;
 
 bool AcquireInstanceLock()
 {
@@ -202,72 +206,208 @@ string TargetPointKey()
 {
    return StringFormat("CTN.%I64u.%s.target",CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol);
 }
+// Checkpoint хранится в двух независимых слотах. Поля не перезаписывают
+// активный подтверждённый слот; commit-маркер нового слота публикуется последним.
+string CheckpointSlotKey(const int slot,const string field)
+{
+   return StringFormat("CTN.C.%I64u.%s.%d.%s",
+                       CTN_SymbolMagic(StrategyMagic,_Symbol),
+                       CTN_KeyFingerprint(_Symbol),slot,field);
+}
+
+bool CTN_ReadCheckpointSlot(const int slot,double &sequence,int &state,
+                            int &direction,double &price,int &generation,
+                            double &previous,double &latest,double &target)
+{
+   string commit_key=CheckpointSlotKey(slot,"commit");
+   if(!GlobalVariableCheck(commit_key)) return false;
+   sequence=GlobalVariableGet(commit_key);
+   if(!MathIsValidNumber(sequence) || sequence<=0.0 ||
+      sequence!=MathFloor(sequence) || sequence>9007199254740000.0)
+      return false;
+
+   string keys[7];
+   keys[0]=CheckpointSlotKey(slot,"state");
+   keys[1]=CheckpointSlotKey(slot,"dir");
+   keys[2]=CheckpointSlotKey(slot,"t1");
+   keys[3]=CheckpointSlotKey(slot,"gen");
+   keys[4]=CheckpointSlotKey(slot,"prev");
+   keys[5]=CheckpointSlotKey(slot,"last");
+   keys[6]=CheckpointSlotKey(slot,"target");
+   for(int i=0;i<7;i++) if(!GlobalVariableCheck(keys[i])) return false;
+
+   double values[7];
+   for(int i=0;i<7;i++)
+   {
+      values[i]=GlobalVariableGet(keys[i]);
+      if(!MathIsValidNumber(values[i])) return false;
+   }
+   state=(int)values[0];
+   direction=(int)values[1];
+   price=values[2];
+   generation=(int)values[3];
+   previous=values[4];
+   latest=values[5];
+   target=values[6];
+   if(values[0]!=(double)state || values[1]!=(double)direction ||
+      values[3]!=(double)generation ||
+      state<(int)CYCLE_IDLE || state>(int)CYCLE_RECOVERY ||
+      direction<(int)BOUNDARY_DOWN || direction>(int)BOUNDARY_UP ||
+      generation<2 || price<0.0)
+      return false;
+   return true;
+}
+
+bool LoadState()
+{
+   double seq0=0.0,seq1=0.0,p0=0.0,p1=0.0,pr0=0.0,pr1=0.0,
+          la0=0.0,la1=0.0,ta0=0.0,ta1=0.0;
+   int st0=0,st1=0,di0=0,di1=0,ge0=0,ge1=0;
+   bool v0=CTN_ReadCheckpointSlot(0,seq0,st0,di0,p0,ge0,pr0,la0,ta0);
+   bool v1=CTN_ReadCheckpointSlot(1,seq1,st1,di1,p1,ge1,pr1,la1,ta1);
+   bool marker0=GlobalVariableCheck(CheckpointSlotKey(0,"commit")) &&
+                GlobalVariableGet(CheckpointSlotKey(0,"commit"))>0.0;
+   bool marker1=GlobalVariableCheck(CheckpointSlotKey(1,"commit")) &&
+                GlobalVariableGet(CheckpointSlotKey(1,"commit"))>0.0;
+
+   int selected=-1;
+   if(v0 && v1)
+   {
+      if(seq0==seq1)
+      {
+         if(st0!=st1 || di0!=di1 || p0!=p1 || ge0!=ge1 ||
+            pr0!=pr1 || la0!=la1 || ta0!=ta1)
+         {
+            g_checkpoint_corrupt=true;
+            return false;
+         }
+         selected=0;
+      }
+      else selected=(seq0>seq1 ? 0 : 1);
+   }
+   else if(v0) selected=0;
+   else if(v1) selected=1;
+
+   if(selected>=0)
+   {
+      if(selected==0)
+      {
+         g_checkpoint_sequence=seq0; cycle_state=(ENUM_CYCLE_STATE)st0;
+         first_boundary=(ENUM_FIRST_BOUNDARY)di0; cycle_t1=p0;
+         cycle_generation=ge0; previous_point=pr0; latest_point=la0; target_point=ta0;
+      }
+      else
+      {
+         g_checkpoint_sequence=seq1; cycle_state=(ENUM_CYCLE_STATE)st1;
+         first_boundary=(ENUM_FIRST_BOUNDARY)di1; cycle_t1=p1;
+         cycle_generation=ge1; previous_point=pr1; latest_point=la1; target_point=ta1;
+      }
+      g_checkpoint_active_slot=selected;
+      g_checkpoint_loaded=true;
+   }
+   else if(marker0 || marker1)
+   {
+      // Есть commit-маркер, но ни один слот не прошёл полную проверку.
+      g_checkpoint_corrupt=true;
+      return false;
+   }
+   else if(GlobalVariableCheck(StateKey()))
+   {
+      // Однократная совместимость со старым форматом. Он не имеет резервного
+      // поколения, поэтому защитный RECOVERY из старого формата не понижаем.
+      cycle_state=(ENUM_CYCLE_STATE)(int)GlobalVariableGet(StateKey());
+      if(GlobalVariableCheck(PriceKey())) cycle_t1=GlobalVariableGet(PriceKey());
+      if(GlobalVariableCheck(DirectionKey())) first_boundary=(ENUM_FIRST_BOUNDARY)(int)GlobalVariableGet(DirectionKey());
+      if(GlobalVariableCheck(GenerationKey())) cycle_generation=(int)GlobalVariableGet(GenerationKey());
+      if(GlobalVariableCheck(PreviousPointKey())) previous_point=GlobalVariableGet(PreviousPointKey());
+      if(GlobalVariableCheck(LatestPointKey())) latest_point=GlobalVariableGet(LatestPointKey());
+      if(GlobalVariableCheck(TargetPointKey())) target_point=GlobalVariableGet(TargetPointKey());
+      g_checkpoint_loaded=true;
+   }
+   else
+   {
+      cycle_state=CYCLE_IDLE;
+      g_checkpoint_loaded=true;
+   }
+
+   if(cycle_t1>0.0 && ChannelStep>0.0)
+   {
+      upper_boundary=CTN_NormalizePrice(_Symbol,cycle_t1+ChannelStep);
+      lower_boundary=CTN_NormalizePrice(_Symbol,cycle_t1-ChannelStep);
+   }
+   return true;
+}
+
 bool SaveState()
 {
-   // Сначала публикуем и сбрасываем защитное состояние. Пока полный набор
-   // полей не записан и не прочитан обратно, рабочий checkpoint недействителен.
-   if(GlobalVariableSet(StateKey(),(double)CYCLE_RECOVERY)==0)
+   if(!g_checkpoint_loaded && GlobalVariableCheck(StateKey()))
    {
-      PrintFormat("ОШИБКА установки защитного маркера checkpoint: GetLastError=%d",GetLastError());
-      return false;
-   }
-   GlobalVariablesFlush();
-   if(!GlobalVariableCheck(StateKey()) ||
-      GlobalVariableGet(StateKey())!=(double)CYCLE_RECOVERY)
-   {
-      Print("ОШИБКА обратного чтения защитного маркера checkpoint.");
+      Print("Checkpoint не загружен: перезапись запрещена.");
       return false;
    }
 
-   // Все значения, включая T1, записываются одним поколением. Global Variables
-   // не дают транзакции, поэтому StateKey остаётся RECOVERY до полной проверки.
-   bool ok=true;
-   if(GlobalVariableSet(PriceKey(),cycle_t1)==0) ok=false;
-   if(GlobalVariableSet(DirectionKey(),(double)first_boundary)==0) ok=false;
-   if(GlobalVariableSet(GenerationKey(),(double)cycle_generation)==0) ok=false;
-   if(GlobalVariableSet(PreviousPointKey(),previous_point)==0) ok=false;
-   if(GlobalVariableSet(LatestPointKey(),latest_point)==0) ok=false;
-   if(GlobalVariableSet(TargetPointKey(),target_point)==0) ok=false;
+   int slot=(g_checkpoint_active_slot==0 ? 1 : 0);
+   double next_sequence=g_checkpoint_sequence+1.0;
+   if(next_sequence<=0.0 || next_sequence>9007199254740000.0)
+      return false;
+
+   string commit_key=CheckpointSlotKey(slot,"commit");
+   // Сначала инвалидируем только неактивный слот. Подтверждённый слот остаётся
+   // неизменным при любом сбое записи нового поколения.
+   if(GlobalVariableSet(commit_key,0.0)==0) return false;
+   GlobalVariablesFlush();
+   if(!GlobalVariableCheck(commit_key) || GlobalVariableGet(commit_key)!=0.0)
+      return false;
+
+   string keys[7];
+   keys[0]=CheckpointSlotKey(slot,"state");
+   keys[1]=CheckpointSlotKey(slot,"dir");
+   keys[2]=CheckpointSlotKey(slot,"t1");
+   keys[3]=CheckpointSlotKey(slot,"gen");
+   keys[4]=CheckpointSlotKey(slot,"prev");
+   keys[5]=CheckpointSlotKey(slot,"last");
+   keys[6]=CheckpointSlotKey(slot,"target");
+   double values[7]={(double)cycle_state,(double)first_boundary,cycle_t1,
+                     (double)cycle_generation,previous_point,latest_point,target_point};
+   bool written=true;
+   for(int i=0;i<7;i++)
+      if(GlobalVariableSet(keys[i],values[i])==0) written=false;
    GlobalVariablesFlush();
 
-   if(!ok ||
-      !GlobalVariableCheck(PriceKey()) ||
-      !GlobalVariableCheck(DirectionKey()) ||
-      !GlobalVariableCheck(GenerationKey()) ||
-      !GlobalVariableCheck(PreviousPointKey()) ||
-      !GlobalVariableCheck(LatestPointKey()) ||
-      !GlobalVariableCheck(TargetPointKey()) ||
-      GlobalVariableGet(PriceKey())!=cycle_t1 ||
-      GlobalVariableGet(DirectionKey())!=(double)first_boundary ||
-      GlobalVariableGet(GenerationKey())!=(double)cycle_generation ||
-      GlobalVariableGet(PreviousPointKey())!=previous_point ||
-      GlobalVariableGet(LatestPointKey())!=latest_point ||
-      GlobalVariableGet(TargetPointKey())!=target_point)
+   if(!written) return false;
+   for(int i=0;i<7;i++)
    {
-      PrintFormat("ОШИБКА записи/обратного чтения обязательных полей checkpoint; состояние оставлено в RECOVERY: GetLastError=%d",
-                  GetLastError());
-      GlobalVariablesFlush();
+      if(!GlobalVariableCheck(keys[i]) || GlobalVariableGet(keys[i])!=values[i])
+      {
+         PrintFormat("Новый checkpoint slot=%d не прошёл обратное чтение поля %d.",slot,i);
+         return false;
+      }
+   }
+
+   // Commit-маркер и номер поколения — одна запись; только после неё слот
+   // считается кандидатом на восстановление. Старый активный слот не трогаем.
+   if(GlobalVariableSet(commit_key,next_sequence)==0) return false;
+   GlobalVariablesFlush();
+   if(!GlobalVariableCheck(commit_key) || GlobalVariableGet(commit_key)!=next_sequence)
+      return false;
+
+   double verify_seq=0.0,verify_price=0.0,verify_prev=0.0,verify_latest=0.0,verify_target=0.0;
+   int verify_state=0,verify_direction=0,verify_generation=0;
+   if(!CTN_ReadCheckpointSlot(slot,verify_seq,verify_state,verify_direction,
+                              verify_price,verify_generation,verify_prev,
+                              verify_latest,verify_target) ||
+      verify_seq!=next_sequence || verify_state!=(int)cycle_state ||
+      verify_direction!=(int)first_boundary || verify_price!=cycle_t1 ||
+      verify_generation!=cycle_generation || verify_prev!=previous_point ||
+      verify_latest!=latest_point || verify_target!=target_point)
+   {
+      Print("Новый checkpoint не прошёл итоговую проверку; предыдущее поколение сохранено.");
       return false;
    }
 
-   // Рабочее состояние публикуется последним. Затем проверяем именно то
-   // значение, которое будет прочитано следующим запуском EA.
-   if(GlobalVariableSet(StateKey(),(double)cycle_state)==0)
-   {
-      PrintFormat("ОШИБКА публикации checkpoint; состояние оставлено в RECOVERY: GetLastError=%d",
-                  GetLastError());
-      GlobalVariablesFlush();
-      return false;
-   }
-   GlobalVariablesFlush();
-   if(!GlobalVariableCheck(StateKey()) ||
-      GlobalVariableGet(StateKey())!=(double)cycle_state)
-   {
-      GlobalVariableSet(StateKey(),(double)CYCLE_RECOVERY);
-      GlobalVariablesFlush();
-      Print("ОШИБКА обратного чтения опубликованного checkpoint; возвращён защитный RECOVERY.");
-      return false;
-   }
+   g_checkpoint_active_slot=slot;
+   g_checkpoint_sequence=next_sequence;
+   g_checkpoint_loaded=true;
    return true;
 }
 
@@ -1216,7 +1356,7 @@ bool CTN_ValidatePersistedStateFields()
    if(cycle_state==CYCLE_IDLE || cycle_state==CYCLE_RECOVERY)
       return true;
 
-   if(!GlobalVariableCheck(PriceKey()) ||
+   if(!g_checkpoint_loaded ||
       !MathIsValidNumber(cycle_t1) || cycle_t1<=0.0 ||
       !MathIsValidNumber(upper_boundary) ||
       !MathIsValidNumber(lower_boundary) ||
@@ -1253,11 +1393,7 @@ bool CTN_ValidatePersistedStateFields()
 
    if(cycle_state==CYCLE_T3_WAITING)
    {
-      if(!GlobalVariableCheck(GenerationKey()) ||
-         !GlobalVariableCheck(PreviousPointKey()) ||
-         !GlobalVariableCheck(LatestPointKey()) ||
-         !GlobalVariableCheck(TargetPointKey()) ||
-         cycle_generation!=2 ||
+      if(cycle_generation!=2 ||
          !MathIsValidNumber(previous_point) ||
          !MathIsValidNumber(latest_point) ||
          !MathIsValidNumber(target_point) ||
@@ -1267,11 +1403,7 @@ bool CTN_ValidatePersistedStateFields()
 
    if(cycle_state==CYCLE_POINTS_WAITING)
    {
-      if(!GlobalVariableCheck(GenerationKey()) ||
-         !GlobalVariableCheck(PreviousPointKey()) ||
-         !GlobalVariableCheck(LatestPointKey()) ||
-         !GlobalVariableCheck(TargetPointKey()) ||
-         cycle_generation<3 ||
+      if(cycle_generation<3 ||
          !MathIsValidNumber(previous_point) ||
          !MathIsValidNumber(latest_point) ||
          !MathIsValidNumber(target_point) ||
@@ -1388,25 +1520,12 @@ int OnInit()
    trade.SetTypeFillingBySymbol(_Symbol);
    trade.SetAsyncMode(false);
 
-   if(GlobalVariableCheck(StateKey()))
-      cycle_state=(ENUM_CYCLE_STATE)(int)GlobalVariableGet(StateKey());
-   if(GlobalVariableCheck(PriceKey()))
-      cycle_t1=GlobalVariableGet(PriceKey());
-   if(GlobalVariableCheck(PriceKey()) && MathIsValidNumber(cycle_t1) && ChannelStep>0.0)
+   if(!LoadState())
    {
-      upper_boundary=CTN_NormalizePrice(_Symbol,cycle_t1+ChannelStep);
-      lower_boundary=CTN_NormalizePrice(_Symbol,cycle_t1-ChannelStep);
+      cycle_state=CYCLE_RECOVERY;
+      g_checkpoint_loaded=false;
+      Print("Checkpoint отсутствует в целостном подтверждённом виде или поколения противоречивы: RECOVERY.");
    }
-   if(GlobalVariableCheck(DirectionKey()))
-      first_boundary=(ENUM_FIRST_BOUNDARY)(int)GlobalVariableGet(DirectionKey());
-   if(GlobalVariableCheck(GenerationKey()))
-      cycle_generation=(int)GlobalVariableGet(GenerationKey());
-   if(GlobalVariableCheck(PreviousPointKey()))
-      previous_point=GlobalVariableGet(PreviousPointKey());
-   if(GlobalVariableCheck(LatestPointKey()))
-      latest_point=GlobalVariableGet(LatestPointKey());
-   if(GlobalVariableCheck(TargetPointKey()))
-      target_point=GlobalVariableGet(TargetPointKey());
 
    if(cycle_state==CYCLE_T1_BUILDING)
    {
@@ -1434,14 +1553,7 @@ int OnInit()
    if(cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING)
       cycle_state=(first_boundary==BOUNDARY_NONE ? CYCLE_T1_ACTIVE : CYCLE_T2_PROCESSING);
 
-   if(cycle_state!=CYCLE_IDLE &&
-      (!GlobalVariableCheck(StateKey()) ||
-       !GlobalVariableCheck(PriceKey()) ||
-       !GlobalVariableCheck(DirectionKey()) ||
-       !GlobalVariableCheck(GenerationKey()) ||
-       !GlobalVariableCheck(PreviousPointKey()) ||
-       !GlobalVariableCheck(LatestPointKey()) ||
-       !GlobalVariableCheck(TargetPointKey())))
+   if(cycle_state!=CYCLE_IDLE && !g_checkpoint_loaded)
    {
       cycle_state=CYCLE_RECOVERY;
       SaveState();
