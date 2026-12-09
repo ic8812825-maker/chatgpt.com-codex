@@ -544,22 +544,24 @@ void ProcessT2()
    ulong losing_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),losing_id);
    if(losing_ticket!=0)
    {
-      if(!trade.PositionClose(losing_ticket) || trade.ResultRetcode()!=TRADE_RETCODE_DONE)
+      // Используем тот же адресный механизм закрытия, что и при ротации:
+      // частичный ответ брокера не должен оставлять исходную позицию
+      // незакрытой при формально завершённом T2.
+      if(!CTN_CloseIdentifier(trade,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),losing_id))
       {
-         PrintFormat("Не удалось закрыть исходную убыточную позицию ticket=%I64u retcode=%u %s",
-                     losing_ticket,trade.ResultRetcode(),trade.ResultRetcodeDescription());
-         EnterRecovery("закрытие исходной убыточной позиции T2 не подтверждено");
-         return;
-      }
-      if(CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),losing_id)!=0)
-      {
-         EnterRecovery("после команды закрытия исходная позиция всё ещё существует");
+         EnterRecovery("полное закрытие исходной убыточной позиции T2 не подтверждено");
          return;
       }
    }
    else if(!CTN_PositionIdentifierHasExitDeal(losing_id))
    {
       EnterRecovery("исходная позиция отсутствует, но история не подтверждает её закрытие");
+      return;
+   }
+
+   if(CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),losing_id)!=0)
+   {
+      EnterRecovery("после закрытия исходная убыточная позиция T2 всё ещё существует");
       return;
    }
 
