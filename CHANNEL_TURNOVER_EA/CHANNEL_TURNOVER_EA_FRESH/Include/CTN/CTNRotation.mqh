@@ -195,6 +195,75 @@ bool CTN_PositionExitConfirmedAfterOrders(const ulong position_id,
            MathAbs(exited_volume-expected_volume)<=tolerance);
 }
 
+// До любого нового закрытия проверяет сохранность объёма старой позиции
+// после исполнения обеих новых заявок: текущий остаток + подтверждённые
+// выходы после последнего fill должны равняться исходному объёму.
+// Это не позволяет закрыть изменённую извне позицию и обнаружить конфликт
+// лишь после закрытия второй старой позиции.
+bool CTN_PositionRemainingVolumeMatchesOrders(const string symbol,const ulong magic,
+                                               const ulong position_id,
+                                               const ulong first_order,
+                                               const ulong second_order,
+                                               const double expected_volume,
+                                               const double volume_step)
+{
+   if(position_id==0 || first_order==0 || second_order==0 ||
+      first_order==second_order || expected_volume<=0.0)
+      return false;
+
+   if(!HistorySelect(0,TimeCurrent()))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
+
+   long latest_fill_msc=0;
+   ulong latest_fill_deal=0;
+   for(int i=0;i<HistoryDealsTotal();++i)
+   {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0) continue;
+      ulong order=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
+      if(order!=first_order && order!=second_order) continue;
+      ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      if(entry!=DEAL_ENTRY_IN && entry!=DEAL_ENTRY_INOUT) continue;
+      long time_msc=(long)HistoryDealGetInteger(deal,DEAL_TIME_MSC);
+      if(time_msc>latest_fill_msc ||
+         (time_msc==latest_fill_msc && deal>latest_fill_deal))
+      {
+         latest_fill_msc=time_msc;
+         latest_fill_deal=deal;
+      }
+   }
+   if(latest_fill_msc==0 || latest_fill_deal==0) return false;
+
+   if(!HistorySelectByPosition(position_id))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
+
+   double exited_after_fill=0.0;
+   for(int i=0;i<HistoryDealsTotal();++i)
+   {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0) continue;
+      ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY && entry!=DEAL_ENTRY_INOUT)
+         continue;
+      long time_msc=(long)HistoryDealGetInteger(deal,DEAL_TIME_MSC);
+      if(time_msc>latest_fill_msc ||
+         (time_msc==latest_fill_msc && deal>latest_fill_deal))
+         exited_after_fill+=HistoryDealGetDouble(deal,DEAL_VOLUME);
+   }
+
+   ulong ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
+   if(ticket==0 || !PositionSelectByTicket(ticket)) return false;
+   double current_volume=PositionGetDouble(POSITION_VOLUME);
+   double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
+   return (MathAbs(current_volume+exited_after_fill-expected_volume)<=tolerance);
+}
+
 // Вызывается только после полного исполнения обеих заявок очередной точки.
 // Старые BIG и SMALL закрываются; старый INITIAL_SURVIVOR сохраняется.
 // Новые роли регистрируются лишь после подтверждения конечной тройки.
@@ -267,6 +336,19 @@ bool CTN_ExecutePositionRotation(CTrade &trade,
       if(remaining_small<=tolerance || remaining_small>expected_small+tolerance)
          return false;
    }
+
+   // Проверка обеих старых позиций выполняется до первого закрытия.
+   // Если объём был изменён до исполнения новой пары, ротация не начинается.
+   if(old_big_ticket!=0 &&
+      !CTN_PositionRemainingVolumeMatchesOrders(symbol,magic,old_big_id,
+                                                new_big_order,new_small_order,
+                                                expected_big,volume_step))
+      return false;
+   if(old_small_ticket!=0 &&
+      !CTN_PositionRemainingVolumeMatchesOrders(symbol,magic,old_small_id,
+                                                new_big_order,new_small_order,
+                                                expected_small,volume_step))
+      return false;
 
    // Не закрываем по ticket-порядку или PnL: используем только сохранённые IDs.
    // Если старая позиция уже отсутствует, принимаем это только при наличии
