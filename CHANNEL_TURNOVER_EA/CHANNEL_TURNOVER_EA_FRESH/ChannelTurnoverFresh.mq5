@@ -818,8 +818,11 @@ bool CTN_ValidatePositionBookGeneration(const int generation,const int expected_
 
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
    double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
-   if(!PositionSelectByTicket(survivor_ticket) ||
-      MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,InitialBuyLots))>tolerance)
+   double survivor_lots=(first_boundary==BOUNDARY_UP ? InitialBuyLots : InitialSellLots);
+   ENUM_POSITION_TYPE survivor_type=(first_boundary==BOUNDARY_UP ? POSITION_TYPE_BUY : POSITION_TYPE_SELL);
+   if(first_boundary==BOUNDARY_NONE || !PositionSelectByTicket(survivor_ticket) ||
+      (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)!=survivor_type ||
+      MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,survivor_lots))>tolerance)
       return false;
    if(!PositionSelectByTicket(big_ticket) ||
       MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,ReversalLots))>tolerance)
@@ -862,7 +865,11 @@ bool CTN_ValidateLivePointPositionSet(const int generation,
       return false;
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
    double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
-   if(MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,InitialBuyLots))>tolerance)
+   double survivor_lots=(first_boundary==BOUNDARY_UP ? InitialBuyLots : InitialSellLots);
+   ENUM_POSITION_TYPE survivor_type=(first_boundary==BOUNDARY_UP ? POSITION_TYPE_BUY : POSITION_TYPE_SELL);
+   if(first_boundary==BOUNDARY_NONE ||
+      (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)!=survivor_type ||
+      MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,survivor_lots))>tolerance)
       return false;
 
    // Старые позиции могут отсутствовать только как результат уже выполненной
