@@ -565,6 +565,20 @@ void ProcessT2()
       return;
    }
 
+   // Подтверждаем не просто факт выхода, а закрытие всего исходного объёма.
+   // Это исключает ложное завершение T2 при частичном выходе или внешнем
+   // вмешательстве в позицию с тем же POSITION_IDENTIFIER.
+   double losing_expected=CTN_NormalizeVolume(_Symbol,
+                           (first_boundary==BOUNDARY_UP ? InitialSellLots : InitialBuyLots));
+   double losing_exit_volume=CTN_PositionIdentifierExitVolume(losing_id);
+   double exit_tolerance=(SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)>0.0 ?
+                          SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.25 : 0.0000001);
+   if(MathAbs(losing_exit_volume-losing_expected)>exit_tolerance)
+   {
+      EnterRecovery("история не подтверждает полный выход исходного объёма убыточной позиции T2");
+      return;
+   }
+
    string survivor_comment=(first_boundary==BOUNDARY_UP ? TAG_INITIAL_BUY : TAG_INITIAL_SELL);
    ENUM_POSITION_TYPE survivor_type=(first_boundary==BOUNDARY_UP ? POSITION_TYPE_BUY : POSITION_TYPE_SELL);
    ENUM_POSITION_TYPE big_type=(first_boundary==BOUNDARY_UP ? POSITION_TYPE_SELL : POSITION_TYPE_BUY);
