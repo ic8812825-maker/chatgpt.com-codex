@@ -706,7 +706,10 @@ void ProcessLaterPoints()
 
    if(!CTN_ProcessPointTransition(trade,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),cycle_generation,
                                   big,small,SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)))
+   {
+      EnterRecovery("пара точки полностью исполнена, но адресная ротация не подтверждена");
       return;
+   }
 
    // Точка подтверждена и ротация завершена. Меняем границы местами:
    // T4=T2, T5=T3, T6=T2 и далее.
@@ -762,6 +765,151 @@ bool CTN_ValidateT1PendingPlan()
       CTN_OrderMatchesPlan(tickets[1],_Symbol,InstanceMagic(),ORDER_TYPE_SELL_LIMIT,upper,big) &&
       CTN_OrderMatchesPlan(tickets[2],_Symbol,InstanceMagic(),ORDER_TYPE_SELL_STOP,lower,small) &&
       CTN_OrderMatchesPlan(tickets[3],_Symbol,InstanceMagic(),ORDER_TYPE_BUY_LIMIT,lower,big);
+}
+
+// Проверяет одну активную позицию по POSITION_IDENTIFIER и параметрам
+// полностью исполненного ордера, который должен был её создать.
+bool CTN_ValidatePositionAgainstOrder(const ulong position_id,const ulong order_ticket,
+                                      const double expected_volume)
+{
+   if(position_id==0 || order_ticket==0 || expected_volume<=0.0) return false;
+   ulong position_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),position_id);
+   if(position_ticket==0 || !PositionSelectByTicket(position_ticket)) return false;
+   if(PositionGetString(POSITION_SYMBOL)!=_Symbol ||
+      (ulong)PositionGetInteger(POSITION_MAGIC)!=InstanceMagic())
+      return false;
+   if(!HistoryOrderSelect(order_ticket)) return false;
+
+   ENUM_ORDER_TYPE order_type=(ENUM_ORDER_TYPE)HistoryOrderGetInteger(order_ticket,ORDER_TYPE);
+   ENUM_POSITION_TYPE expected_type;
+   if(order_type==ORDER_TYPE_BUY_STOP || order_type==ORDER_TYPE_BUY_LIMIT)
+      expected_type=POSITION_TYPE_BUY;
+   else if(order_type==ORDER_TYPE_SELL_STOP || order_type==ORDER_TYPE_SELL_LIMIT)
+      expected_type=POSITION_TYPE_SELL;
+   else
+      return false;
+
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   return ((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)==expected_type &&
+           MathAbs(PositionGetDouble(POSITION_VOLUME)-expected_volume)<=tolerance);
+}
+
+// Проверяет сохранённую тройку поколения по трём разным POSITION_IDENTIFIER.
+// Дополнительно сверяет текущие объёмы и точное число позиций экземпляра.
+bool CTN_ValidatePositionBookGeneration(const int generation,const int expected_count)
+{
+   if(generation<2 || expected_count!=3 ||
+      CTN_CountStrategyPositions(_Symbol,InstanceMagic())!=expected_count)
+      return false;
+
+   ulong survivor=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,generation,"INITIAL_SURVIVOR");
+   ulong big=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,generation,"BIG");
+   ulong small=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,generation,"SMALL");
+   if(survivor==0 || big==0 || small==0 ||
+      survivor==big || survivor==small || big==small)
+      return false;
+
+   ulong survivor_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),survivor);
+   ulong big_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),big);
+   ulong small_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),small);
+   if(survivor_ticket==0 || big_ticket==0 || small_ticket==0)
+      return false;
+
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   if(!PositionSelectByTicket(survivor_ticket) ||
+      MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,InitialBuyLots))>tolerance)
+      return false;
+   if(!PositionSelectByTicket(big_ticket) ||
+      MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,ReversalLots))>tolerance)
+      return false;
+   if(!PositionSelectByTicket(small_ticket) ||
+      MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,ContinuationLots))>tolerance)
+      return false;
+
+   return true;
+}
+
+// Восстановление ожидания точки допускает частично завершённую ротацию:
+// прежние BIG/SMALL уже могли быть закрыты до перезапуска. Survivor и обе
+// новые позиции должны существовать; каждая из прежних позиций, если ещё
+// открыта, должна сохранять свой объём. Всего допустимо 3..5 позиций.
+bool CTN_ValidateLivePointPositionSet(const int generation,
+                                     const ulong small_order,const ulong big_order)
+{
+   if(generation<2 || small_order==0 || big_order==0 || small_order==big_order)
+      return false;
+
+   int count=CTN_CountStrategyPositions(_Symbol,InstanceMagic());
+   if(count<3 || count>5) return false;
+
+   ulong survivor=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,generation,"INITIAL_SURVIVOR");
+   ulong old_big=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,generation,"BIG");
+   ulong old_small=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,generation,"SMALL");
+   ulong new_small=CTN_SinglePositionIdentifierForOrder(small_order);
+   ulong new_big=CTN_SinglePositionIdentifierForOrder(big_order);
+   if(survivor==0 || old_big==0 || old_small==0 ||
+      new_small==0 || new_big==0 ||
+      survivor==old_big || survivor==old_small || old_big==old_small ||
+      new_small==new_big || new_small==survivor || new_big==survivor ||
+      new_small==old_big || new_small==old_small ||
+      new_big==old_big || new_big==old_small)
+      return false;
+
+   ulong survivor_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),survivor);
+   if(survivor_ticket==0 || !PositionSelectByTicket(survivor_ticket))
+      return false;
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   if(MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,InitialBuyLots))>tolerance)
+      return false;
+
+   // Старые позиции могут отсутствовать только как результат уже выполненной
+   // части ротации. Если они ещё открыты, их объём обязан соответствовать роли.
+   ulong old_big_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),old_big);
+   if(old_big_ticket!=0)
+   {
+      if(!PositionSelectByTicket(old_big_ticket) ||
+         MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,ReversalLots))>tolerance)
+         return false;
+   }
+   ulong old_small_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),old_small);
+   if(old_small_ticket!=0)
+   {
+      if(!PositionSelectByTicket(old_small_ticket) ||
+         MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,ContinuationLots))>tolerance)
+         return false;
+   }
+
+   if(!CTN_OrderIsFullyFilled(small_order,CTN_NormalizeVolume(_Symbol,ContinuationLots),_Symbol) ||
+      !CTN_OrderIsFullyFilled(big_order,CTN_NormalizeVolume(_Symbol,ReversalLots),_Symbol))
+      return false;
+   if(!CTN_ValidatePositionAgainstOrder(new_small,small_order,CTN_NormalizeVolume(_Symbol,ContinuationLots)) ||
+      !CTN_ValidatePositionAgainstOrder(new_big,big_order,CTN_NormalizeVolume(_Symbol,ReversalLots)))
+      return false;
+
+   return true;
+}
+
+// Проверяет сохранённую пару при восстановлении по той же геометрии,
+// которая используется при её первоначальном размещении.
+bool CTN_ValidateSavedPointPair(const int generation,
+                                const double from_point,const double to_point)
+{
+   if(generation<3 || MathAbs(to_point-from_point)<=0.0) return false;
+   ulong small=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,CTN_PointSmallTag(generation));
+   ulong big=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,CTN_PointBigTag(generation));
+   if(small==0 || big==0 || small==big) return false;
+
+   bool upward=(to_point>from_point);
+   ENUM_ORDER_TYPE small_type=(upward ? ORDER_TYPE_BUY_STOP : ORDER_TYPE_SELL_STOP);
+   ENUM_ORDER_TYPE big_type=(upward ? ORDER_TYPE_SELL_LIMIT : ORDER_TYPE_BUY_LIMIT);
+   double price=CTN_NormalizePrice(_Symbol,to_point);
+   return (CTN_OrderMatchesPlan(small,_Symbol,InstanceMagic(),small_type,price,
+                                CTN_NormalizeVolume(_Symbol,ContinuationLots)) &&
+           CTN_OrderMatchesPlan(big,_Symbol,InstanceMagic(),big_type,price,
+                                CTN_NormalizeVolume(_Symbol,ReversalLots)));
 }
 
 bool CTN_ValidateInitialLockState()
@@ -888,8 +1036,8 @@ int OnInit()
    if(cycle_state==CYCLE_T3_WAITING || cycle_state==CYCLE_POINTS_WAITING)
    {
       int expected_generation=(cycle_state==CYCLE_T3_WAITING ? 3 : cycle_generation+1);
-      if(!CTN_ValidateSavedOrderTag(CTN_PointSmallTag(expected_generation)) ||
-         !CTN_ValidateSavedOrderTag(CTN_PointBigTag(expected_generation)))
+      double pair_from=(cycle_state==CYCLE_T3_WAITING ? previous_point : latest_point);
+      if(!CTN_ValidateSavedPointPair(expected_generation,pair_from,target_point))
       {
          cycle_state=CYCLE_RECOVERY;
          SaveState();
