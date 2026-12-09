@@ -595,6 +595,40 @@ bool CTN_ValidateSavedOrderTag(const string tag)
    return (ticket!=0 && CTN_OrderBelongsToStrategy(ticket,_Symbol,StrategyMagic));
 }
 
+bool CTN_ValidateLivePointPositionSet(const int generation,const ulong small_order,const ulong big_order)
+{
+   if(small_order==0 || big_order==0 || small_order==big_order) return false;
+
+   ulong survivor=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,generation,"INITIAL_SURVIVOR");
+   ulong old_big=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,generation,"BIG");
+   ulong old_small=CTN_LoadPositionRoleIdentifier(StrategyMagic,_Symbol,generation,"SMALL");
+   if(survivor==0 || old_big==0 || old_small==0 ||
+      survivor==old_big || survivor==old_small || old_big==old_small)
+      return false;
+
+   ulong new_small=CTN_SinglePositionIdentifierForOrder(small_order);
+   ulong new_big=CTN_SinglePositionIdentifierForOrder(big_order);
+   if(new_small!=0 && (new_small==survivor || new_small==old_big || new_small==old_small)) return false;
+   if(new_big!=0 && (new_big==survivor || new_big==old_big || new_big==old_small || new_big==new_small)) return false;
+
+   double small_filled=CTN_OrderFilledVolume(small_order);
+   double big_filled=CTN_OrderFilledVolume(big_order);
+   if((small_filled>0.0 && new_small==0) || (big_filled>0.0 && new_big==0)) return false;
+   if((small_filled<=0.0 && new_small!=0) || (big_filled<=0.0 && new_big!=0)) return false;
+
+   int expected_positions=3+(new_small!=0 ? 1 : 0)+(new_big!=0 ? 1 : 0);
+   if(CTN_CountStrategyPositions(_Symbol,StrategyMagic)!=expected_positions) return false;
+
+   if(CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,survivor)==0 ||
+      CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,old_big)==0 ||
+      CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,old_small)==0)
+      return false;
+   if(new_small!=0 && CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,new_small)==0) return false;
+   if(new_big!=0 && CTN_FindPositionTicketByIdentifier(_Symbol,StrategyMagic,new_big)==0) return false;
+
+   return true;
+}
+
 bool CTN_ValidatePositionBookGeneration(const int generation,const int maximum_positions)
 {
    if(generation<2 || maximum_positions<3 || maximum_positions>5) return false;
@@ -707,20 +741,28 @@ int OnInit()
    }
    else if(cycle_state==CYCLE_T3_WAITING)
    {
-      if(!CTN_ValidatePositionBookGeneration(2,5))
+      ulong small_order=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointSmallTag(3));
+      ulong big_order=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointBigTag(3));
+      if(!CTN_ValidatePositionBookGeneration(2,5) ||
+         !CTN_ValidateLivePointPositionSet(2,small_order,big_order))
       {
          cycle_state=CYCLE_RECOVERY;
          SaveState();
-         Print("После перезапуска позиции до завершения T3 не совпадают с реестром либо их количество вне 3..5: RECOVERY.");
+         Print("После перезапуска позиции T3 не совпадают с реестром и фактическими fills пары: RECOVERY.");
       }
    }
    else if(cycle_state==CYCLE_POINTS_WAITING)
    {
-      if(cycle_generation<3 || !CTN_ValidatePositionBookGeneration(cycle_generation,5))
+      int next_generation=cycle_generation+1;
+      ulong small_order=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointSmallTag(next_generation));
+      ulong big_order=CTN_LoadOrderTicket(StrategyMagic,_Symbol,CTN_PointBigTag(next_generation));
+      if(cycle_generation<3 ||
+         !CTN_ValidatePositionBookGeneration(cycle_generation,5) ||
+         !CTN_ValidateLivePointPositionSet(cycle_generation,small_order,big_order))
       {
          cycle_state=CYCLE_RECOVERY;
          SaveState();
-         Print("После перезапуска тройка текущего поколения не совпадает с реестром либо её количество вне 3..5: RECOVERY.");
+         Print("После перезапуска позиции точки не совпадают с реестром и фактическими fills пары: RECOVERY.");
       }
    }
    Print("CHANNEL TURNOVER EA загружен. T1/T2 и цикл T3/T4+ подключены; ",
