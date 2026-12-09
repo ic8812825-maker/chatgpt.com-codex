@@ -254,7 +254,12 @@ bool CTN_PositionIdentifierHasExitDeal(const ulong position_id)
 // хотя бы одной выходной сделки.
 double CTN_PositionIdentifierExitVolume(const ulong position_id)
 {
-   if(position_id==0 || !HistorySelectByPosition(position_id)) return 0.0;
+   if(position_id==0) return 0.0;
+   if(!HistorySelectByPosition(position_id))
+   {
+      g_ctn_history_access_uncertain=true;
+      return 0.0;
+   }
 
    double volume=0.0;
    for(int i=0;i<HistoryDealsTotal();++i)
