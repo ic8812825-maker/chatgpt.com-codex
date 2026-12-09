@@ -655,6 +655,7 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
    string big_tag=CTN_PointBigTag(generation);
    ulong small_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,small_tag);
    ulong big_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,big_tag);
+   if(CTN_HistoryAccessUncertain()) return false;
 
    double small_lots=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    double big_lots=CTN_NormalizeVolume(_Symbol,ReversalLots);
@@ -720,12 +721,26 @@ bool CTN_CompleteT3Rotation()
       Print("RECOVERY: исходная сохранённая позиция перед ротацией T3 изменила направление/объём или отсутствует.");
       return false;
    }
-   if(!CTN_ExecutePositionRotation(trade,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),2,
-                                   big_order,small_order,
-                                   CTN_NormalizeVolume(_Symbol,ReversalLots),
-                                   CTN_NormalizeVolume(_Symbol,ContinuationLots),
-                                   step))
-      return false;
+   ulong magic=CTN_SymbolMagic(StrategyMagic,_Symbol);
+   double expected_big=CTN_NormalizeVolume(_Symbol,ReversalLots);
+   double expected_small=CTN_NormalizeVolume(_Symbol,ContinuationLots);
+
+   // T3 использует тот же commit-маркер, что и последующие переходы.
+   // Если тройка уже доказана, повторно закрывать старые позиции запрещено.
+   if(!CTN_PointTransitionCheckpointCommitted(_Symbol,magic,2,big_order,small_order))
+   {
+      if(!CTN_PointTransitionAlreadyCommitted(_Symbol,magic,2,big_order,small_order))
+      {
+         if(!CTN_ExecutePositionRotation(trade,_Symbol,magic,2,
+                                         big_order,small_order,
+                                         expected_big,expected_small,step))
+            return false;
+         if(!CTN_PointTransitionAlreadyCommitted(_Symbol,magic,2,big_order,small_order))
+            return false;
+      }
+      if(!CTN_StorePointTransitionCommitted(_Symbol,magic,2))
+         return false;
+   }
 
    ulong survivor=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,3,"INITIAL_SURVIVOR");
    ulong big_id=CTN_LoadPositionRoleIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,3,"BIG");
