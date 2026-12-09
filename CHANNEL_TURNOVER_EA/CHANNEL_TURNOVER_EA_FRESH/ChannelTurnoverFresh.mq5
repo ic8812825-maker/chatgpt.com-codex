@@ -529,9 +529,15 @@ void ProcessT2()
    }
 
    string survivor_comment=(first_boundary==BOUNDARY_UP ? TAG_INITIAL_BUY : TAG_INITIAL_SELL);
-   if(!CTN_RegisterT2PositionBook(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),survivor_comment,
-                                  selected_big,selected_small,big_lots,small_lots,
-                                  SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)))
+   ENUM_POSITION_TYPE survivor_type=(first_boundary==BOUNDARY_UP ? POSITION_TYPE_BUY : POSITION_TYPE_SELL);
+   ENUM_POSITION_TYPE big_type=(first_boundary==BOUNDARY_UP ? POSITION_TYPE_SELL : POSITION_TYPE_BUY);
+   ENUM_POSITION_TYPE small_type=(first_boundary==BOUNDARY_UP ? POSITION_TYPE_BUY : POSITION_TYPE_SELL);
+   double survivor_lots=(first_boundary==BOUNDARY_UP ? InitialBuyLots : InitialSellLots);
+   if(!CTN_RegisterT2PositionBookValidated(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),survivor_comment,
+                                           selected_big,selected_small,
+                                           survivor_type,CTN_NormalizeVolume(_Symbol,survivor_lots),
+                                           big_type,big_lots,small_type,small_lots,
+                                           SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)))
    {
       EnterRecovery("после T2 серверная книга не подтверждает три отдельные позиции и их логические роли");
       return;
