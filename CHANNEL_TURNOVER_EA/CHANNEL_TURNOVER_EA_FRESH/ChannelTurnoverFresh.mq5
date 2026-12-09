@@ -68,7 +68,9 @@ ulong InstanceMagic()
 
 string InstanceLockKey()
 {
-   return StringFormat("CTN.%I64u.%s.instance_lock",InstanceMagic(),_Symbol);
+   // Блокировка общая для символа: другой StrategyMagic не должен
+   // запускать второй экземпляр этой же торговой системы на том же рынке.
+   return StringFormat("CTN.%s.instance_lock",_Symbol);
 }
 
 double g_instance_lock_value=0.0;
