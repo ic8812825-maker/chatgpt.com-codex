@@ -146,11 +146,32 @@ ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag
    // Несколько совпадений или недоступная история не дают права создавать новую заявку.
    ulong observed=CTN_FindOrderTicketByComment(magic,symbol,tag);
    if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous) return 0;
+   if(observed==0 && saved!=0)
+   {
+      // Сохранённая связь ticket->tag надёжнее комментария: некоторые серверы
+      // могут изменить comment. Проверяем сам ticket, symbol и Magic напрямую.
+      if(OrderSelect(saved))
+      {
+         if(OrderGetString(ORDER_SYMBOL)==symbol &&
+            (ulong)OrderGetInteger(ORDER_MAGIC)==magic)
+            return saved;
+         g_ctn_order_inventory_ambiguous=true;
+         return 0;
+      }
+      if(HistoryOrderSelect(saved))
+      {
+         if(HistoryOrderGetString(saved,ORDER_SYMBOL)==symbol &&
+            (ulong)HistoryOrderGetInteger(saved,ORDER_MAGIC)==magic)
+            return saved;
+         g_ctn_order_inventory_ambiguous=true;
+         return 0;
+      }
+      g_ctn_history_access_uncertain=true;
+      return 0;
+   }
    if(observed==0)
    {
-      if(saved!=0)
-         g_ctn_history_access_uncertain=true;
-      else if(GlobalVariableCheck(CTN_OrderIntentKey(magic,symbol,tag)))
+      if(GlobalVariableCheck(CTN_OrderIntentKey(magic,symbol,tag)))
          g_ctn_order_inventory_ambiguous=true;
       return 0;
    }
