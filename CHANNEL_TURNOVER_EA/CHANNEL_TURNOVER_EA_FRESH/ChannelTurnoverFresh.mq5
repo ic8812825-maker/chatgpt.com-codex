@@ -203,6 +203,9 @@ bool SaveState()
       PrintFormat("ОШИБКА установки защитного маркера checkpoint: GetLastError=%d",GetLastError());
       return false;
    }
+   // Сначала гарантированно сбрасываем защитный маркер на диск:
+   // даже аварийное завершение во время записи полей оставит RECOVERY.
+   GlobalVariablesFlush();
 
    bool ok=true;
    if(GlobalVariableSet(DirectionKey(),(double)first_boundary)==0) ok=false;
@@ -215,6 +218,7 @@ bool SaveState()
    {
       PrintFormat("ОШИБКА сохранения полей checkpoint; состояние оставлено в RECOVERY: GetLastError=%d",
                   GetLastError());
+      GlobalVariablesFlush();
       return false;
    }
 
@@ -222,8 +226,10 @@ bool SaveState()
    {
       PrintFormat("ОШИБКА публикации checkpoint; состояние оставлено в RECOVERY: GetLastError=%d",
                   GetLastError());
+      GlobalVariablesFlush();
       return false;
    }
+   GlobalVariablesFlush();
    return true;
 }
 
