@@ -10,6 +10,36 @@ string CTN_PointTransitionKey(const ulong magic,const string symbol,
    return StringFormat("CTN.%I64u.%s.transition.%d",magic,symbol,generation);
 }
 
+// Маркер завершения перехода записывается только с проверкой результата
+// и обратным чтением. При ошибке координатор не подтверждает точку.
+bool CTN_StorePointTransitionCommitted(const string symbol,const ulong magic,
+                                       const int generation)
+{
+   string key=CTN_PointTransitionKey(magic,symbol,generation);
+   if(GlobalVariableSet(key,1.0)==0)
+   {
+      PrintFormat("Не удалось сохранить checkpoint перехода поколения %d: error=%d",
+                  generation,GetLastError());
+      return false;
+   }
+
+   if(!GlobalVariableCheck(key) || GlobalVariableGet(key)!=1.0)
+   {
+      PrintFormat("Не подтверждён checkpoint перехода поколения %d после записи.",
+                  generation);
+      return false;
+   }
+
+   GlobalVariablesFlush();
+   if(!GlobalVariableCheck(key) || GlobalVariableGet(key)!=1.0)
+   {
+      PrintFormat("Checkpoint перехода поколения %d не прошёл проверку после сброса.",
+                  generation);
+      return false;
+   }
+   return true;
+}
+
 bool CTN_PointTransitionAlreadyCommitted(const string symbol,const ulong magic,
                                          const int generation,
                                          const ulong new_big_order,
@@ -57,7 +87,8 @@ bool CTN_ProcessPointTransition(CTrade &trade,
    if(CTN_PointTransitionAlreadyCommitted(symbol,magic,current_generation,
                                           big_order,small_order))
    {
-      GlobalVariableSet(CTN_PointTransitionKey(magic,symbol,current_generation),1.0);
+      if(!CTN_StorePointTransitionCommitted(symbol,magic,current_generation))
+         return false;
       return true;
    }
 
@@ -70,7 +101,8 @@ bool CTN_ProcessPointTransition(CTrade &trade,
                                             big_order,small_order))
       return false;
 
-   GlobalVariableSet(CTN_PointTransitionKey(magic,symbol,current_generation),1.0);
+   if(!CTN_StorePointTransitionCommitted(symbol,magic,current_generation))
+      return false;
    return true;
 }
 
