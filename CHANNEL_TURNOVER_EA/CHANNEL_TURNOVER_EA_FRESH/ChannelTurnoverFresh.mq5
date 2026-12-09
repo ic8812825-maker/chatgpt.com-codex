@@ -737,6 +737,33 @@ bool CTN_ValidateSavedOrderTag(const string tag)
    return (ticket!=0 && CTN_OrderBelongsToStrategy(ticket,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol)));
 }
 
+bool CTN_ValidateT1PendingPlan()
+{
+   ulong tickets[4];
+   tickets[0]=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,TAG_UP_BUY_STOP);
+   tickets[1]=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,TAG_UP_SELL_LIMIT);
+   tickets[2]=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,TAG_DN_SELL_STOP);
+   tickets[3]=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,TAG_DN_BUY_LIMIT);
+
+   for(int i=0;i<4;i++)
+   {
+      if(tickets[i]==0) return false;
+      for(int j=i+1;j<4;j++)
+         if(tickets[i]==tickets[j]) return false;
+   }
+
+   double small=CTN_NormalizeVolume(_Symbol,ContinuationLots);
+   double big=CTN_NormalizeVolume(_Symbol,ReversalLots);
+   double upper=CTN_NormalizePrice(_Symbol,upper_boundary);
+   double lower=CTN_NormalizePrice(_Symbol,lower_boundary);
+
+   return
+      CTN_OrderMatchesPlan(tickets[0],_Symbol,InstanceMagic(),ORDER_TYPE_BUY_STOP,upper,small) &&
+      CTN_OrderMatchesPlan(tickets[1],_Symbol,InstanceMagic(),ORDER_TYPE_SELL_LIMIT,upper,big) &&
+      CTN_OrderMatchesPlan(tickets[2],_Symbol,InstanceMagic(),ORDER_TYPE_SELL_STOP,lower,small) &&
+      CTN_OrderMatchesPlan(tickets[3],_Symbol,InstanceMagic(),ORDER_TYPE_BUY_LIMIT,lower,big);
+}
+
 bool CTN_ValidateLivePointPositionSet(const int generation,const ulong small_order,const ulong big_order)
 {
    if(small_order==0 || big_order==0 || small_order==big_order) return false;
@@ -889,14 +916,11 @@ int OnInit()
 
    if(cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING)
    {
-      if(!CTN_ValidateSavedOrderTag(TAG_UP_BUY_STOP) ||
-         !CTN_ValidateSavedOrderTag(TAG_UP_SELL_LIMIT) ||
-         !CTN_ValidateSavedOrderTag(TAG_DN_SELL_STOP) ||
-         !CTN_ValidateSavedOrderTag(TAG_DN_BUY_LIMIT))
+      if(!CTN_ValidateT1PendingPlan())
       {
          cycle_state=CYCLE_RECOVERY;
          SaveState();
-         Print("После перезапуска T1: один или несколько исходных tickets отсутствуют или принадлежат другому символу/Magic: RECOVERY.");
+         Print("После перезапуска T1: сохранённые tickets не подтверждают четыре уникальные заявки с исходными типами, ценами, объёмами, символом и Magic: RECOVERY.");
       }
    }
 
