@@ -361,6 +361,15 @@ bool BuildT1()
    if(!SendPending(ORDER_TYPE_BUY_LIMIT,big_lots,lower_boundary,TAG_DN_BUY_LIMIT))
    { EnterRecovery("не удалось подтвердить нижний BUY LIMIT"); return false; }
 
+   // Не объявляем T1 активной только по успешным ответам отдельных вызовов.
+   // Перед фиксацией состояния сверяем фактический исходный замок и все четыре
+   // заявки по сохранённым tickets, symbol, magic, типам, ценам и объёмам.
+   if(!CTN_ValidateInitialLockState() || !CTN_ValidateT1PendingPlan())
+   {
+      EnterRecovery("после размещения не подтверждена полная конструкция T1: 2 позиции + 4 отложенных ордера");
+      return false;
+   }
+
    cycle_state=CYCLE_T1_ACTIVE;
    if(!SaveState())
    {
