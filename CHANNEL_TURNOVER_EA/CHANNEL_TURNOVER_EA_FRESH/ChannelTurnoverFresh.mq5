@@ -655,7 +655,7 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
    string big_tag=CTN_PointBigTag(generation);
    ulong small_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,small_tag);
    ulong big_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,big_tag);
-   if(CTN_HistoryAccessUncertain()) return false;
+   if(CTN_HistoryAccessUncertain() || CTN_OrderInventoryAmbiguous()) return false;
 
    double small_lots=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    double big_lots=CTN_NormalizeVolume(_Symbol,ReversalLots);
@@ -1335,6 +1335,9 @@ bool CTN_ValidateRestoredTradingState()
          failure="позиции точки не совпадают с реестром и фактическими fills пары";
    }
 
+   if(failure=="" && CTN_OrderInventoryAmbiguous())
+      failure="найдено несколько или противоречивых соответствий ticket отложенного ордера";
+
    if(failure!="")
    {
       if(CTN_HistoryAccessUncertain())
@@ -1484,12 +1487,16 @@ void OnTick()
 
    ProcessT2();
    if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return; }
+   if(CTN_OrderInventoryAmbiguous()) { EnterRecovery("неоднозначное соответствие ticket отложенного ордера"); return; }
    if(cycle_state==CYCLE_T2_ACTIVE) PrepareT3();
    if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return; }
+   if(CTN_OrderInventoryAmbiguous()) { EnterRecovery("неоднозначное соответствие ticket отложенного ордера"); return; }
    if(cycle_state==CYCLE_T3_WAITING) ProcessT3();
    if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return; }
+   if(CTN_OrderInventoryAmbiguous()) { EnterRecovery("неоднозначное соответствие ticket отложенного ордера"); return; }
    if(cycle_state==CYCLE_POINTS_WAITING) ProcessLaterPoints();
    if(CTN_HistoryAccessUncertain()) g_restore_waiting_for_history=true;
+   else if(CTN_OrderInventoryAmbiguous()) EnterRecovery("неоднозначное соответствие ticket отложенного ордера");
 }
 
 void OnTradeTransaction(const MqlTradeTransaction &trans,
