@@ -18,8 +18,10 @@ bool CTN_StorePositionRole(const ulong magic,const string symbol,
                            const ulong position_id)
 {
    if(position_id==0 || role=="") return false;
-   return GlobalVariableSet(CTN_RoleBindingKey(magic,symbol,generation,
-                                                role,position_id),1.0)>0;
+   string key=CTN_RoleBindingKey(magic,symbol,generation,role,position_id);
+   if(StringLen(key)>63 || GlobalVariableSet(key,1.0)==0) return false;
+   GlobalVariablesFlush();
+   return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
 }
 
 ulong CTN_FindPositionTicketByIdentifier(const string symbol,const ulong magic,
