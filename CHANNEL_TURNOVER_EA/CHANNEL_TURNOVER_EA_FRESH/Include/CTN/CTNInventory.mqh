@@ -50,7 +50,9 @@ bool CTN_StoreOrderTicket(const ulong magic,const string symbol,
 {
    if(ticket==0) return false;
    string key=CTN_OrderTicketPrefix(magic,symbol,tag)+StringFormat("%I64u",ticket);
-   return (StringLen(key)<=63 && GlobalVariableSet(key,1.0)>0);
+   if(StringLen(key)>63 || GlobalVariableSet(key,1.0)==0) return false;
+   GlobalVariablesFlush();
+   return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
 }
 
 ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag)
