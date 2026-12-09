@@ -7,7 +7,9 @@
 string CTN_PointTransitionKey(const ulong magic,const string symbol,
                               const int generation)
 {
-   return StringFormat("CTN.%I64u.%s.transition.%d",magic,symbol,generation);
+   // Короткий fingerprint сохраняет уникальность символа и гарантирует
+   // ограничение имени Global Variable в 63 символа.
+   return StringFormat("CTN.T.%I64u.%s.%d",magic,CTN_KeyFingerprint(symbol),generation);
 }
 
 // Маркер завершения перехода записывается только с проверкой результата
@@ -16,6 +18,11 @@ bool CTN_StorePointTransitionCommitted(const string symbol,const ulong magic,
                                        const int generation)
 {
    string key=CTN_PointTransitionKey(magic,symbol,generation);
+   if(StringLen(key)>63)
+   {
+      PrintFormat("Имя checkpoint перехода поколения %d превышает лимит Global Variables.",generation);
+      return false;
+   }
    if(GlobalVariableSet(key,1.0)==0)
    {
       PrintFormat("Не удалось сохранить checkpoint перехода поколения %d: error=%d",
