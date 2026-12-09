@@ -226,31 +226,33 @@ bool CTN_ReadCheckpointSlot(const int slot,double &sequence,int &state,
       sequence!=MathFloor(sequence) || sequence>9007199254740000.0)
       return false;
 
-   string keys[7];
-   keys[0]=CheckpointSlotKey(slot,"state");
-   keys[1]=CheckpointSlotKey(slot,"dir");
-   keys[2]=CheckpointSlotKey(slot,"t1");
-   keys[3]=CheckpointSlotKey(slot,"gen");
-   keys[4]=CheckpointSlotKey(slot,"prev");
-   keys[5]=CheckpointSlotKey(slot,"last");
-   keys[6]=CheckpointSlotKey(slot,"target");
-   for(int i=0;i<7;i++) if(!GlobalVariableCheck(keys[i])) return false;
+   string keys[8];
+   keys[0]=CheckpointSlotKey(slot,"version");
+   keys[1]=CheckpointSlotKey(slot,"state");
+   keys[2]=CheckpointSlotKey(slot,"dir");
+   keys[3]=CheckpointSlotKey(slot,"t1");
+   keys[4]=CheckpointSlotKey(slot,"gen");
+   keys[5]=CheckpointSlotKey(slot,"prev");
+   keys[6]=CheckpointSlotKey(slot,"last");
+   keys[7]=CheckpointSlotKey(slot,"target");
+   for(int i=0;i<8;i++) if(!GlobalVariableCheck(keys[i])) return false;
 
-   double values[7];
-   for(int i=0;i<7;i++)
+   double values[8];
+   for(int i=0;i<8;i++)
    {
       values[i]=GlobalVariableGet(keys[i]);
       if(!MathIsValidNumber(values[i])) return false;
    }
-   state=(int)values[0];
-   direction=(int)values[1];
-   price=values[2];
-   generation=(int)values[3];
-   previous=values[4];
-   latest=values[5];
-   target=values[6];
-   if(values[0]!=(double)state || values[1]!=(double)direction ||
-      values[3]!=(double)generation ||
+   if(values[0]!=1.0) return false;
+   state=(int)values[1];
+   direction=(int)values[2];
+   price=values[3];
+   generation=(int)values[4];
+   previous=values[5];
+   latest=values[6];
+   target=values[7];
+   if(values[1]!=(double)state || values[2]!=(double)direction ||
+      values[4]!=(double)generation ||
       state<(int)CYCLE_IDLE || state>(int)CYCLE_RECOVERY ||
       direction<(int)BOUNDARY_DOWN || direction>(int)BOUNDARY_UP ||
       generation<2 || price<0.0)
@@ -371,23 +373,24 @@ bool SaveState()
    if(!GlobalVariableCheck(commit_key) || GlobalVariableGet(commit_key)!=0.0)
       return false;
 
-   string keys[7];
-   keys[0]=CheckpointSlotKey(slot,"state");
-   keys[1]=CheckpointSlotKey(slot,"dir");
-   keys[2]=CheckpointSlotKey(slot,"t1");
-   keys[3]=CheckpointSlotKey(slot,"gen");
-   keys[4]=CheckpointSlotKey(slot,"prev");
-   keys[5]=CheckpointSlotKey(slot,"last");
-   keys[6]=CheckpointSlotKey(slot,"target");
-   double values[7]={(double)cycle_state,(double)first_boundary,cycle_t1,
+   string keys[8];
+   keys[0]=CheckpointSlotKey(slot,"version");
+   keys[1]=CheckpointSlotKey(slot,"state");
+   keys[2]=CheckpointSlotKey(slot,"dir");
+   keys[3]=CheckpointSlotKey(slot,"t1");
+   keys[4]=CheckpointSlotKey(slot,"gen");
+   keys[5]=CheckpointSlotKey(slot,"prev");
+   keys[6]=CheckpointSlotKey(slot,"last");
+   keys[7]=CheckpointSlotKey(slot,"target");
+   double values[8]={1.0,(double)cycle_state,(double)first_boundary,cycle_t1,
                      (double)cycle_generation,previous_point,latest_point,target_point};
    bool written=true;
-   for(int i=0;i<7;i++)
+   for(int i=0;i<8;i++)
       if(GlobalVariableSet(keys[i],values[i])==0) written=false;
    GlobalVariablesFlush();
 
    if(!written) return false;
-   for(int i=0;i<7;i++)
+   for(int i=0;i<8;i++)
    {
       if(!GlobalVariableCheck(keys[i]) || GlobalVariableGet(keys[i])!=values[i])
       {
