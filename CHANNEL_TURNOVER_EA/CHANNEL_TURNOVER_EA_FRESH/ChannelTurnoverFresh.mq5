@@ -364,9 +364,9 @@ bool BuildT1()
    // Не объявляем T1 активной только по успешным ответам отдельных вызовов.
    // Перед фиксацией состояния сверяем фактический исходный замок и все четыре
    // заявки по сохранённым tickets, symbol, magic, типам, ценам и объёмам.
-   if(!CTN_ValidateInitialLockState() || !CTN_ValidateT1PendingPlan())
+   if(!CTN_ValidateFreshT1Construction())
    {
-      EnterRecovery("после размещения не подтверждена полная конструкция T1: 2 позиции + 4 отложенных ордера");
+      EnterRecovery("после размещения не подтверждена полная конструкция T1: 2 открытые позиции + 4 активных отложенных ордера");
       return false;
    }
 
@@ -800,6 +800,46 @@ bool CTN_ValidateSavedOrderTag(const string tag)
 {
    ulong ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,tag);
    return (ticket!=0 && CTN_OrderBelongsToStrategy(ticket,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol)));
+}
+
+// Первичное подтверждение T1 строже проверки восстановления:
+// в момент перехода в ACTIVE должны одновременно существовать ровно
+// две исходные позиции и четыре ещё не исполненных отложенных ордера.
+bool CTN_ValidateFreshT1Construction()
+{
+   int position_count=0;
+   for(int i=PositionsTotal()-1;i>=0;--i)
+   {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0) continue;
+      if(PositionGetString(POSITION_SYMBOL)==_Symbol &&
+         (ulong)PositionGetInteger(POSITION_MAGIC)==InstanceMagic())
+         position_count++;
+   }
+   if(position_count!=2 || !CTN_ValidateInitialLockState() ||
+      !CTN_ValidateT1PendingPlan())
+      return false;
+
+   int order_count=0;
+   for(int i=OrdersTotal()-1;i>=0;--i)
+   {
+      ulong ticket=OrderGetTicket(i);
+      if(ticket==0) continue;
+      if(OrderGetString(ORDER_SYMBOL)==_Symbol &&
+         (ulong)OrderGetInteger(ORDER_MAGIC)==InstanceMagic())
+         order_count++;
+   }
+   if(order_count!=4) return false;
+
+   string tags[4]={TAG_UP_BUY_STOP,TAG_UP_SELL_LIMIT,
+                   TAG_DN_SELL_STOP,TAG_DN_BUY_LIMIT};
+   for(int j=0;j<4;j++)
+   {
+      ulong ticket=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,tags[j]);
+      if(ticket==0 || !CTN_OrderIsActive(ticket) || CTN_OrderHasAnyFill(ticket))
+         return false;
+   }
+   return true;
 }
 
 bool CTN_ValidateT1PendingPlan()
