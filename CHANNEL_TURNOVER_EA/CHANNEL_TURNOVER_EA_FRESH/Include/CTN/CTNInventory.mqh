@@ -90,6 +90,53 @@ bool CTN_OrderBelongsToStrategy(const ulong order_ticket,
            (ulong)HistoryOrderGetInteger(order_ticket,ORDER_MAGIC)==magic);
 }
 
+
+bool CTN_OrderMatchesPlan(const ulong order_ticket,const string symbol,
+                          const ulong magic,const ENUM_ORDER_TYPE expected_type,
+                          const double expected_price,const double expected_volume)
+{
+   if(order_ticket==0 || expected_price<=0.0 || expected_volume<=0.0)
+      return false;
+
+   string actual_symbol="";
+   ulong actual_magic=0;
+   ENUM_ORDER_TYPE actual_type=(ENUM_ORDER_TYPE)-1;
+   double actual_price=0.0;
+   double actual_volume=0.0;
+
+   if(OrderSelect(order_ticket))
+   {
+      actual_symbol=OrderGetString(ORDER_SYMBOL);
+      actual_magic=(ulong)OrderGetInteger(ORDER_MAGIC);
+      actual_type=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+      actual_price=OrderGetDouble(ORDER_PRICE_OPEN);
+      actual_volume=OrderGetDouble(ORDER_VOLUME_INITIAL);
+   }
+   else
+   {
+      if(!HistoryOrderSelect(order_ticket)) return false;
+      actual_symbol=HistoryOrderGetString(order_ticket,ORDER_SYMBOL);
+      actual_magic=(ulong)HistoryOrderGetInteger(order_ticket,ORDER_MAGIC);
+      actual_type=(ENUM_ORDER_TYPE)HistoryOrderGetInteger(order_ticket,ORDER_TYPE);
+      actual_price=HistoryOrderGetDouble(order_ticket,ORDER_PRICE_OPEN);
+      actual_volume=HistoryOrderGetDouble(order_ticket,ORDER_VOLUME_INITIAL);
+   }
+
+   if(actual_symbol!=symbol || actual_magic!=magic || actual_type!=expected_type)
+      return false;
+
+   double tick_size=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
+   double volume_step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
+   double price_tolerance=(tick_size>0.0 ? tick_size*0.25 : 0.0000001);
+   double volume_tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
+   if(MathAbs(actual_price-expected_price)>price_tolerance) return false;
+   if(MathAbs(actual_volume-expected_volume)>volume_tolerance) return false;
+
+   // Заявка должна оставаться управляемой: активной, полностью исполненной
+   // либо терминально незавершённой (последняя отдельно приведёт к RECOVERY).
+   return true;
+}
+
 bool CTN_OrderIsFullyFilled(const ulong order_ticket,const double expected_volume,
                             const string symbol)
 {
