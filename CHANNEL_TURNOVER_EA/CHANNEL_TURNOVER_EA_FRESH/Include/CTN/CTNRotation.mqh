@@ -227,18 +227,22 @@ bool CTN_ExecutePositionRotation(CTrade &trade,
                                          expected_small,volume_step))
       return false;
 
-   // Старые позиции закрываются только если их объёмы соответствуют ролям.
-   // Уже закрытая позиция допустима при повторном входе после сбоя.
+   // Старые позиции сверяются по сохранённым identifiers. Объём может
+   // быть меньше исходного только после частичного исполнения закрытия;
+   // превышение ожидаемого объёма или исчезновение без exit-подтверждения
+   // не допускаются.
    if(old_big_ticket!=0)
    {
-      if(!PositionSelectByTicket(old_big_ticket) ||
-         MathAbs(PositionGetDouble(POSITION_VOLUME)-expected_big)>tolerance)
+      if(!PositionSelectByTicket(old_big_ticket)) return false;
+      double remaining_big=PositionGetDouble(POSITION_VOLUME);
+      if(remaining_big<=tolerance || remaining_big>expected_big+tolerance)
          return false;
    }
    if(old_small_ticket!=0)
    {
-      if(!PositionSelectByTicket(old_small_ticket) ||
-         MathAbs(PositionGetDouble(POSITION_VOLUME)-expected_small)>tolerance)
+      if(!PositionSelectByTicket(old_small_ticket)) return false;
+      double remaining_small=PositionGetDouble(POSITION_VOLUME);
+      if(remaining_small<=tolerance || remaining_small>expected_small+tolerance)
          return false;
    }
 
