@@ -132,6 +132,49 @@ bool CTN_RegisterT2PositionBook(const string symbol,const ulong magic,
 }
 
 
+// Регистрация T2 с предварительной проверкой направления и объёма
+// каждой из трёх позиций. Не записывает роли, если серверная конструкция
+// отличается от подтверждённой пары и исходной сохранённой позиции.
+bool CTN_RegisterT2PositionBookValidated(const string symbol,const ulong magic,
+                                          const string survivor_comment,
+                                          const ulong selected_big_order,
+                                          const ulong selected_small_order,
+                                          const ENUM_POSITION_TYPE expected_survivor_type,
+                                          const double expected_survivor_volume,
+                                          const ENUM_POSITION_TYPE expected_big_type,
+                                          const double expected_big_volume,
+                                          const ENUM_POSITION_TYPE expected_small_type,
+                                          const double expected_small_volume,
+                                          const double volume_step)
+{
+   if(CTN_CountStrategyPositions(symbol,magic)!=3) return false;
+
+   ulong survivor_id=CTN_PositionIdentifierByComment(symbol,magic,survivor_comment);
+   ulong big_id=CTN_SinglePositionIdentifierForOrder(selected_big_order);
+   ulong small_id=CTN_SinglePositionIdentifierForOrder(selected_small_order);
+   if(survivor_id==0 || big_id==0 || small_id==0 ||
+      survivor_id==big_id || survivor_id==small_id || big_id==small_id)
+      return false;
+
+   ulong ids[3]={survivor_id,big_id,small_id};
+   ENUM_POSITION_TYPE types[3]={expected_survivor_type,expected_big_type,expected_small_type};
+   double volumes[3]={expected_survivor_volume,expected_big_volume,expected_small_volume};
+   double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
+   for(int i=0;i<3;i++)
+   {
+      ulong ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,ids[i]);
+      if(ticket==0 || !PositionSelectByTicket(ticket)) return false;
+      if((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)!=types[i] ||
+         MathAbs(PositionGetDouble(POSITION_VOLUME)-volumes[i])>tolerance)
+         return false;
+   }
+
+   return CTN_RegisterT2PositionBook(symbol,magic,survivor_comment,
+                                     selected_big_order,selected_small_order,
+                                     expected_big_volume,expected_small_volume,
+                                     volume_step);
+}
+
 string CTN_T2LosingIdentifierPrefix(const ulong magic,const string symbol)
 {
    string identity=CTN_KeyFingerprint(symbol+"|T2_LOSER");
