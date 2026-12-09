@@ -66,6 +66,70 @@ ulong InstanceMagic()
    return CTN_SymbolMagic(StrategyMagic,_Symbol);
 }
 
+string InstanceLockKey()
+{
+   return StringFormat("CTN.%I64u.%s.instance_lock",InstanceMagic(),_Symbol);
+}
+
+double g_instance_lock_value=0.0;
+bool g_instance_lock_owned=false;
+
+bool AcquireInstanceLock()
+{
+   string key=InstanceLockKey();
+   if(!GlobalVariableCheck(key) && GlobalVariableSet(key,0.0)==0)
+      return false;
+
+   double current=GlobalVariableGet(key);
+   datetime now=TimeLocal();
+   if(current!=0.0 && ((double)now-current)<60.0)
+   {
+      PrintFormat("Экземпляр для %s уже активен (lease %.0f). Второй запуск запрещён.",
+                  _Symbol,current);
+      return false;
+   }
+
+   double lease=(double)now;
+   if(!GlobalVariableSetOnCondition(key,lease,current))
+   {
+      PrintFormat("Не удалось атомарно захватить блокировку символа %s.",_Symbol);
+      return false;
+   }
+   g_instance_lock_value=lease;
+   g_instance_lock_owned=true;
+   if(!EventSetTimer(10))
+   {
+      ReleaseInstanceLock();
+      PrintFormat("Не удалось запустить heartbeat блокировки %s; запуск отменён.",_Symbol);
+      return false;
+   }
+   return true;
+}
+
+void ReleaseInstanceLock()
+{
+   EventKillTimer();
+   if(!g_instance_lock_owned) return;
+   GlobalVariableSetOnCondition(InstanceLockKey(),0.0,g_instance_lock_value);
+   g_instance_lock_owned=false;
+   g_instance_lock_value=0.0;
+}
+
+void OnTimer()
+{
+   if(!g_instance_lock_owned) return;
+   double next_lease=(double)TimeLocal();
+   if(next_lease==g_instance_lock_value) return;
+   if(!GlobalVariableSetOnCondition(InstanceLockKey(),next_lease,g_instance_lock_value))
+   {
+      g_instance_lock_owned=false;
+      PrintFormat("КРИТИЧЕСКИ: экземпляр потерял блокировку символа %s. Торговые действия заблокированы.",
+                  _Symbol);
+      return;
+   }
+   g_instance_lock_value=next_lease;
+}
+
 bool HasLegacyMagicExposure()
 {
    string legacy_state=StringFormat("CTN.%I64u.%s.state",StrategyMagic,_Symbol);
@@ -697,11 +761,15 @@ bool CTN_ValidatePositionBookGeneration(const int generation,const int maximum_p
 
 int OnInit()
 {
+   if(!AcquireInstanceLock())
+      return INIT_FAILED;
+
    if(HasLegacyMagicExposure())
    {
       PrintFormat("Обнаружены позиции/ордера текущего символа со старым базовым Magic=%I64u. ",
                   StrategyMagic,
                   "Автоматический запуск запрещён во избежание захвата чужого/предыдущего цикла.");
+      ReleaseInstanceLock();
       return INIT_FAILED;
    }
    trade.SetExpertMagicNumber(InstanceMagic());
@@ -813,6 +881,7 @@ int OnInit()
 
 void OnTick()
 {
+   if(!g_instance_lock_owned) return;
    if(!EnableTrading) return;
 
    if(cycle_state==CYCLE_IDLE)
@@ -847,4 +916,9 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
                (int)HistoryDealGetInteger(trans.deal,DEAL_ENTRY),
                HistoryDealGetDouble(trans.deal,DEAL_VOLUME),
                _Digits,HistoryDealGetDouble(trans.deal,DEAL_PRICE));
+}
+
+void OnDeinit(const int reason)
+{
+   ReleaseInstanceLock();
 }
