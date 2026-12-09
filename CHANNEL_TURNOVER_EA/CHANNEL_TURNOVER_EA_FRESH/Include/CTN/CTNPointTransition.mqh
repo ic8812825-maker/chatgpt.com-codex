@@ -40,6 +40,21 @@ bool CTN_StorePointTransitionCommitted(const string symbol,const ulong magic,
    return true;
 }
 
+// Проверка маркера завершения при восстановлении. Сам маркер не заменяет
+// сверку торгового счёта: он принимается только вместе с подтверждённой
+// тройкой, привязанной к обоим order tickets и существующей по identifiers.
+bool CTN_PointTransitionCheckpointCommitted(const string symbol,const ulong magic,
+                                             const int generation,
+                                             const ulong new_big_order,
+                                             const ulong new_small_order)
+{
+   string key=CTN_PointTransitionKey(magic,symbol,generation);
+   if(!GlobalVariableCheck(key) || GlobalVariableGet(key)!=1.0)
+      return false;
+   return CTN_PointTransitionAlreadyCommitted(symbol,magic,generation,
+                                               new_big_order,new_small_order);
+}
+
 bool CTN_PointTransitionAlreadyCommitted(const string symbol,const ulong magic,
                                          const int generation,
                                          const ulong new_big_order,
@@ -82,8 +97,15 @@ bool CTN_ProcessPointTransition(CTrade &trade,
       !CTN_OrderIsFullyFilled(big_order,expected_big,symbol))
       return false;
 
-   // После рестарта распознаём уже завершённую ротацию по POSITION_IDENTIFIER,
-   // а не по числу сделок, ticket-порядку или плавающему результату.
+   // Сначала читаем checkpoint завершения, но доверяем ему только при
+   // повторном подтверждении трёх фактических позиций и связи с fills.
+   if(CTN_PointTransitionCheckpointCommitted(symbol,magic,current_generation,
+                                             big_order,small_order))
+      return true;
+
+   // Возможен обрыв после записи новой тройки, но до записи маркера.
+   // В этом случае подтверждаем завершённую ротацию по POSITION_IDENTIFIER
+   // и истории, затем безопасно дописываем отсутствующий checkpoint.
    if(CTN_PointTransitionAlreadyCommitted(symbol,magic,current_generation,
                                           big_order,small_order))
    {
