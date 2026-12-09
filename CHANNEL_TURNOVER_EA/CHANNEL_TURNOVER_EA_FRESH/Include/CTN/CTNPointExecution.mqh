@@ -59,6 +59,14 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
    if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous) return false;
    if(existing_small!=0 || existing_big!=0) return false;
 
+   // До отправки первой заявки фиксируем намерение обеих ног пары.
+   // Если терминал остановится до получения/сохранения ticket, после запуска
+   // отсутствие найденной заявки не будет ошибочно принято за разрешение
+   // повторно отправить её: состояние станет неоднозначным и уйдёт в RECOVERY.
+   if(!CTN_StoreOrderIntent(magic,symbol,small_tag) ||
+      !CTN_StoreOrderIntent(magic,symbol,big_tag))
+      return false;
+
    bool small_ok=false;
    if(small_type==ORDER_TYPE_BUY_STOP)
       small_ok=trade.BuyStop(small_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,small_tag);
