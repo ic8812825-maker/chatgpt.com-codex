@@ -286,6 +286,9 @@ bool CTN_OrderIsFullyFilled(const ulong order_ticket,const double expected_volum
    // Суммы сделок недостаточно: при частичном исполнении остаток заявки
    // может ещё находиться на рынке. Проверяем также финальное состояние
    // исторического ордера и его исходный объём.
+   // Активная заявка ещё не может быть полностью исполненной; это
+   // штатное ожидание, а не недоступность истории.
+   if(OrderSelect(order_ticket)) return false;
    if(!HistoryOrderSelect(order_ticket))
    {
       g_ctn_history_access_uncertain=true;
@@ -311,6 +314,7 @@ bool CTN_OrderIsFullyFilled(const ulong order_ticket,const double expected_volum
 bool CTN_OrderIsTerminalIncomplete(const ulong order_ticket)
 {
    if(order_ticket==0) return false;
+   if(OrderSelect(order_ticket)) return false;
    if(!HistoryOrderSelect(order_ticket))
    {
       g_ctn_history_access_uncertain=true;
@@ -343,6 +347,7 @@ bool CTN_OrderIsActive(const ulong order_ticket)
 bool CTN_OrderIsAlreadyCancelled(const ulong order_ticket)
 {
    if(order_ticket==0) return false;
+   if(OrderSelect(order_ticket)) return false;
    if(!HistoryOrderSelect(order_ticket))
    {
       g_ctn_history_access_uncertain=true;
