@@ -9,8 +9,8 @@ string CTN_RoleBindingKey(const ulong magic,const string symbol,
                           const int generation,const string role,
                           const ulong position_id)
 {
-   return StringFormat("CTN.%I64u.%s.role.%d.%s.%I64u",
-                       magic,symbol,generation,role,position_id);
+   uint identity=CTN_KeyHash(symbol+"|"+IntegerToString(generation)+"|"+role);
+   return StringFormat("CTN.R.%I64u.%u.%I64u",magic,identity,position_id);
 }
 
 bool CTN_StorePositionRole(const ulong magic,const string symbol,
@@ -134,6 +134,12 @@ bool CTN_RegisterT2PositionBook(const string symbol,const ulong magic,
 
 string CTN_T2LosingIdentifierPrefix(const ulong magic,const string symbol)
 {
+   uint identity=CTN_KeyHash(symbol+"|T2_LOSER");
+   return StringFormat("CTN.L.%I64u.%u.",magic,identity);
+}
+
+string CTN_LegacyT2LosingIdentifierPrefix(const ulong magic,const string symbol)
+{
    return StringFormat("CTN.%I64u.%s.t2_loser.",magic,symbol);
 }
 
@@ -149,18 +155,22 @@ bool CTN_StoreT2LosingIdentifier(const ulong magic,const string symbol,
 
 ulong CTN_LoadT2LosingIdentifier(const ulong magic,const string symbol)
 {
-   string prefix=CTN_T2LosingIdentifierPrefix(magic,symbol);
-   int prefix_len=StringLen(prefix);
+   string prefixes[2]={CTN_T2LosingIdentifierPrefix(magic,symbol),
+                       CTN_LegacyT2LosingIdentifierPrefix(magic,symbol)};
    ulong found=0;
-   for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+   for(int p=0;p<2;++p)
    {
-      string name=GlobalVariableName(i);
-      if(StringFind(name,prefix)!=0) continue;
-      long parsed=StringToInteger(StringSubstr(name,prefix_len));
-      if(parsed<=0) continue;
-      ulong id=(ulong)parsed;
-      if(found!=0 && found!=id) return 0;
-      found=id;
+      int prefix_len=StringLen(prefixes[p]);
+      for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+      {
+         string name=GlobalVariableName(i);
+         if(StringFind(name,prefixes[p])!=0) continue;
+         long parsed=StringToInteger(StringSubstr(name,prefix_len));
+         if(parsed<=0) continue;
+         ulong id=(ulong)parsed;
+         if(found!=0 && found!=id) return 0;
+         found=id;
+      }
    }
    return found;
 }
