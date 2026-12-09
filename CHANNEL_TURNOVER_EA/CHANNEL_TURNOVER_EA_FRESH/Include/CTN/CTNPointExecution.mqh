@@ -17,7 +17,8 @@ string CTN_PointBigTag(const int generation)
 bool CTN_CancelNewPointOrder(CTrade &trade,const ulong ticket)
 {
    if(ticket==0) return false;
-   if(CTN_OrderHasAnyFill(ticket)) return false;
+   bool has_fill=CTN_OrderHasAnyFill(ticket);
+   if(g_ctn_history_access_uncertain || has_fill) return false;
    if(!CTN_OrderIsActive(ticket))
       return CTN_OrderIsAlreadyCancelled(ticket);
 
