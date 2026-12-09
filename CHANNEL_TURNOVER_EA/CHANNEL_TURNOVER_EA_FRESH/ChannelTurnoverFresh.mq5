@@ -68,6 +68,10 @@ ulong InstanceMagic()
 
 bool HasLegacyMagicExposure()
 {
+   string legacy_state=StringFormat("CTN.%I64u.%s.state",StrategyMagic,_Symbol);
+   if(InstanceMagic()!=StrategyMagic && GlobalVariableCheck(legacy_state) &&
+      (int)GlobalVariableGet(legacy_state)!=CYCLE_IDLE)
+      return true;
    if(InstanceMagic()==StrategyMagic) return false;
    for(int i=PositionsTotal()-1;i>=0;--i)
    {
@@ -802,8 +806,8 @@ int OnInit()
          Print("После перезапуска позиции точки не совпадают с реестром и фактическими fills пары: RECOVERY.");
       }
    }
-   Print("CHANNEL TURNOVER EA загружен. Символ=%s Magic=%I64u; цикл изолирован для этого окна. ",
-         "торговля разрешается только при EnableTrading=true.",_Symbol,InstanceMagic());
+   PrintFormat("CHANNEL TURNOVER EA загружен. Символ=%s, Magic=%I64u; цикл изолирован для этого окна. Торговля разрешается только при EnableTrading=true.",
+               _Symbol,InstanceMagic());
    return INIT_SUCCEEDED;
 }
 
