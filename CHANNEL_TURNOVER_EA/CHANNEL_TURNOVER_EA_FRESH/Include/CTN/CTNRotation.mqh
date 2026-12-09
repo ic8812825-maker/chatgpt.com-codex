@@ -9,6 +9,13 @@
 string CTN_RolePrefix(const ulong magic,const string symbol,
                       const int generation,const string role)
 {
+   uint identity=CTN_KeyHash(symbol+"|"+IntegerToString(generation)+"|"+role);
+   return StringFormat("CTN.R.%I64u.%u.",magic,identity);
+}
+
+string CTN_LegacyRolePrefix(const ulong magic,const string symbol,
+                            const int generation,const string role)
+{
    return StringFormat("CTN.%I64u.%s.role.%d.%s.",
                        magic,symbol,generation,role);
 }
@@ -16,19 +23,23 @@ string CTN_RolePrefix(const ulong magic,const string symbol,
 ulong CTN_LoadPositionRoleIdentifier(const ulong magic,const string symbol,
                                      const int generation,const string role)
 {
-   string prefix=CTN_RolePrefix(magic,symbol,generation,role);
-   int prefix_len=StringLen(prefix);
+   string prefixes[2]={CTN_RolePrefix(magic,symbol,generation,role),
+                       CTN_LegacyRolePrefix(magic,symbol,generation,role)};
    ulong found=0;
-   for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+   for(int p=0;p<2;++p)
    {
-      string name=GlobalVariableName(i);
-      if(StringFind(name,prefix)!=0) continue;
-      string suffix=StringSubstr(name,prefix_len);
-      long parsed=StringToInteger(suffix);
-      if(parsed<=0) continue;
-      ulong id=(ulong)parsed;
-      if(found!=0 && found!=id) return 0;
-      found=id;
+      int prefix_len=StringLen(prefixes[p]);
+      for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+      {
+         string name=GlobalVariableName(i);
+         if(StringFind(name,prefixes[p])!=0) continue;
+         string suffix=StringSubstr(name,prefix_len);
+         long parsed=StringToInteger(suffix);
+         if(parsed<=0) continue;
+         ulong id=(ulong)parsed;
+         if(found!=0 && found!=id) return 0;
+         found=id;
+      }
    }
    return found;
 }
