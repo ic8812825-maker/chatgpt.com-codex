@@ -76,6 +76,9 @@ string InstanceLockKey()
 double g_instance_lock_value=0.0;
 bool g_instance_lock_owned=false;
 
+bool g_restore_waiting_for_history=false;
+datetime g_restore_history_wait_started=0;
+
 bool AcquireInstanceLock()
 {
    string key=InstanceLockKey();
@@ -137,6 +140,7 @@ void OnTimer()
       return;
    }
    g_instance_lock_value=next_lease;
+   if(g_restore_waiting_for_history) CTN_ValidateRestoredTradingState();
 }
 
 bool HasLegacyMagicExposure()
@@ -1255,161 +1259,27 @@ bool CTN_ValidatePersistedStateFields()
    return true;
 }
 
-int OnInit()
+bool CTN_ValidateRestoredTradingState()
 {
-   // Не допускаем молчаливого выбора ветви CONTINUATION при некорректном
-   // числовом значении enum, переданном через set-файл/параметры терминала.
-   if(ChannelStep<=0.0 ||
-      !CTN_IsStepAlignedToTick(_Symbol,ChannelStep) ||
-      CTN_NormalizeVolume(_Symbol,InitialBuyLots)<=0.0 ||
-      CTN_NormalizeVolume(_Symbol,InitialSellLots)<=0.0 ||
-      CTN_NormalizeVolume(_Symbol,ContinuationLots)<=0.0 ||
-      CTN_NormalizeVolume(_Symbol,ReversalLots)<=0.0 ||
-      (int)T3Path<(int)T3_PATH_UNSELECTED ||
-      (int)T3Path>(int)T3_PATH_CONTINUATION)
+   if(cycle_state==CYCLE_IDLE || cycle_state==CYCLE_RECOVERY)
    {
-      Print("Некорректные параметры: A должно быть кратно tick size; объёмы и T3Path должны быть допустимы. Инициализация запрещена.");
-      return INIT_PARAMETERS_INCORRECT;
+      g_restore_waiting_for_history=false;
+      return true;
    }
 
-   if(!AcquireInstanceLock())
-      return INIT_FAILED;
-
-   if(HasLegacyMagicExposure())
+   CTN_ResetHistoryAccessStatus();
+   if(!TerminalInfoInteger(TERMINAL_CONNECTED) || !HistorySelect(0,TimeCurrent()))
    {
-      PrintFormat("Обнаружены позиции/ордера текущего символа со старым базовым Magic=%I64u. ",
-                  StrategyMagic,
-                  "Автоматический запуск запрещён во избежание захвата чужого/предыдущего цикла.");
-      ReleaseInstanceLock();
-      return INIT_FAILED;
-   }
-   trade.SetExpertMagicNumber(InstanceMagic());
-   trade.SetDeviationInPoints(DeviationPoints);
-   trade.SetTypeFillingBySymbol(_Symbol);
-   trade.SetAsyncMode(false);
-
-   if(GlobalVariableCheck(StateKey()))
-      cycle_state=(ENUM_CYCLE_STATE)(int)GlobalVariableGet(StateKey());
-   if(GlobalVariableCheck(PriceKey()))
-      cycle_t1=GlobalVariableGet(PriceKey());
-   if(GlobalVariableCheck(PriceKey()) && MathIsValidNumber(cycle_t1) && ChannelStep>0.0)
-   {
-      upper_boundary=CTN_NormalizePrice(_Symbol,cycle_t1+ChannelStep);
-      lower_boundary=CTN_NormalizePrice(_Symbol,cycle_t1-ChannelStep);
-   }
-   if(GlobalVariableCheck(DirectionKey()))
-      first_boundary=(ENUM_FIRST_BOUNDARY)(int)GlobalVariableGet(DirectionKey());
-   if(GlobalVariableCheck(GenerationKey()))
-      cycle_generation=(int)GlobalVariableGet(GenerationKey());
-   if(GlobalVariableCheck(PreviousPointKey()))
-      previous_point=GlobalVariableGet(PreviousPointKey());
-   if(GlobalVariableCheck(LatestPointKey()))
-      latest_point=GlobalVariableGet(LatestPointKey());
-   if(GlobalVariableCheck(TargetPointKey()))
-      target_point=GlobalVariableGet(TargetPointKey());
-
-   if(cycle_state==CYCLE_T1_BUILDING)
-   {
-      cycle_state=CYCLE_RECOVERY;
-      SaveState();
-      Print("Обнаружена незавершённая сборка T1 после перезапуска: включён RECOVERY.");
+      g_restore_waiting_for_history=true;
+      if(g_restore_history_wait_started==0) g_restore_history_wait_started=TimeLocal();
+      Print("Восстановление ожидает доступности торговой истории/соединения; торговые действия запрещены.");
+      return false;
    }
 
-   // CYCLE_IDLE не является разрешением на новую T1, если на счёте остались
-   // позиции или заявки этого Magic и символа (в том числе при утрате checkpoint).
-   if(cycle_state==CYCLE_IDLE && HasStrategyExposure())
-   {
-      cycle_state=CYCLE_RECOVERY;
-      SaveState();
-      Print("CYCLE_IDLE при наличии позиций/ордеров экземпляра: новая T1 запрещена, включён RECOVERY.");
-   }
+   string failure="";
+   if(!CTN_ValidateRestoredTradingState() && g_restore_waiting_for_history)
+      Print("EA остаётся в режиме ожидания сверки истории; любые торговые действия заблокированы.");
 
-   if((int)cycle_state<(int)CYCLE_IDLE || (int)cycle_state>(int)CYCLE_RECOVERY ||
-      (int)first_boundary<(int)BOUNDARY_DOWN || (int)first_boundary>(int)BOUNDARY_UP)
-   {
-      cycle_state=CYCLE_RECOVERY;
-      SaveState();
-      Print("После перезапуска обнаружено недопустимое значение состояния/направления: RECOVERY.");
-   }
-   if(cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING)
-      cycle_state=(first_boundary==BOUNDARY_NONE ? CYCLE_T1_ACTIVE : CYCLE_T2_PROCESSING);
-
-   if(cycle_state!=CYCLE_IDLE &&
-      (!GlobalVariableCheck(StateKey()) ||
-       !GlobalVariableCheck(PriceKey()) ||
-       !GlobalVariableCheck(DirectionKey()) ||
-       !GlobalVariableCheck(GenerationKey()) ||
-       !GlobalVariableCheck(PreviousPointKey()) ||
-       !GlobalVariableCheck(LatestPointKey()) ||
-       !GlobalVariableCheck(TargetPointKey())))
-   {
-      cycle_state=CYCLE_RECOVERY;
-      SaveState();
-      Print("После перезапуска checkpoint неполон: отсутствует одно или несколько обязательных полей; RECOVERY.");
-   }
-
-   if(!CTN_ValidatePersistedStateFields())
-   {
-      cycle_state=CYCLE_RECOVERY;
-      SaveState();
-      Print("После перезапуска обязательные поля состояния/геометрии отсутствуют или некорректны: RECOVERY.");
-   }
-
-   if(cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING)
-   {
-      if(!CTN_ValidateInitialLockState() || !CTN_ValidateT1PendingPlan())
-      {
-         cycle_state=CYCLE_RECOVERY;
-         SaveState();
-         Print("После перезапуска T1: сохранённые tickets не подтверждают четыре уникальные заявки с исходными типами, ценами, объёмами, символом и Magic: RECOVERY.");
-      }
-   }
-
-   if(cycle_state==CYCLE_T3_WAITING || cycle_state==CYCLE_POINTS_WAITING)
-   {
-      int expected_generation=(cycle_state==CYCLE_T3_WAITING ? 3 : cycle_generation+1);
-      double pair_from=(cycle_state==CYCLE_T3_WAITING ? previous_point : latest_point);
-      if(!CTN_ValidateSavedPointPair(expected_generation,pair_from,target_point))
-      {
-         cycle_state=CYCLE_RECOVERY;
-         SaveState();
-         Print("После перезапуска пара текущей точки отсутствует или не принадлежит символу/Magic: RECOVERY.");
-      }
-   }
-
-   if(cycle_state==CYCLE_T2_ACTIVE)
-   {
-      if(!CTN_ValidatePositionBookGeneration(2,3))
-      {
-         cycle_state=CYCLE_RECOVERY;
-         SaveState();
-         Print("После перезапуска тройка T2 не совпадает с сохранёнными POSITION_IDENTIFIER/объёмами: RECOVERY.");
-      }
-   }
-   else if(cycle_state==CYCLE_T3_WAITING)
-   {
-      ulong small_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointSmallTag(3));
-      ulong big_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointBigTag(3));
-      if(!CTN_ValidateLivePointPositionSet(2,small_order,big_order))
-      {
-         cycle_state=CYCLE_RECOVERY;
-         SaveState();
-         Print("После перезапуска позиции T3 не совпадают с реестром и фактическими fills пары: RECOVERY.");
-      }
-   }
-   else if(cycle_state==CYCLE_POINTS_WAITING)
-   {
-      int next_generation=cycle_generation+1;
-      ulong small_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointSmallTag(next_generation));
-      ulong big_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointBigTag(next_generation));
-      if(cycle_generation<3 ||
-         !CTN_ValidateLivePointPositionSet(cycle_generation,small_order,big_order))
-      {
-         cycle_state=CYCLE_RECOVERY;
-         SaveState();
-         Print("После перезапуска позиции точки не совпадают с реестром и фактическими fills пары: RECOVERY.");
-      }
-   }
    PrintFormat("CHANNEL TURNOVER EA загружен. Символ=%s, Magic=%I64u; цикл изолирован для этого окна. Торговля разрешается только при EnableTrading=true.",
                _Symbol,InstanceMagic());
    return INIT_SUCCEEDED;
@@ -1426,6 +1296,7 @@ void OnTick()
                   _Symbol);
       return;
    }
+   if(g_restore_waiting_for_history && !CTN_ValidateRestoredTradingState()) return;
    if(!EnableTrading) return;
 
    if(cycle_state==CYCLE_IDLE)
