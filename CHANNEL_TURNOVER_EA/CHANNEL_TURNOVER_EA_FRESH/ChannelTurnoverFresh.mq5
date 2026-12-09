@@ -484,25 +484,47 @@ void ProcessT2()
    if(!CancelOppositeOrder(opposite_one,"первый ордер противоположной пары")) return;
    if(!CancelOppositeOrder(opposite_two,"второй ордер противоположной пары")) return;
 
-   // При движении вверх закрывается исходный SELL; при движении вниз — исходный BUY.
+   // Сначала сохраняем неизменяемый identifier исходной позиции, затем закрываем.
+   // Если терминал перезапустится после закрытия, T2 сможет доказать его по истории
+   // и продолжить регистрацию тройки без повторной команды закрытия.
    string losing_comment=(first_boundary==BOUNDARY_UP ? TAG_INITIAL_SELL : TAG_INITIAL_BUY);
-   ulong losing_ticket=CTN_FindPositionByComment(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),losing_comment);
-   if(losing_ticket==0)
+   ulong losing_id=CTN_LoadT2LosingIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol);
+   if(losing_id==0)
    {
-      EnterRecovery("не найдена однозначно исходная убыточная позиция "+losing_comment);
-      return;
+      ulong losing_ticket=CTN_FindPositionByComment(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),losing_comment);
+      if(losing_ticket==0 || !PositionSelectByTicket(losing_ticket))
+      {
+         EnterRecovery("не найдена однозначно исходная убыточная позиция "+losing_comment);
+         return;
+      }
+      losing_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+      if(losing_id==0 ||
+         !CTN_StoreT2LosingIdentifier(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,losing_id))
+      {
+         EnterRecovery("не удалось сохранить POSITION_IDENTIFIER исходной убыточной позиции до закрытия");
+         return;
+      }
    }
 
-   if(!trade.PositionClose(losing_ticket) || trade.ResultRetcode()!=TRADE_RETCODE_DONE)
+   ulong losing_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),losing_id);
+   if(losing_ticket!=0)
    {
-      PrintFormat("Не удалось закрыть исходную убыточную позицию ticket=%I64u retcode=%u %s",
-                  losing_ticket,trade.ResultRetcode(),trade.ResultRetcodeDescription());
-      EnterRecovery("закрытие исходной убыточной позиции T2 не подтверждено");
-      return;
+      if(!trade.PositionClose(losing_ticket) || trade.ResultRetcode()!=TRADE_RETCODE_DONE)
+      {
+         PrintFormat("Не удалось закрыть исходную убыточную позицию ticket=%I64u retcode=%u %s",
+                     losing_ticket,trade.ResultRetcode(),trade.ResultRetcodeDescription());
+         EnterRecovery("закрытие исходной убыточной позиции T2 не подтверждено");
+         return;
+      }
+      if(CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),losing_id)!=0)
+      {
+         EnterRecovery("после команды закрытия исходная позиция всё ещё существует");
+         return;
+      }
    }
-   if(CTN_PositionExistsByComment(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),losing_comment))
+   else if(!CTN_PositionIdentifierHasExitDeal(losing_id))
    {
-      EnterRecovery("после команды закрытия исходная позиция всё ещё существует");
+      EnterRecovery("исходная позиция отсутствует, но история не подтверждает её закрытие");
       return;
    }
 
