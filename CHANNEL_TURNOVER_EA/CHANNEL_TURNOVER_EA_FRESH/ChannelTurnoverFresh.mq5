@@ -553,11 +553,31 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
    string big_tag=CTN_PointBigTag(generation);
    ulong small_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,small_tag);
    ulong big_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,big_tag);
-   if(small_ticket!=0 || big_ticket!=0)
-      return (small_ticket!=0 && big_ticket!=0);
 
    double small_lots=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    double big_lots=CTN_NormalizeVolume(_Symbol,ReversalLots);
+   bool upward=(to_point>from_point);
+   double expected_price=CTN_NormalizePrice(_Symbol,to_point);
+   ENUM_ORDER_TYPE expected_small=(upward ? ORDER_TYPE_BUY_STOP : ORDER_TYPE_SELL_STOP);
+   ENUM_ORDER_TYPE expected_big=(upward ? ORDER_TYPE_SELL_LIMIT : ORDER_TYPE_BUY_LIMIT);
+
+   // После рестарта не принимаем сохранённые tickets только по факту их наличия:
+   // обе заявки должны соответствовать именно текущей геометрии, типам и объёмам.
+   if(small_ticket!=0 || big_ticket!=0)
+   {
+      if(small_ticket==0 || big_ticket==0) return false;
+      if(!CTN_OrderMatchesPlan(small_ticket,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),
+                               expected_small,expected_price,small_lots) ||
+         !CTN_OrderMatchesPlan(big_ticket,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),
+                               expected_big,expected_price,big_lots))
+      {
+         PrintFormat("RECOVERY: сохранённая пара поколения %d не соответствует рассчитанной точке/типам/объёмам.",
+                     generation);
+         return false;
+      }
+      return true;
+   }
+
    if(!CTN_PlaceNextPointPair(trade,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),generation,
                               from_point,to_point,small_lots,big_lots))
       return false;
