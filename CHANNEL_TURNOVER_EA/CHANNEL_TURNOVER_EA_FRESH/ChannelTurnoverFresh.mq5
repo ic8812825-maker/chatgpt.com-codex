@@ -1183,10 +1183,20 @@ bool CTN_ValidatePersistedStateFields()
       return true;
 
    if(!GlobalVariableCheck(PriceKey()) ||
-      !MathIsValidNumber(cycle_t1) ||
+      !MathIsValidNumber(cycle_t1) || cycle_t1<=0.0 ||
       !MathIsValidNumber(upper_boundary) ||
       !MathIsValidNumber(lower_boundary) ||
-      upper_boundary<=lower_boundary)
+      upper_boundary<=lower_boundary ||
+      cycle_generation<2 ||
+      !MathIsValidNumber(previous_point) ||
+      !MathIsValidNumber(latest_point) ||
+      !MathIsValidNumber(target_point))
+      return false;
+
+   if((cycle_state==CYCLE_T1_ACTIVE ||
+       cycle_state==CYCLE_T2_PROCESSING ||
+       cycle_state==CYCLE_T2_ACTIVE ||
+       cycle_state==CYCLE_T3_WAITING) && cycle_generation!=2)
       return false;
 
    double tick_size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
@@ -1198,7 +1208,8 @@ bool CTN_ValidatePersistedStateFields()
    if(cycle_state==CYCLE_T1_ACTIVE && first_boundary!=BOUNDARY_NONE)
       return false;
 
-   if(cycle_state==CYCLE_T2_ACTIVE ||
+   if(cycle_state==CYCLE_T2_PROCESSING ||
+      cycle_state==CYCLE_T2_ACTIVE ||
       cycle_state==CYCLE_T3_WAITING ||
       cycle_state==CYCLE_POINTS_WAITING)
    {
