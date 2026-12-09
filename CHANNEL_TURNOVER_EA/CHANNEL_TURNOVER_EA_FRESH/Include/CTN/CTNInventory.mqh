@@ -1,9 +1,27 @@
 #ifndef CTN_INVENTORY_MQH
 #define CTN_INVENTORY_MQH
 
-// Ticket хранится в суффиксе имени Global Variable как десятичная строка.
-// Это сохраняет точность полного 64-битного ticket (double для этого непригоден).
+// Global Variables ограничивают имя 63 символами. Полные tag/symbol
+// поэтому хешируются, а 64-битный ticket остаётся точным десятичным суффиксом.
+uint CTN_KeyHash(const string value)
+{
+   uint hash=(uint)2166136261;
+   for(int i=0;i<StringLen(value);++i)
+   {
+      hash^=(uint)StringGetCharacter(value,i);
+      hash*=(uint)16777619;
+   }
+   if(hash==0) hash=1;
+   return hash;
+}
+
 string CTN_OrderTicketPrefix(const ulong magic,const string symbol,const string tag)
+{
+   uint identity=CTN_KeyHash(symbol+"|"+tag);
+   return StringFormat("CTN.O.%I64u.%u.",magic,identity);
+}
+
+string CTN_LegacyOrderTicketPrefix(const ulong magic,const string symbol,const string tag)
 {
    return StringFormat("CTN.%I64u.%s.order.%s.",magic,symbol,tag);
 }
@@ -12,25 +30,28 @@ bool CTN_StoreOrderTicket(const ulong magic,const string symbol,
                           const string tag,const ulong ticket)
 {
    if(ticket==0) return false;
-   string key=CTN_OrderTicketPrefix(magic,symbol,tag)+
-              StringFormat("%I64u",ticket);
-   return GlobalVariableSet(key,1.0)>0;
+   string key=CTN_OrderTicketPrefix(magic,symbol,tag)+StringFormat("%I64u",ticket);
+   return (StringLen(key)<=63 && GlobalVariableSet(key,1.0)>0);
 }
 
 ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag)
 {
-   string prefix=CTN_OrderTicketPrefix(magic,symbol,tag);
-   int prefix_len=StringLen(prefix);
+   string prefixes[2]={CTN_OrderTicketPrefix(magic,symbol,tag),
+                       CTN_LegacyOrderTicketPrefix(magic,symbol,tag)};
    ulong found=0;
-   for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+   for(int p=0;p<2;++p)
    {
-      string name=GlobalVariableName(i);
-      if(StringFind(name,prefix)!=0) continue;
-      long parsed=StringToInteger(StringSubstr(name,prefix_len));
-      if(parsed<=0) continue;
-      ulong ticket=(ulong)parsed;
-      if(found!=0 && found!=ticket) return 0;
-      found=ticket;
+      int prefix_len=StringLen(prefixes[p]);
+      for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+      {
+         string name=GlobalVariableName(i);
+         if(StringFind(name,prefixes[p])!=0) continue;
+         long parsed=StringToInteger(StringSubstr(name,prefix_len));
+         if(parsed<=0) continue;
+         ulong ticket=(ulong)parsed;
+         if(found!=0 && found!=ticket) return 0;
+         found=ticket;
+      }
    }
    return found;
 }
