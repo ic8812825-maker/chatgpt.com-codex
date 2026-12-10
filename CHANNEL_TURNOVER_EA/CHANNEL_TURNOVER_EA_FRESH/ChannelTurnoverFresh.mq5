@@ -1656,6 +1656,23 @@ bool CTN_ValidateRestoredTradingState()
       return false;
    }
 
+   // При миграции старого checkpoint или изменившемся реестре новый seal
+   // публикуется только после успешной сверки текущих позиций, ордеров и истории.
+   if(g_checkpoint_registry_unsealed || g_checkpoint_registry_mismatch)
+   {
+      if(cycle_state==CYCLE_RECOVERY)
+      {
+         g_restore_waiting_for_history=false;
+         return true;
+      }
+      if(!SaveState())
+      {
+         EnterRecovery("реестры брокера сверены, но новый checkpoint с привязкой реестров не подтверждён");
+         return false;
+      }
+      Print("Checkpoint повторно подтверждён после сверки реестров с торговым счётом.");
+   }
+
    g_restore_waiting_for_history=false;
    Print("Восстановление истории и фактической книги позиций подтверждено.");
    return true;
