@@ -997,7 +997,10 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
    // обе заявки должны соответствовать именно текущей геометрии, типам и объёмам.
    if(small_ticket!=0 || big_ticket!=0)
    {
-      if(small_ticket==0 || big_ticket==0) return false;
+      if(small_ticket==0 || big_ticket==0 ||
+         !CTN_OrderIntentExists(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,small_tag) ||
+         !CTN_OrderIntentExists(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,big_tag))
+         return false;
       if(!CTN_OrderMatchesPlan(small_ticket,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),
                                expected_small,expected_price,small_lots) ||
          !CTN_OrderMatchesPlan(big_ticket,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),
