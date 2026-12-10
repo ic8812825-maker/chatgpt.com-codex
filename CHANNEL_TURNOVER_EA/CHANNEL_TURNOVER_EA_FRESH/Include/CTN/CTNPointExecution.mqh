@@ -59,10 +59,19 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
    if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous) return false;
    if(existing_small!=0 || existing_big!=0) return false;
 
-   // До отправки первой заявки фиксируем намерение обеих ног пары.
-   // Если терминал остановится до получения/сохранения ticket, после запуска
-   // отсутствие найденной заявки не будет ошибочно принято за разрешение
-   // повторно отправить её: состояние станет неоднозначным и уйдёт в RECOVERY.
+   // Уже существующее намерение при отсутствии восстановленного ticket означает,
+   // что запрос мог быть отправлен до аварии. Его нельзя считать "неотправленным":
+   // только первая запись намерения в этом вызове разрешает отправку пары.
+   bool small_intent_exists=CTN_OrderIntentExists(magic,symbol,small_tag);
+   bool big_intent_exists=CTN_OrderIntentExists(magic,symbol,big_tag);
+   if(small_intent_exists || big_intent_exists)
+   {
+      PrintFormat("RECOVERY: намерение пары поколения %d уже существует, но tickets не восстановлены; повторная отправка запрещена.",
+                  next_generation);
+      return false;
+   }
+
+   // Оба намерения устойчиво сохраняются и подтверждаются до первой отправки.
    if(!CTN_StoreOrderIntent(magic,symbol,small_tag) ||
       !CTN_StoreOrderIntent(magic,symbol,big_tag))
       return false;
