@@ -10,6 +10,7 @@ bool SaveState();
 #include "Include/CTN/CTNMarket.mqh"
 #include "Include/CTN/CTNInstance.mqh"
 #include "Include/CTN/CTNInventory.mqh"
+#include "Include/CTN/CTNOperationJournal.mqh"
 #include "Include/CTN/CTNPointExecution.mqh"
 #include "Include/CTN/CTNPositionBook.mqh"
 #include "Include/CTN/CTNPointPlanner.mqh"
@@ -698,13 +699,156 @@ bool SendPending(const ENUM_ORDER_TYPE type,const double lots,
    return true;
 }
 
-bool BuildT1()
+bool CTN_T1PositionMatches(const ulong ticket,const ENUM_ORDER_TYPE type,const double lots)
 {
-   if(!EnableTrading)
+   if(ticket==0 || !PositionSelectByTicket(ticket)) return false;
+   ENUM_POSITION_TYPE expected=(type==ORDER_TYPE_BUY ? POSITION_TYPE_BUY : POSITION_TYPE_SELL);
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   return (PositionGetString(POSITION_SYMBOL)==_Symbol &&
+           (ulong)PositionGetInteger(POSITION_MAGIC)==InstanceMagic() &&
+           (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)==expected &&
+           MathAbs(PositionGetDouble(POSITION_VOLUME)-lots)<=tolerance);
+}
+
+bool CTN_T1EnsureMarket(const ENUM_ORDER_TYPE type,const double lots,const string tag)
+{
+   int state=CTN_OP_ABSENT;
+   if(!CTN_OperationPrepare(InstanceMagic(),_Symbol,tag,1,type,lots,0.0,state))
+      return false;
+
+   ulong observed=CTN_FindPositionByComment(_Symbol,InstanceMagic(),tag);
+   if(observed!=0)
    {
-      Print("EnableTrading=false: торговые операции отключены.");
+      if(!CTN_T1PositionMatches(observed,type,lots)) return false;
+      return CTN_OperationSetState(InstanceMagic(),_Symbol,tag,CTN_OP_CONFIRMED);
+   }
+
+   if(CTN_HistoryAccessUncertain()) return false;
+   if(state==CTN_OP_SENT || state==CTN_OP_CONFIRMED)
+   {
+      // SENT без найденной позиции — неизвестный результат. Не повторяем.
       return false;
    }
+   if(state!=CTN_OP_PREPARED) return false;
+
+   // SENT и GlobalVariablesFlush происходят ДО торгового вызова. Поэтому
+   // после рестарта PREPARED безопасно продолжить, а SENT без результата — нет.
+   if(!CTN_OperationSetState(InstanceMagic(),_Symbol,tag,CTN_OP_SENT))
+      return false;
+   if(!SendMarket(type,lots,tag)) return false;
+
+   observed=CTN_FindPositionByComment(_Symbol,InstanceMagic(),tag);
+   if(observed==0 || !CTN_T1PositionMatches(observed,type,lots))
+      return false;
+   return CTN_OperationSetState(InstanceMagic(),_Symbol,tag,CTN_OP_CONFIRMED);
+}
+
+bool CTN_T1EnsurePending(const ENUM_ORDER_TYPE type,const double lots,
+                         const double price,const string tag)
+{
+   int state=CTN_OP_ABSENT;
+   if(!CTN_OperationPrepare(InstanceMagic(),_Symbol,tag,2,type,lots,price,state))
+      return false;
+
+   ulong observed=CTN_FindOrderTicketByComment(InstanceMagic(),_Symbol,tag);
+   if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
+      return false;
+   if(observed!=0)
+   {
+      if(!CTN_OrderMatchesPlan(observed,_Symbol,InstanceMagic(),type,price,lots))
+         return false;
+      if(!CTN_OrderIsActive(observed) || CTN_OrderHasAnyFill(observed))
+         return false;
+      if(!CTN_StoreOrderTicket(InstanceMagic(),_Symbol,tag,observed))
+         return false;
+      return CTN_OperationSetState(InstanceMagic(),_Symbol,tag,CTN_OP_CONFIRMED);
+   }
+
+   if(state==CTN_OP_SENT || state==CTN_OP_CONFIRMED)
+   {
+      // Запрос мог быть принят/исполнен, но его результат пока не найден.
+      return false;
+   }
+   if(state!=CTN_OP_PREPARED) return false;
+
+   if(!CTN_StoreOrderIntent(InstanceMagic(),_Symbol,tag))
+      return false;
+   if(!CTN_OperationSetState(InstanceMagic(),_Symbol,tag,CTN_OP_SENT))
+      return false;
+   if(!SendPending(type,lots,price,tag)) return false;
+
+   observed=CTN_FindOrderTicketByComment(InstanceMagic(),_Symbol,tag);
+   if(observed==0 || g_ctn_history_access_uncertain ||
+      g_ctn_order_inventory_ambiguous ||
+      !CTN_OrderMatchesPlan(observed,_Symbol,InstanceMagic(),type,price,lots) ||
+      !CTN_OrderIsActive(observed) || CTN_OrderHasAnyFill(observed))
+      return false;
+   return CTN_OperationSetState(InstanceMagic(),_Symbol,tag,CTN_OP_CONFIRMED);
+}
+
+bool ContinueT1Build()
+{
+   if(!EnableTrading || cycle_state!=CYCLE_T1_BUILDING) return false;
+   if(!CTN_IsHedgingAccount())
+   {
+      EnterRecovery("восстановление T1 требует hedging-счёт");
+      return false;
+   }
+   if(cycle_t1<=0.0 || ChannelStep<=0.0)
+   {
+      EnterRecovery("в checkpoint отсутствуют корректные координаты T1");
+      return false;
+   }
+
+   upper_boundary=CTN_NormalizePrice(_Symbol,cycle_t1+ChannelStep);
+   lower_boundary=CTN_NormalizePrice(_Symbol,cycle_t1-ChannelStep);
+   double buy_lots=CTN_NormalizeVolume(_Symbol,InitialBuyLots);
+   double sell_lots=CTN_NormalizeVolume(_Symbol,InitialSellLots);
+   double small_lots=CTN_NormalizeVolume(_Symbol,ContinuationLots);
+   double big_lots=CTN_NormalizeVolume(_Symbol,ReversalLots);
+   if(buy_lots<=0.0 || sell_lots<=0.0 || small_lots<=0.0 || big_lots<=0.0)
+   {
+      EnterRecovery("объёмы T1 больше не соответствуют параметрам символа");
+      return false;
+   }
+
+   bool ok=CTN_T1EnsureMarket(ORDER_TYPE_BUY,buy_lots,TAG_INITIAL_BUY);
+   if(!ok) { if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; } EnterRecovery("T1 BUY: результат операции не подтверждён"); return false; }
+   ok=CTN_T1EnsureMarket(ORDER_TYPE_SELL,sell_lots,TAG_INITIAL_SELL);
+   if(!ok) { if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; } EnterRecovery("T1 SELL: результат операции не подтверждён"); return false; }
+
+   ok=CTN_T1EnsurePending(ORDER_TYPE_BUY_STOP,small_lots,upper_boundary,TAG_UP_BUY_STOP);
+   if(!ok) { if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; } EnterRecovery("T1 верхний BUY STOP: результат операции не подтверждён"); return false; }
+   ok=CTN_T1EnsurePending(ORDER_TYPE_SELL_LIMIT,big_lots,upper_boundary,TAG_UP_SELL_LIMIT);
+   if(!ok) { if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; } EnterRecovery("T1 верхний SELL LIMIT: результат операции не подтверждён"); return false; }
+   ok=CTN_T1EnsurePending(ORDER_TYPE_SELL_STOP,small_lots,lower_boundary,TAG_DN_SELL_STOP);
+   if(!ok) { if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; } EnterRecovery("T1 нижний SELL STOP: результат операции не подтверждён"); return false; }
+   ok=CTN_T1EnsurePending(ORDER_TYPE_BUY_LIMIT,big_lots,lower_boundary,TAG_DN_BUY_LIMIT);
+   if(!ok) { if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; } EnterRecovery("T1 нижний BUY LIMIT: результат операции не подтверждён"); return false; }
+
+   if(!CTN_ValidateFreshT1Construction())
+   {
+      EnterRecovery("после сверки не подтверждена конструкция T1: 2 позиции + 4 активных pending");
+      return false;
+   }
+   cycle_state=CYCLE_T1_ACTIVE;
+   if(!SaveState())
+   {
+      EnterRecovery("не удалось сохранить подтверждённую конструкцию T1");
+      return false;
+   }
+   PrintFormat("T1 ACTIVE восстановлена/построена: BUY %.2f + SELL %.2f; четыре pending.",
+               buy_lots,sell_lots);
+   return true;
+}
+
+bool BuildT1()
+{
+   if(!EnableTrading) return false;
+   if(cycle_state==CYCLE_T1_BUILDING)
+      return ContinueT1Build();
+   if(cycle_state!=CYCLE_IDLE) return false;
    if(!CTN_IsHedgingAccount())
    {
       Print("T1 запрещена: для одновременных BUY и SELL нужен hedging-счёт.");
@@ -718,9 +862,9 @@ bool BuildT1()
 
    double buy_lots=CTN_NormalizeVolume(_Symbol,InitialBuyLots);
    double sell_lots=CTN_NormalizeVolume(_Symbol,InitialSellLots);
-   if(CTN_HistoryAccessUncertain()) return false;
    double small_lots=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    double big_lots=CTN_NormalizeVolume(_Symbol,ReversalLots);
+   if(CTN_HistoryAccessUncertain()) return false;
    if(buy_lots<=0.0 || sell_lots<=0.0 || small_lots<=0.0 || big_lots<=0.0)
    {
       Print("T1 запрещена: объём не соответствует шагу/минимуму/максимуму символа.");
@@ -733,7 +877,6 @@ bool BuildT1()
       Print("T1 запрещена: нет корректной котировки.");
       return false;
    }
-
    cycle_t1=CTN_NormalizePrice(_Symbol,(tick.ask+tick.bid)*0.5);
    upper_boundary=CTN_NormalizePrice(_Symbol,cycle_t1+ChannelStep);
    lower_boundary=CTN_NormalizePrice(_Symbol,cycle_t1-ChannelStep);
@@ -749,43 +892,10 @@ bool BuildT1()
    {
       cycle_state=CYCLE_RECOVERY;
       SaveState();
-      Print("T1 остановлена до отправки заявок: начальное состояние не сохранено.");
+      Print("T1 остановлена: начальный checkpoint не подтверждён.");
       return false;
    }
-
-   if(!SendMarket(ORDER_TYPE_BUY,buy_lots,TAG_INITIAL_BUY))
-   { EnterRecovery("не удалось подтвердить первоначальный BUY"); return false; }
-   if(!SendMarket(ORDER_TYPE_SELL,sell_lots,TAG_INITIAL_SELL))
-   { EnterRecovery("не удалось подтвердить первоначальный SELL"); return false; }
-
-   if(!SendPending(ORDER_TYPE_BUY_STOP,small_lots,upper_boundary,TAG_UP_BUY_STOP))
-   { EnterRecovery("не удалось подтвердить верхний BUY STOP"); return false; }
-   if(!SendPending(ORDER_TYPE_SELL_LIMIT,big_lots,upper_boundary,TAG_UP_SELL_LIMIT))
-   { EnterRecovery("не удалось подтвердить верхний SELL LIMIT"); return false; }
-   if(!SendPending(ORDER_TYPE_SELL_STOP,small_lots,lower_boundary,TAG_DN_SELL_STOP))
-   { EnterRecovery("не удалось подтвердить нижний SELL STOP"); return false; }
-   if(!SendPending(ORDER_TYPE_BUY_LIMIT,big_lots,lower_boundary,TAG_DN_BUY_LIMIT))
-   { EnterRecovery("не удалось подтвердить нижний BUY LIMIT"); return false; }
-
-   // Не объявляем T1 активной только по успешным ответам отдельных вызовов.
-   // Перед фиксацией состояния сверяем фактический исходный замок и все четыре
-   // заявки по сохранённым tickets, symbol, magic, типам, ценам и объёмам.
-   if(!CTN_ValidateFreshT1Construction())
-   {
-      EnterRecovery("после размещения не подтверждена полная конструкция T1: 2 открытые позиции + 4 активных отложенных ордера");
-      return false;
-   }
-
-   cycle_state=CYCLE_T1_ACTIVE;
-   if(!SaveState())
-   {
-      EnterRecovery("не удалось сохранить подтверждённое состояние T1");
-      return false;
-   }
-   PrintFormat("T1 ACTIVE: BUY %.2f + SELL %.2f; 4 pending; T1=%.*f, upper=%.*f, lower=%.*f",
-               buy_lots,sell_lots,_Digits,cycle_t1,_Digits,upper_boundary,
-               _Digits,lower_boundary);
-   return true;
+   return ContinueT1Build();
 }
 
 void CaptureFirstBoundary(const ulong order_ticket)
@@ -1663,6 +1773,12 @@ bool CTN_ValidateRestoredTradingState()
       Print("Восстановление ожидает доступности торговой истории/соединения; торговые действия запрещены.");
       return false;
    }
+   if(cycle_state==CYCLE_T1_BUILDING)
+   {
+      g_restore_waiting_for_history=false;
+      Print("Checkpoint T1_BUILDING загружен; операции будут сверены по отдельному журналу перед продолжением.");
+      return true;
+   }
 
    string failure="";
    if(cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING)
@@ -1808,12 +1924,8 @@ int OnInit()
       Print("Checkpoint отсутствует в целостном подтверждённом виде или поколения противоречивы: RECOVERY.");
    }
 
-   if(cycle_state==CYCLE_T1_BUILDING)
-   {
-      cycle_state=CYCLE_RECOVERY;
-      SaveState();
-      Print("Обнаружена незавершённая сборка T1 после перезапуска: включён RECOVERY.");
-   }
+   // Незавершённая T1 сохраняет состояние BUILDING. Продолжение выполняется
+   // только после сверки каждой операции и только при EnableTrading=true.
 
    // CYCLE_IDLE не является разрешением на новую T1, если на счёте остались
    // позиции или заявки этого Magic и символа (в том числе при утрате checkpoint).
@@ -1874,6 +1986,11 @@ void OnTick()
    if(cycle_state==CYCLE_IDLE)
    {
       if(EnableTrading) BuildT1();
+      return;
+   }
+   if(cycle_state==CYCLE_T1_BUILDING)
+   {
+      if(EnableTrading) ContinueT1Build();
       return;
    }
    if(cycle_state==CYCLE_RECOVERY) return;
