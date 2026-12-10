@@ -62,51 +62,71 @@ ulong CTN_LoadPositionRoleIdentifier(const ulong magic,const string symbol,
    return found;
 }
 
+string CTN_CloseIntentKey(const ulong magic,const string symbol,
+                           const ulong position_id)
+{
+   // Одна позиция закрывается системой только один раз. Ключ содержит
+   // точный 64-битный POSITION_IDENTIFIER в десятичном суффиксе.
+   return StringFormat("CTN.X.%I64u.%u.%I64u",
+                       magic,CTN_KeyHash(symbol),position_id);
+}
+
+bool CTN_StoreCloseIntent(const ulong magic,const string symbol,
+                          const ulong position_id)
+{
+   if(position_id==0) return false;
+   string key=CTN_CloseIntentKey(magic,symbol,position_id);
+   if(StringLen(key)>63 || GlobalVariableCheck(key)) return false;
+   if(GlobalVariableSet(key,1.0)==0) return false;
+   GlobalVariablesFlush();
+   return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
+}
+
 bool CTN_CloseIdentifier(CTrade &trade,const string symbol,
                          const ulong magic,const ulong position_id)
 {
    if(position_id==0) return false;
 
+   ulong ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
+   // Отсутствие позиции само по себе не доказывает закрытие. Вызывающая
+   // сторона обязана подтвердить выход по истории этого POSITION_IDENTIFIER.
+   if(ticket==0) return true;
+   if(!PositionSelectByTicket(ticket)) return false;
+   if(PositionGetString(POSITION_SYMBOL)!=symbol ||
+      (ulong)PositionGetInteger(POSITION_MAGIC)!=magic)
+      return false;
+
    double volume_step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
    double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
+   double before_volume=PositionGetDouble(POSITION_VOLUME);
+   if(before_volume<=tolerance) return false;
 
-   // Закрываем только сохранённый POSITION_IDENTIFIER. Если сервер исполнил
-   // закрытие частично, повторяем команду для остатка той же позиции.
-   // Отсутствие позиции после запроса — окончательное подтверждение закрытия.
-   for(int attempt=0;attempt<8;attempt++)
+   // Маркер записывается ДО отправки запроса. Если после аварии он существует,
+   // но позиция ещё открыта, результат запроса неизвестен: повтор запрещён.
+   if(!CTN_StoreCloseIntent(magic,symbol,position_id))
    {
-      ulong ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
-      if(ticket==0) return true;
-      if(!PositionSelectByTicket(ticket)) return false;
-      if(PositionGetString(POSITION_SYMBOL)!=symbol ||
-         (ulong)PositionGetInteger(POSITION_MAGIC)!=magic)
-         return false;
-
-      double before_volume=PositionGetDouble(POSITION_VOLUME);
-      if(before_volume<=tolerance) return false;
-
-      bool request_ok=trade.PositionClose(ticket);
-      uint retcode=trade.ResultRetcode();
-
-      ulong remaining_ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
-      if(remaining_ticket==0) return true;
-      if(!PositionSelectByTicket(remaining_ticket)) return false;
-
-      double remaining_volume=PositionGetDouble(POSITION_VOLUME);
-      // Продолжение разрешено только при подтверждённом уменьшении объёма.
-      // При отказе без изменения позиции не повторяем команду вслепую.
-      if(remaining_volume<=tolerance) return false;
-      if(remaining_volume>=before_volume-tolerance)
-      {
-         PrintFormat("Закрытие POSITION_IDENTIFIER=%I64u не продвинулось: request=%s retcode=%u volume=%.8f",
-                     position_id,(request_ok ? "true" : "false"),retcode,remaining_volume);
-         return false;
-      }
+      PrintFormat("RECOVERY: для POSITION_IDENTIFIER=%I64u уже есть/не удалось сохранить намерение закрытия; повторный запрос запрещён.",
+                  position_id);
+      return false;
    }
 
-   // Лимит повторов исчерпан: остаток не закрываем другой позицией и
-   // возвращаем ошибку для перехода контроллера в RECOVERY.
-   return (CTN_FindPositionTicketByIdentifier(symbol,magic,position_id)==0);
+   bool request_ok=trade.PositionClose(ticket);
+   uint retcode=trade.ResultRetcode();
+
+   ulong remaining_ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
+   if(remaining_ticket==0) return true;
+   if(!PositionSelectByTicket(remaining_ticket)) return false;
+
+   double remaining_volume=PositionGetDouble(POSITION_VOLUME);
+   if(remaining_volume<=tolerance) return false;
+
+   // Даже если объём уменьшился, не отправляем второй запрос в рамках этого
+   // намерения. Частичное исполнение фиксируется как требующее сверки/RECOVERY;
+   // новый запрос допустим только после отдельного доказанного этапа.
+   PrintFormat("Закрытие POSITION_IDENTIFIER=%I64u требует сверки: request=%s retcode=%u before=%.8f remaining=%.8f. Автоповтор запрещён.",
+               position_id,(request_ok ? "true" : "false"),retcode,
+               before_volume,remaining_volume);
+   return false;
 }
 
 // До закрытия старых позиций проверяет, что новый POSITION_IDENTIFIER
