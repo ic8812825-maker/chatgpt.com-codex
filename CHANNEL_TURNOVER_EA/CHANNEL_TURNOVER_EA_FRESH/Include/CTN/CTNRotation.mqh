@@ -23,16 +23,17 @@ string CTN_LegacyRolePrefix(const ulong magic,const string symbol,
 bool CTN_PositionRoleRegistryPresent(const ulong magic,const string symbol,
                                            const int generation)
 {
-   string prefixes[2]={CTN_RolePrefix(magic,symbol,generation,"INITIAL_SURVIVOR"),
-                       CTN_LegacyRolePrefix(magic,symbol,generation,"INITIAL_SURVIVOR")};
-   // Сравниваем только общий префикс поколения/роли, без предположения о ID.
-   for(int p=0;p<2;p++)
+   string roles[3]={"INITIAL_SURVIVOR","BIG","SMALL"};
+   string prefixes[6];
+   for(int r=0;r<3;r++)
    {
-      int marker=StringFind(prefixes[p],"INITIAL_SURVIVOR");
-      if(marker<0) continue;
-      string base=StringSubstr(prefixes[p],0,marker);
+      prefixes[r]=CTN_RolePrefix(magic,symbol,generation,roles[r]);
+      prefixes[r+3]=CTN_LegacyRolePrefix(magic,symbol,generation,roles[r]);
+   }
+   for(int p=0;p<6;p++)
+   {
       for(int i=GlobalVariablesTotal()-1;i>=0;--i)
-         if(StringFind(GlobalVariableName(i),base)==0) return true;
+         if(StringFind(GlobalVariableName(i),prefixes[p])==0) return true;
    }
    return false;
 }
