@@ -235,13 +235,14 @@ string CheckpointSlotKey(const int slot,const string field)
 bool CTN_RegistryFingerprint(double &fingerprint_a,double &fingerprint_b)
 {
    ulong magic=CTN_SymbolMagic(StrategyMagic,_Symbol);
-   string prefixes[6];
+   string prefixes[7];
    prefixes[0]=StringFormat("CTN.O.%I64u.",magic);
    prefixes[1]=StringFormat("CTN.I.%I64u.",magic);
    prefixes[2]=StringFormat("CTN.R.%I64u.",magic);
    prefixes[3]=StringFormat("CTN.T.%I64u.",magic);
    prefixes[4]=StringFormat("CTN.L.%I64u.",magic);
-   prefixes[5]=StringFormat("CTN.%I64u.",magic);
+   prefixes[5]=StringFormat("CTN.X.%I64u.",magic);
+   prefixes[6]=StringFormat("CTN.%I64u.",magic);
 
    uint hash_a=0,hash_b=0,count=0;
    for(int i=0;i<GlobalVariablesTotal();i++)
