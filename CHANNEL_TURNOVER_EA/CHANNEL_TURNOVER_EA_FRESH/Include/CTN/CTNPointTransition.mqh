@@ -126,9 +126,9 @@ bool CTN_PointTransitionAlreadyCommitted(const string symbol,const ulong magic,
 
    // Новый marker допускается только после доказанного закрытия обеих старых
    // позиций по истории, относящейся к двум исполненным заявкам этой точки.
-   if(!CTN_PositionExitConfirmedAfterOrders(old_big,new_big_order,new_small_order,
+   if(!CTN_PositionExitConfirmedAfterOrders(symbol,magic,old_big,new_big_order,new_small_order,
                                              expected_big,step) ||
-      !CTN_PositionExitConfirmedAfterOrders(old_small,new_big_order,new_small_order,
+      !CTN_PositionExitConfirmedAfterOrders(symbol,magic,old_small,new_big_order,new_small_order,
                                              expected_small,step))
       return false;
 
