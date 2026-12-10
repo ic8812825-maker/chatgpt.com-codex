@@ -1015,8 +1015,23 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
       return true;
    }
 
-   if(!CTN_PlaceNextPointPair(trade,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),generation,
-                              from_point,to_point,small_lots,big_lots))
+   ulong magic=CTN_SymbolMagic(StrategyMagic,_Symbol);
+   // Намерение уже существующей пары при отсутствии ticket означает неизвестный
+   // результат предыдущей отправки. Не создавать новую заявку.
+   if(CTN_OrderIntentExists(magic,_Symbol,small_tag) ||
+      CTN_OrderIntentExists(magic,_Symbol,big_tag))
+      return false;
+
+   if(!CTN_StoreOrderIntent(magic,_Symbol,small_tag) ||
+      !CTN_StoreOrderIntent(magic,_Symbol,big_tag))
+      return false;
+
+   // Checkpoint с обоими намерениями должен быть подтверждён до первого
+   // OrderSend. После рестарта отправка из этого участка не повторяется.
+   if(!SaveState()) return false;
+
+   if(!CTN_PlaceNextPointPair(trade,_Symbol,magic,generation,
+                              from_point,to_point,small_lots,big_lots,true))
       return false;
    return (CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,small_tag)!=0 &&
            CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,big_tag)!=0);
