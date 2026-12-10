@@ -70,6 +70,13 @@ bool CTN_StoreOrderIntent(const ulong magic,const string symbol,const string tag
    return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
 }
 
+bool CTN_OrderIntentExists(const ulong magic,const string symbol,const string tag)
+{
+   string key=CTN_OrderIntentKey(magic,symbol,tag);
+   return (StringLen(key)<=63 && GlobalVariableCheck(key) &&
+           GlobalVariableGet(key)==1.0);
+}
+
 bool CTN_StoreOrderTicket(const ulong magic,const string symbol,
                           const string tag,const ulong ticket)
 {
