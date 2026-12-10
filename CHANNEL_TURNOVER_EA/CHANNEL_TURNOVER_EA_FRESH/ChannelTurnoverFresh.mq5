@@ -361,7 +361,7 @@ bool LoadState()
 bool SaveState()
 {
    g_checkpoint_save_result=CTN_SAVE_NOT_STARTED;
-   if(g_checkpoint_corrupt || g_checkpoint_commit_uncertain)
+   if(g_checkpoint_corrupt)
    {
       g_checkpoint_save_result=CTN_SAVE_BLOCKED;
       Print("Checkpoint повреждён или результат commit не определён: повторная запись запрещена.");
@@ -397,23 +397,29 @@ bool SaveState()
                                                  prior_direction,prior_price,
                                                  prior_generation,prior_prev,
                                                  prior_latest,prior_target);
-         if(prior_valid && prior_seq==next_sequence &&
-            prior_state==(int)cycle_state && prior_direction==(int)first_boundary &&
-            prior_price==cycle_t1 && prior_generation==cycle_generation &&
-            prior_prev==previous_point && prior_latest==latest_point &&
-            prior_target==target_point)
+         if(prior_commit>=next_sequence)
          {
-            g_checkpoint_active_slot=slot;
-            g_checkpoint_sequence=prior_seq;
-            g_checkpoint_loaded=true;
-            g_checkpoint_save_result=CTN_SAVE_CONFIRMED;
-            return true;
+            if(prior_valid && prior_seq==next_sequence &&
+               prior_state==(int)cycle_state && prior_direction==(int)first_boundary &&
+               prior_price==cycle_t1 && prior_generation==cycle_generation &&
+               prior_prev==previous_point && prior_latest==latest_point &&
+               prior_target==target_point)
+            {
+               g_checkpoint_active_slot=slot;
+               g_checkpoint_sequence=prior_seq;
+               g_checkpoint_loaded=true;
+               g_checkpoint_commit_uncertain=false;
+               g_checkpoint_save_result=CTN_SAVE_CONFIRMED;
+               return true;
+            }
+            g_checkpoint_commit_uncertain=true;
+            g_checkpoint_corrupt=!prior_valid;
+            g_checkpoint_save_result=CTN_SAVE_AMBIGUOUS;
+            Print("Найден ранее опубликованный commit не ниже ожидаемой последовательности, но он не совпадает с текущим состоянием. Перезапись запрещена.");
+            return false;
          }
-         g_checkpoint_commit_uncertain=true;
-         g_checkpoint_corrupt=!prior_valid;
-         g_checkpoint_save_result=CTN_SAVE_AMBIGUOUS;
-         Print("Найден ранее опубликованный commit, не совпадающий с текущим состоянием. Перезапись запрещена.");
-         return false;
+         // Старый слот строго ниже текущего поколения; активный подтверждённый
+         // слот новее, поэтому старую копию разрешено использовать как target.
       }
    }
 
