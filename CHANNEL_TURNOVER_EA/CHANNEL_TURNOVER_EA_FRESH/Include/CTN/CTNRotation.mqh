@@ -109,6 +109,9 @@ bool CTN_CloseIdentifier(CTrade &trade,const string symbol,
                   position_id);
       return false;
    }
+   // Intent + registry fingerprint должны попасть в подтверждённый checkpoint
+   // до запроса закрытия. При неопределённом commit торговый запрос не отправляем.
+   if(!SaveState()) return false;
 
    bool request_ok=trade.PositionClose(ticket);
    uint retcode=trade.ResultRetcode();
