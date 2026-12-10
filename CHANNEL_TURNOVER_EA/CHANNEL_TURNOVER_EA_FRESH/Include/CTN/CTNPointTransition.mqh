@@ -74,6 +74,19 @@ bool CTN_PointTransitionCheckpointCommitted(const string symbol,const ulong magi
                                                new_big_order,new_small_order);
 }
 
+double CTN_TransitionOrderInitialVolume(const ulong order_ticket)
+{
+   if(order_ticket==0) return 0.0;
+   if(OrderSelect(order_ticket))
+      return OrderGetDouble(ORDER_VOLUME_INITIAL);
+   if(!HistoryOrderSelect(order_ticket))
+   {
+      g_ctn_history_access_uncertain=true;
+      return 0.0;
+   }
+   return HistoryOrderGetDouble(order_ticket,ORDER_VOLUME_INITIAL);
+}
+
 bool CTN_PointTransitionAlreadyCommitted(const string symbol,const ulong magic,
                                          const int generation,
                                          const ulong new_big_order,
@@ -91,25 +104,32 @@ bool CTN_PointTransitionAlreadyCommitted(const string symbol,const ulong magic,
       survivor==0 || big==0 || small==0 || old_survivor!=survivor)
       return false;
 
-   ulong expected_big=CTN_SinglePositionIdentifierForOrder(new_big_order);
-   ulong expected_small=CTN_SinglePositionIdentifierForOrder(new_small_order);
-   if(expected_big==0 || expected_small==0 ||
-      big!=expected_big || small!=expected_small)
+   ulong expected_big_id=CTN_SinglePositionIdentifierForOrder(new_big_order);
+   ulong expected_small_id=CTN_SinglePositionIdentifierForOrder(new_small_order);
+   if(expected_big_id==0 || expected_small_id==0 ||
+      big!=expected_big_id || small!=expected_small_id)
+      return false;
+
+   double expected_big=CTN_TransitionOrderInitialVolume(new_big_order);
+   double expected_small=CTN_TransitionOrderInitialVolume(new_small_order);
+   if(expected_big<=0.0 || expected_small<=0.0 ||
+      !CTN_OrderIsFullyFilled(new_big_order,expected_big,symbol) ||
+      !CTN_OrderIsFullyFilled(new_small_order,expected_small,symbol))
       return false;
 
    double step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
-   if(!CTN_OrderIsFullyFilled(new_big_order,ReversalLots,symbol) ||
-      !CTN_OrderIsFullyFilled(new_small_order,ContinuationLots,symbol) ||
-      !CTN_RotationPositionMatchesOrder(symbol,magic,big,new_big_order,
-                                         ReversalLots,step) ||
+   if(!CTN_RotationPositionMatchesOrder(symbol,magic,big,new_big_order,
+                                         expected_big,step) ||
       !CTN_RotationPositionMatchesOrder(symbol,magic,small,new_small_order,
-                                         ContinuationLots,step))
+                                         expected_small,step))
       return false;
 
+   // Новый marker допускается только после доказанного закрытия обеих старых
+   // позиций по истории, относящейся к двум исполненным заявкам этой точки.
    if(!CTN_PositionExitConfirmedAfterOrders(old_big,new_big_order,new_small_order,
-                                             ReversalLots,step) ||
+                                             expected_big,step) ||
       !CTN_PositionExitConfirmedAfterOrders(old_small,new_big_order,new_small_order,
-                                             ContinuationLots,step))
+                                             expected_small,step))
       return false;
 
    return (CTN_FindPositionTicketByIdentifier(symbol,magic,survivor)!=0 &&
