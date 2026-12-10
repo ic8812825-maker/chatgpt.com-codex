@@ -65,25 +65,56 @@ ulong CTN_LoadPositionRoleIdentifier(const ulong magic,const string symbol,
 string CTN_CloseIntentKey(const ulong magic,const string symbol,
                            const ulong position_id)
 {
-   // Одна позиция закрывается системой только один раз. Ключ содержит
-   // точный 64-битный POSITION_IDENTIFIER в десятичном суффиксе.
+   // Одна операция закрытия на POSITION_IDENTIFIER. Полный 64-битный ID
+   // остаётся строковым суффиксом; метаданные операции хранятся отдельными GV.
    return StringFormat("CTN.X.%I64u.%u.%I64u",
                        magic,CTN_KeyHash(symbol),position_id);
 }
 
-bool CTN_StoreCloseIntent(const ulong magic,const string symbol,
-                          const ulong position_id)
+string CTN_CloseIntentGenerationKey(const ulong magic,const string symbol,
+                                    const ulong position_id)
 {
-   if(position_id==0) return false;
+   return CTN_CloseIntentKey(magic,symbol,position_id)+".g";
+}
+
+string CTN_CloseIntentVolumeKey(const ulong magic,const string symbol,
+                                const ulong position_id)
+{
+   return CTN_CloseIntentKey(magic,symbol,position_id)+".v";
+}
+
+bool CTN_StoreCloseIntent(const ulong magic,const string symbol,
+                          const ulong position_id,const int generation,
+                          const double expected_volume)
+{
+   if(position_id==0 || generation<1 || expected_volume<=0.0) return false;
    string key=CTN_CloseIntentKey(magic,symbol,position_id);
-   if(StringLen(key)>63 || GlobalVariableCheck(key)) return false;
+   string generation_key=CTN_CloseIntentGenerationKey(magic,symbol,position_id);
+   string volume_key=CTN_CloseIntentVolumeKey(magic,symbol,position_id);
+   if(StringLen(volume_key)>63 || GlobalVariableCheck(key) ||
+      GlobalVariableCheck(generation_key) || GlobalVariableCheck(volume_key))
+      return false;
+
+   if(GlobalVariableSet(generation_key,(double)generation)==0 ||
+      GlobalVariableSet(volume_key,expected_volume)==0)
+      return false;
+   GlobalVariablesFlush();
+   if(!GlobalVariableCheck(generation_key) ||
+      GlobalVariableGet(generation_key)!=(double)generation ||
+      !GlobalVariableCheck(volume_key) ||
+      GlobalVariableGet(volume_key)!=expected_volume)
+      return false;
+
+   // Главный marker публикуется последним: его наличие означает, что metadata
+   // поколения и ожидаемого объёма уже записаны и прошли readback.
    if(GlobalVariableSet(key,1.0)==0) return false;
    GlobalVariablesFlush();
    return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
 }
 
 bool CTN_CloseIdentifier(CTrade &trade,const string symbol,
-                         const ulong magic,const ulong position_id)
+                         const ulong magic,const ulong position_id,
+                         const int generation,const double expected_volume)
 {
    if(position_id==0) return false;
 
@@ -99,11 +130,13 @@ bool CTN_CloseIdentifier(CTrade &trade,const string symbol,
    double volume_step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
    double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
    double before_volume=PositionGetDouble(POSITION_VOLUME);
-   if(before_volume<=tolerance) return false;
+   if(before_volume<=tolerance || expected_volume<=0.0 ||
+      before_volume>expected_volume+tolerance)
+      return false;
 
    // Маркер записывается ДО отправки запроса. Если после аварии он существует,
    // но позиция ещё открыта, результат запроса неизвестен: повтор запрещён.
-   if(!CTN_StoreCloseIntent(magic,symbol,position_id))
+   if(!CTN_StoreCloseIntent(magic,symbol,position_id,generation,expected_volume))
    {
       PrintFormat("RECOVERY: для POSITION_IDENTIFIER=%I64u уже есть/не удалось сохранить намерение закрытия; повторный запрос запрещён.",
                   position_id);
@@ -417,9 +450,9 @@ bool CTN_ExecutePositionRotation(CTrade &trade,
       return false;
 
    if(old_big_ticket!=0 &&
-      !CTN_CloseIdentifier(trade,symbol,magic,old_big_id)) return false;
+      !CTN_CloseIdentifier(trade,symbol,magic,old_big_id,current_generation,expected_big)) return false;
    if(old_small_ticket!=0 &&
-      !CTN_CloseIdentifier(trade,symbol,magic,old_small_id)) return false;
+      !CTN_CloseIdentifier(trade,symbol,magic,old_small_id,current_generation,expected_small)) return false;
 
    // Закрытие должно быть подтверждено историей после fills, а не только
    // отсутствием позиции в текущем списке терминала.
