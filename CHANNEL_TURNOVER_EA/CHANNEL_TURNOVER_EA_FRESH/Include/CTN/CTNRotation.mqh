@@ -149,7 +149,8 @@ bool CTN_RotationPositionMatchesOrder(const string symbol,const ulong magic,
 // Подтверждает, что старая позиция закрыта именно после исполнения обеих
 // новых заявок текущей точки. Одного отсутствия POSITION_IDENTIFIER недостаточно:
 // позиция могла исчезнуть до ротации по внешней причине.
-bool CTN_PositionExitConfirmedAfterOrders(const ulong position_id,
+bool CTN_PositionExitConfirmedAfterOrders(const string symbol,const ulong magic,
+                                           const ulong position_id,
                                            const ulong first_order,
                                            const ulong second_order,
                                            const double expected_volume,
@@ -194,6 +195,12 @@ bool CTN_PositionExitConfirmedAfterOrders(const ulong position_id,
    {
       ulong deal=HistoryDealGetTicket(i);
       if(deal==0) continue;
+      // В зачёт ротации входят только выходы, созданные этим экземпляром EA.
+      // Ручное закрытие или действие другого советника не может подтвердить ротацию.
+      if(HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol ||
+         (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic ||
+         (ENUM_DEAL_REASON)HistoryDealGetInteger(deal,DEAL_REASON)!=DEAL_REASON_EXPERT)
+         continue;
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
       if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY && entry!=DEAL_ENTRY_INOUT)
          continue;
@@ -266,6 +273,12 @@ bool CTN_PositionRemainingVolumeMatchesOrders(const string symbol,const ulong ma
    {
       ulong deal=HistoryDealGetTicket(i);
       if(deal==0) continue;
+      // Проверяем происхождение частичного выхода до расчёта остатка:
+      // внешнее/ручное уменьшение позиции не разрешает EA продолжать ротацию.
+      if(HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol ||
+         (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic ||
+         (ENUM_DEAL_REASON)HistoryDealGetInteger(deal,DEAL_REASON)!=DEAL_REASON_EXPERT)
+         continue;
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
       if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY && entry!=DEAL_ENTRY_INOUT)
          continue;
@@ -372,11 +385,11 @@ bool CTN_ExecutePositionRotation(CTrade &trade,
    // Если старая позиция уже отсутствует, принимаем это только при наличии
    // полного exit-события после исполнения обеих новых заявок этой точки.
    if(old_big_ticket==0 &&
-      !CTN_PositionExitConfirmedAfterOrders(old_big_id,new_big_order,new_small_order,
+      !CTN_PositionExitConfirmedAfterOrders(symbol,magic,old_big_id,new_big_order,new_small_order,
                                             expected_big,volume_step))
       return false;
    if(old_small_ticket==0 &&
-      !CTN_PositionExitConfirmedAfterOrders(old_small_id,new_big_order,new_small_order,
+      !CTN_PositionExitConfirmedAfterOrders(symbol,magic,old_small_id,new_big_order,new_small_order,
                                             expected_small,volume_step))
       return false;
 
@@ -387,9 +400,9 @@ bool CTN_ExecutePositionRotation(CTrade &trade,
 
    // Закрытие должно быть подтверждено историей после fills, а не только
    // отсутствием позиции в текущем списке терминала.
-   if(!CTN_PositionExitConfirmedAfterOrders(old_big_id,new_big_order,new_small_order,
+   if(!CTN_PositionExitConfirmedAfterOrders(symbol,magic,old_big_id,new_big_order,new_small_order,
                                              expected_big,volume_step) ||
-      !CTN_PositionExitConfirmedAfterOrders(old_small_id,new_big_order,new_small_order,
+      !CTN_PositionExitConfirmedAfterOrders(symbol,magic,old_small_id,new_big_order,new_small_order,
                                              expected_small,volume_step))
       return false;
 
