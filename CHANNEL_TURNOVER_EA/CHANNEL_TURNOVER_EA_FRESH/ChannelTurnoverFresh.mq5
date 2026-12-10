@@ -537,12 +537,27 @@ bool SaveState()
 
    if(GlobalVariableSet(commit_key,next_sequence)==0)
    {
-      if(GlobalVariableCheck(commit_key) && GlobalVariableGet(commit_key)==next_sequence)
+      if(GlobalVariableCheck(commit_key))
+      {
+         double observed_commit=GlobalVariableGet(commit_key);
+         if(observed_commit==next_sequence)
+         {
+            g_checkpoint_commit_uncertain=true;
+            g_checkpoint_save_result=CTN_SAVE_COMMIT_PUBLISHED_UNVERIFIED;
+         }
+         else if(observed_commit==0.0)
+            g_checkpoint_save_result=CTN_SAVE_ABORTED_BEFORE_COMMIT;
+         else
+         {
+            g_checkpoint_commit_uncertain=true;
+            g_checkpoint_save_result=CTN_SAVE_AMBIGUOUS;
+         }
+      }
+      else
       {
          g_checkpoint_commit_uncertain=true;
-         g_checkpoint_save_result=CTN_SAVE_COMMIT_PUBLISHED_UNVERIFIED;
+         g_checkpoint_save_result=CTN_SAVE_AMBIGUOUS;
       }
-      else g_checkpoint_save_result=CTN_SAVE_ABORTED_BEFORE_COMMIT;
       return false;
    }
    g_checkpoint_save_result=CTN_SAVE_COMMIT_PUBLISHED_UNVERIFIED;
@@ -1683,23 +1698,6 @@ bool CTN_ValidateRestoredTradingState()
       }
       EnterRecovery(failure);
       return false;
-   }
-
-   // При миграции старого checkpoint или изменившемся реестре новый seal
-   // публикуется только после успешной сверки текущих позиций, ордеров и истории.
-   if(g_checkpoint_registry_unsealed || g_checkpoint_registry_mismatch)
-   {
-      if(cycle_state==CYCLE_RECOVERY)
-      {
-         g_restore_waiting_for_history=false;
-         return true;
-      }
-      if(!SaveState())
-      {
-         EnterRecovery("реестры брокера сверены, но новый checkpoint с привязкой реестров не подтверждён");
-         return false;
-      }
-      Print("Checkpoint повторно подтверждён после сверки реестров с торговым счётом.");
    }
 
    // При миграции старого checkpoint или изменившемся реестре новый seal
