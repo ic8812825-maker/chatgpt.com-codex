@@ -699,6 +699,21 @@ bool SendPending(const ENUM_ORDER_TYPE type,const double lots,
    return true;
 }
 
+int CTN_T1CountPositionsByComment(const string tag)
+{
+   int count=0;
+   for(int i=PositionsTotal()-1;i>=0;--i)
+   {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0) continue;
+      if(PositionGetString(POSITION_SYMBOL)==_Symbol &&
+         (ulong)PositionGetInteger(POSITION_MAGIC)==InstanceMagic() &&
+         PositionGetString(POSITION_COMMENT)==tag)
+         count++;
+   }
+   return count;
+}
+
 bool CTN_T1PositionMatches(const ulong ticket,const ENUM_ORDER_TYPE type,const double lots)
 {
    if(ticket==0 || !PositionSelectByTicket(ticket)) return false;
@@ -717,6 +732,8 @@ bool CTN_T1EnsureMarket(const ENUM_ORDER_TYPE type,const double lots,const strin
    if(!CTN_OperationPrepare(InstanceMagic(),_Symbol,tag,1,type,lots,0.0,state))
       return false;
 
+   int matches=CTN_T1CountPositionsByComment(tag);
+   if(matches>1) return false;
    ulong observed=CTN_FindPositionByComment(_Symbol,InstanceMagic(),tag);
    if(observed!=0)
    {
@@ -790,6 +807,11 @@ bool CTN_T1EnsurePending(const ENUM_ORDER_TYPE type,const double lots,
 bool ContinueT1Build()
 {
    if(!EnableTrading || cycle_state!=CYCLE_T1_BUILDING) return false;
+   if(!CTN_OperationSessionExists(InstanceMagic(),_Symbol))
+   {
+      EnterRecovery("T1_BUILDING создана до появления журнала операций; безопасно доказать отсутствие старых запросов невозможно");
+      return false;
+   }
    if(!CTN_IsHedgingAccount())
    {
       EnterRecovery("восстановление T1 требует hedging-счёт");
@@ -886,6 +908,11 @@ bool BuildT1()
       return false;
    }
 
+   if(!CTN_OperationSessionStart(InstanceMagic(),_Symbol))
+   {
+      Print("T1 остановлена: не удалось сохранить маркер журнала операций.");
+      return false;
+   }
    cycle_state=CYCLE_T1_BUILDING;
    first_boundary=BOUNDARY_NONE;
    if(!SaveState())

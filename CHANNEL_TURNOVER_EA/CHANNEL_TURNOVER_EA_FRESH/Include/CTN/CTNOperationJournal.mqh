@@ -111,4 +111,28 @@ bool CTN_OperationSetState(const ulong magic,const string symbol,
            GlobalVariableGet(key)==(double)next_state);
 }
 
+string CTN_OperationSessionKey(const ulong magic,const string symbol)
+{
+   return StringFormat("CTN.J.%I64u.%s.t1_session",magic,
+                       CTN_KeyFingerprint(symbol+"|T1_SESSION"));
+}
+
+bool CTN_OperationSessionStart(const ulong magic,const string symbol)
+{
+   string key=CTN_OperationSessionKey(magic,symbol);
+   if(StringLen(key)>63) return false;
+   if(GlobalVariableCheck(key))
+      return (GlobalVariableGet(key)==1.0);
+   if(GlobalVariableSet(key,1.0)==0) return false;
+   GlobalVariablesFlush();
+   return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
+}
+
+bool CTN_OperationSessionExists(const ulong magic,const string symbol)
+{
+   string key=CTN_OperationSessionKey(magic,symbol);
+   return (StringLen(key)<=63 && GlobalVariableCheck(key) &&
+           GlobalVariableGet(key)==1.0);
+}
+
 #endif
