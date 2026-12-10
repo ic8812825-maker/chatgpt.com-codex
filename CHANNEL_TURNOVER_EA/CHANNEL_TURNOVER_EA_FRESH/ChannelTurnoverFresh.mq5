@@ -249,7 +249,7 @@ bool CTN_RegistryFingerprint(double &fingerprint_a,double &fingerprint_b)
    {
       string name=GlobalVariableName(i);
       bool belongs=false;
-      for(int p=0;p<6;p++)
+      for(int p=0;p<7;p++)
       {
          if(StringFind(name,prefixes[p])==0) { belongs=true; break; }
       }
