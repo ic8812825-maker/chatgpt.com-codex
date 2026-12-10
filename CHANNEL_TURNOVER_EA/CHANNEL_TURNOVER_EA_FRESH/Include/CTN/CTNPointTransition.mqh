@@ -52,9 +52,16 @@ bool CTN_PointTransitionAlreadyCommitted(const string symbol,const ulong magic,
                                          const ulong new_big_order,
                                          const ulong new_small_order);
 
-// Проверка маркера завершения при восстановлении. Сам маркер не заменяет
-// сверку торгового счёта: он принимается только вместе с подтверждённой
-// тройкой, привязанной к обоим order tickets и существующей по identifiers.
+// Наличие ключа проверяется отдельно от его корректности: повреждённый marker
+// не должен интерпретироваться как обычное отсутствие завершения.
+bool CTN_PointTransitionMarkerPresent(const string symbol,const ulong magic,
+                                      const int generation)
+{
+   return GlobalVariableCheck(CTN_PointTransitionKey(magic,symbol,generation));
+}
+
+// Маркер принимается только вместе с доказанным survivor, двумя новыми
+// позициями, полными fills и исторически подтверждёнными выходами старых ролей.
 bool CTN_PointTransitionCheckpointCommitted(const string symbol,const ulong magic,
                                              const int generation,
                                              const ulong new_big_order,
@@ -72,18 +79,40 @@ bool CTN_PointTransitionAlreadyCommitted(const string symbol,const ulong magic,
                                          const ulong new_big_order,
                                          const ulong new_small_order)
 {
+   ulong old_survivor=CTN_LoadPositionRoleIdentifier(magic,symbol,generation,
+                                                      "INITIAL_SURVIVOR");
+   ulong old_big=CTN_LoadPositionRoleIdentifier(magic,symbol,generation,"BIG");
+   ulong old_small=CTN_LoadPositionRoleIdentifier(magic,symbol,generation,"SMALL");
    ulong survivor=CTN_LoadPositionRoleIdentifier(magic,symbol,generation+1,
                                                   "INITIAL_SURVIVOR");
    ulong big=CTN_LoadPositionRoleIdentifier(magic,symbol,generation+1,"BIG");
    ulong small=CTN_LoadPositionRoleIdentifier(magic,symbol,generation+1,"SMALL");
-   if(survivor==0 || big==0 || small==0) return false;
+   if(old_survivor==0 || old_big==0 || old_small==0 ||
+      survivor==0 || big==0 || small==0 || old_survivor!=survivor)
+      return false;
 
    ulong expected_big=CTN_SinglePositionIdentifierForOrder(new_big_order);
    ulong expected_small=CTN_SinglePositionIdentifierForOrder(new_small_order);
-   if(expected_big==0 || expected_small==0) return false;
+   if(expected_big==0 || expected_small==0 ||
+      big!=expected_big || small!=expected_small)
+      return false;
 
-   return (big==expected_big && small==expected_small &&
-           CTN_FindPositionTicketByIdentifier(symbol,magic,survivor)!=0 &&
+   double step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
+   if(!CTN_OrderIsFullyFilled(new_big_order,ReversalLots,symbol) ||
+      !CTN_OrderIsFullyFilled(new_small_order,ContinuationLots,symbol) ||
+      !CTN_RotationPositionMatchesOrder(symbol,magic,big,new_big_order,
+                                         ReversalLots,step) ||
+      !CTN_RotationPositionMatchesOrder(symbol,magic,small,new_small_order,
+                                         ContinuationLots,step))
+      return false;
+
+   if(!CTN_PositionExitConfirmedAfterOrders(old_big,new_big_order,new_small_order,
+                                             ReversalLots,step) ||
+      !CTN_PositionExitConfirmedAfterOrders(old_small,new_big_order,new_small_order,
+                                             ContinuationLots,step))
+      return false;
+
+   return (CTN_FindPositionTicketByIdentifier(symbol,magic,survivor)!=0 &&
            CTN_FindPositionTicketByIdentifier(symbol,magic,big)!=0 &&
            CTN_FindPositionTicketByIdentifier(symbol,magic,small)!=0 &&
            CTN_CountStrategyPositions(symbol,magic)==3);
