@@ -228,9 +228,10 @@ string CheckpointSlotKey(const int slot,const string field)
                        CTN_KeyFingerprint(_Symbol),slot,field);
 }
 
-// Отпечаток всех реестров текущего экземпляра. Идентификаторы 64-bit
-// остаются в строковых именах GV; в checkpoint сохраняются только два
-// 32-bit контрольных значения (точно представимые в double).
+// Диагностический отпечаток реестров текущего экземпляра, а не доказательство
+// абсолютной идентичности: две 32-битные суммы теоретически могут столкнуться.
+// Совпадение отпечатка НЕ заменяет сверку позиций, ордеров, fills, ролей и истории
+// в CTN_ValidateRestoredTradingState. 64-битные ID остаются строками в именах GV.
 bool CTN_RegistryFingerprint(double &fingerprint_a,double &fingerprint_b)
 {
    ulong magic=CTN_SymbolMagic(StrategyMagic,_Symbol);
