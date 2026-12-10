@@ -34,7 +34,8 @@ bool CTN_CancelNewPointOrder(CTrade &trade,const ulong ticket)
 bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
                             const ulong magic,const int next_generation,
                             const double current_point,const double target_point,
-                            const double small_lots,const double big_lots)
+                            const double small_lots,const double big_lots,
+                            const bool intents_checkpointed)
 {
    if(next_generation<3 || MathAbs(target_point-current_point)<=0.0 ||
       small_lots<=0.0 || big_lots<=0.0) return false;
@@ -59,21 +60,12 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
    if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous) return false;
    if(existing_small!=0 || existing_big!=0) return false;
 
-   // Уже существующее намерение при отсутствии восстановленного ticket означает,
-   // что запрос мог быть отправлен до аварии. Его нельзя считать "неотправленным":
-   // только первая запись намерения в этом вызове разрешает отправку пары.
-   bool small_intent_exists=CTN_OrderIntentExists(magic,symbol,small_tag);
-   bool big_intent_exists=CTN_OrderIntentExists(magic,symbol,big_tag);
-   if(small_intent_exists || big_intent_exists)
-   {
-      PrintFormat("RECOVERY: намерение пары поколения %d уже существует, но tickets не восстановлены; повторная отправка запрещена.",
-                  next_generation);
-      return false;
-   }
-
-   // Оба намерения устойчиво сохраняются и подтверждаются до первой отправки.
-   if(!CTN_StoreOrderIntent(magic,symbol,small_tag) ||
-      !CTN_StoreOrderIntent(magic,symbol,big_tag))
+   // Отправка разрешена только в том вызове, который непосредственно
+   // создал оба намерения и подтвердил их checkpoint до первого запроса.
+   // После рестарта этот transient-флаг отсутствует: повторная отправка запрещена.
+   if(!intents_checkpointed ||
+      !CTN_OrderIntentExists(magic,symbol,small_tag) ||
+      !CTN_OrderIntentExists(magic,symbol,big_tag))
       return false;
 
    bool small_ok=false;
