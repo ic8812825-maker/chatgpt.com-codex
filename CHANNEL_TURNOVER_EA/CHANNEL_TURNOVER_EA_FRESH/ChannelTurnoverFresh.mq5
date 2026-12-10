@@ -1641,6 +1641,35 @@ bool CTN_ValidateRestoredTradingState()
          failure="позиции точки не совпадают с реестром и фактическими fills пары";
    }
 
+   if(failure=="" &&
+      (cycle_state==CYCLE_T3_WAITING || cycle_state==CYCLE_POINTS_WAITING))
+   {
+      int transition_generation=(cycle_state==CYCLE_T3_WAITING ? 2 : cycle_generation);
+      int pair_generation=transition_generation+1;
+      ulong transition_small=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,
+                                                   CTN_PointSmallTag(pair_generation));
+      ulong transition_big=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,
+                                                CTN_PointBigTag(pair_generation));
+      bool marker_present=CTN_PointTransitionMarkerPresent(_Symbol,InstanceMagic(),
+                                                            transition_generation);
+      if(marker_present)
+      {
+         if(!CTN_PointTransitionCheckpointCommitted(_Symbol,InstanceMagic(),
+                                                     transition_generation,
+                                                     transition_big,transition_small))
+            failure="маркер перехода существует, но не подтверждается fills, survivor, exit-сделками и новой тройкой";
+      }
+      else if(CTN_PointTransitionAlreadyCommitted(_Symbol,InstanceMagic(),
+                                                   transition_generation,
+                                                   transition_big,transition_small))
+      {
+         // Дописываем marker только после полного доказательства завершённой ротации.
+         if(!CTN_StorePointTransitionCommitted(_Symbol,InstanceMagic(),
+                                               transition_generation))
+            failure="завершённая ротация доказана, но marker перехода не удалось сохранить";
+      }
+   }
+
    if(failure=="" && CTN_OrderInventoryAmbiguous())
       failure="найдено несколько или противоречивых соответствий ticket отложенного ордера";
 
@@ -1665,6 +1694,19 @@ bool CTN_ValidateRestoredTradingState()
          g_restore_waiting_for_history=false;
          return true;
       }
+      if(!SaveState())
+      {
+         EnterRecovery("реестры брокера сверены, но новый checkpoint с привязкой реестров не подтверждён");
+         return false;
+      }
+      Print("Checkpoint повторно подтверждён после сверки реестров с торговым счётом.");
+   }
+
+   // При миграции старого checkpoint или изменившемся реестре новый seal
+   // публикуется только после успешной сверки текущих позиций, ордеров и истории.
+   if((g_checkpoint_registry_unsealed || g_checkpoint_registry_mismatch) &&
+      cycle_state!=CYCLE_RECOVERY)
+   {
       if(!SaveState())
       {
          EnterRecovery("реестры брокера сверены, но новый checkpoint с привязкой реестров не подтверждён");
