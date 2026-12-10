@@ -2,6 +2,10 @@
 #property version   "1.30"
 #property description "CHANNEL TURNOVER EA: T1, T2, T3 и повторяющийся цикл точек."
 
+// CTNRotation сохраняет намерение закрытия и подтверждает его checkpoint
+// до отправки торгового запроса.
+bool SaveState();
+
 #include <Trade/Trade.mqh>
 #include "Include/CTN/CTNMarket.mqh"
 #include "Include/CTN/CTNInstance.mqh"
