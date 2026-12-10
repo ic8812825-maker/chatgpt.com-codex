@@ -1690,6 +1690,8 @@ bool CTN_ValidateRestoredTradingState()
                                                 CTN_PointBigTag(pair_generation));
       bool marker_present=CTN_PointTransitionMarkerPresent(_Symbol,InstanceMagic(),
                                                             transition_generation);
+      bool next_roles_present=CTN_PositionRoleRegistryPresent(InstanceMagic(),_Symbol,
+                                                               transition_generation+1);
       if(marker_present)
       {
          if(!CTN_PointTransitionCheckpointCommitted(_Symbol,InstanceMagic(),
@@ -1697,13 +1699,16 @@ bool CTN_ValidateRestoredTradingState()
                                                      transition_big,transition_small))
             failure="маркер перехода существует, но не подтверждается fills, survivor, exit-сделками и новой тройкой";
       }
-      else if(CTN_PointTransitionAlreadyCommitted(_Symbol,InstanceMagic(),
-                                                   transition_generation,
-                                                   transition_big,transition_small))
+      else if(next_roles_present)
       {
-         // Дописываем marker только после полного доказательства завершённой ротации.
-         if(!CTN_StorePointTransitionCommitted(_Symbol,InstanceMagic(),
-                                               transition_generation))
+         // Частичная/противоречивая запись ролей не может быть принята как
+         // отсутствие ротации. Дописываем marker только после полного доказательства.
+         if(!CTN_PointTransitionAlreadyCommitted(_Symbol,InstanceMagic(),
+                                                  transition_generation,
+                                                  transition_big,transition_small))
+            failure="реестр следующего поколения записан частично или противоречит фактической тройке";
+         else if(!CTN_StorePointTransitionCommitted(_Symbol,InstanceMagic(),
+                                                    transition_generation))
             failure="завершённая ротация доказана, но marker перехода не удалось сохранить";
       }
    }
