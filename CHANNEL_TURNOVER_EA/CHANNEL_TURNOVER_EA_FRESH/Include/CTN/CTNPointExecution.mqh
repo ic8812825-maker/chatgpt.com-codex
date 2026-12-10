@@ -55,10 +55,10 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
 
    string small_tag=CTN_PointSmallTag(next_generation);
    string big_tag=CTN_PointBigTag(next_generation);
-   ulong existing_small=CTN_LoadOrderTicket(magic,symbol,small_tag);
-   ulong existing_big=CTN_LoadOrderTicket(magic,symbol,big_tag);
+   // Наличие tickets проверено вызывающей CTN_EnsurePointPair до создания
+   // намерений. Повторный поиск здесь после pre-commit был бы ошибочным:
+   // CTN_LoadOrderTicket трактует "intent есть, ордер пока не найден" как RECOVERY.
    if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous) return false;
-   if(existing_small!=0 || existing_big!=0) return false;
 
    // Отправка разрешена только в том вызове, который непосредственно
    // создал оба намерения и подтвердил их checkpoint до первого запроса.
