@@ -80,6 +80,17 @@ int g_checkpoint_active_slot=-1;
 double g_checkpoint_sequence=0.0;
 bool g_checkpoint_loaded=false;
 bool g_checkpoint_corrupt=false;
+bool g_checkpoint_commit_uncertain=false;
+enum ENUM_CTN_CHECKPOINT_SAVE_RESULT
+{
+   CTN_SAVE_NOT_STARTED=0,
+   CTN_SAVE_ABORTED_BEFORE_COMMIT=1,
+   CTN_SAVE_COMMIT_PUBLISHED_UNVERIFIED=2,
+   CTN_SAVE_CONFIRMED=3,
+   CTN_SAVE_AMBIGUOUS=4,
+   CTN_SAVE_BLOCKED=5
+};
+ENUM_CTN_CHECKPOINT_SAVE_RESULT g_checkpoint_save_result=CTN_SAVE_NOT_STARTED;
 
 bool AcquireInstanceLock()
 {
@@ -349,13 +360,16 @@ bool LoadState()
 
 bool SaveState()
 {
-   if(g_checkpoint_corrupt)
+   g_checkpoint_save_result=CTN_SAVE_NOT_STARTED;
+   if(g_checkpoint_corrupt || g_checkpoint_commit_uncertain)
    {
-      Print("Checkpoint повреждён: автоматическая перезапись слотов запрещена.");
+      g_checkpoint_save_result=CTN_SAVE_BLOCKED;
+      Print("Checkpoint повреждён или результат commit не определён: повторная запись запрещена.");
       return false;
    }
    if(!g_checkpoint_loaded && GlobalVariableCheck(StateKey()))
    {
+      g_checkpoint_save_result=CTN_SAVE_BLOCKED;
       Print("Checkpoint не загружен: перезапись запрещена.");
       return false;
    }
@@ -363,15 +377,59 @@ bool SaveState()
    int slot=(g_checkpoint_active_slot==0 ? 1 : 0);
    double next_sequence=g_checkpoint_sequence+1.0;
    if(next_sequence<=0.0 || next_sequence>9007199254740000.0)
+   {
+      g_checkpoint_save_result=CTN_SAVE_BLOCKED;
       return false;
+   }
 
    string commit_key=CheckpointSlotKey(slot,"commit");
+   // Если предыдущая попытка уже опубликовала commit, сначала разбираем её
+   // результат. Нельзя инвалидировать кандидат, который мог стать новым
+   // подтверждённым поколением после предыдущего вызова SaveState().
+   if(GlobalVariableCheck(commit_key))
+   {
+      double prior_commit=GlobalVariableGet(commit_key);
+      if(prior_commit>0.0)
+      {
+         double prior_seq=0.0,prior_price=0.0,prior_prev=0.0,prior_latest=0.0,prior_target=0.0;
+         int prior_state=0,prior_direction=0,prior_generation=0;
+         bool prior_valid=CTN_ReadCheckpointSlot(slot,prior_seq,prior_state,
+                                                 prior_direction,prior_price,
+                                                 prior_generation,prior_prev,
+                                                 prior_latest,prior_target);
+         if(prior_valid && prior_seq==next_sequence &&
+            prior_state==(int)cycle_state && prior_direction==(int)first_boundary &&
+            prior_price==cycle_t1 && prior_generation==cycle_generation &&
+            prior_prev==previous_point && prior_latest==latest_point &&
+            prior_target==target_point)
+         {
+            g_checkpoint_active_slot=slot;
+            g_checkpoint_sequence=prior_seq;
+            g_checkpoint_loaded=true;
+            g_checkpoint_save_result=CTN_SAVE_CONFIRMED;
+            return true;
+         }
+         g_checkpoint_commit_uncertain=true;
+         g_checkpoint_corrupt=!prior_valid;
+         g_checkpoint_save_result=CTN_SAVE_AMBIGUOUS;
+         Print("Найден ранее опубликованный commit, не совпадающий с текущим состоянием. Перезапись запрещена.");
+         return false;
+      }
+   }
+
    // Сначала инвалидируем только неактивный слот. Подтверждённый слот остаётся
    // неизменным при любом сбое записи нового поколения.
-   if(GlobalVariableSet(commit_key,0.0)==0) return false;
+   if(GlobalVariableSet(commit_key,0.0)==0)
+   {
+      g_checkpoint_save_result=CTN_SAVE_ABORTED_BEFORE_COMMIT;
+      return false;
+   }
    GlobalVariablesFlush();
    if(!GlobalVariableCheck(commit_key) || GlobalVariableGet(commit_key)!=0.0)
+   {
+      g_checkpoint_save_result=CTN_SAVE_ABORTED_BEFORE_COMMIT;
       return false;
+   }
 
    string keys[8];
    keys[0]=CheckpointSlotKey(slot,"version");
@@ -389,22 +447,42 @@ bool SaveState()
       if(GlobalVariableSet(keys[i],values[i])==0) written=false;
    GlobalVariablesFlush();
 
-   if(!written) return false;
+   if(!written)
+   {
+      g_checkpoint_save_result=CTN_SAVE_ABORTED_BEFORE_COMMIT;
+      return false;
+   }
    for(int i=0;i<8;i++)
    {
       if(!GlobalVariableCheck(keys[i]) || GlobalVariableGet(keys[i])!=values[i])
       {
          PrintFormat("Новый checkpoint slot=%d не прошёл обратное чтение поля %d.",slot,i);
+         g_checkpoint_save_result=CTN_SAVE_ABORTED_BEFORE_COMMIT;
          return false;
       }
    }
 
    // Commit-маркер и номер поколения — одна запись; только после неё слот
    // считается кандидатом на восстановление. Старый активный слот не трогаем.
-   if(GlobalVariableSet(commit_key,next_sequence)==0) return false;
+   if(GlobalVariableSet(commit_key,next_sequence)==0)
+   {
+      // Даже при ошибке API сначала проверяем, не была ли запись опубликована.
+      if(GlobalVariableCheck(commit_key) && GlobalVariableGet(commit_key)==next_sequence)
+      {
+         g_checkpoint_commit_uncertain=true;
+         g_checkpoint_save_result=CTN_SAVE_COMMIT_PUBLISHED_UNVERIFIED;
+      }
+      else g_checkpoint_save_result=CTN_SAVE_ABORTED_BEFORE_COMMIT;
+      return false;
+   }
+   g_checkpoint_save_result=CTN_SAVE_COMMIT_PUBLISHED_UNVERIFIED;
+   g_checkpoint_commit_uncertain=true;
    GlobalVariablesFlush();
    if(!GlobalVariableCheck(commit_key) || GlobalVariableGet(commit_key)!=next_sequence)
+   {
+      g_checkpoint_save_result=CTN_SAVE_AMBIGUOUS;
       return false;
+   }
 
    double verify_seq=0.0,verify_price=0.0,verify_prev=0.0,verify_latest=0.0,verify_target=0.0;
    int verify_state=0,verify_direction=0,verify_generation=0;
@@ -416,13 +494,16 @@ bool SaveState()
       verify_generation!=cycle_generation || verify_prev!=previous_point ||
       verify_latest!=latest_point || verify_target!=target_point)
    {
-      Print("Новый checkpoint не прошёл итоговую проверку; предыдущее поколение сохранено.");
+      Print("Commit опубликован, но итоговое чтение не подтвердило слот; автоматическая перезапись запрещена.");
+      g_checkpoint_save_result=CTN_SAVE_COMMIT_PUBLISHED_UNVERIFIED;
       return false;
    }
 
    g_checkpoint_active_slot=slot;
    g_checkpoint_sequence=next_sequence;
    g_checkpoint_loaded=true;
+   g_checkpoint_commit_uncertain=false;
+   g_checkpoint_save_result=CTN_SAVE_CONFIRMED;
    return true;
 }
 
@@ -456,7 +537,11 @@ void EnterRecovery(const string reason)
       return;
    }
    cycle_state=CYCLE_RECOVERY;
-   if(!SaveState())
+   if(g_checkpoint_commit_uncertain)
+   {
+      Print("RECOVERY: commit предыдущего SaveState опубликован, но итоговая проверка не завершена; слоты не перезаписываются.");
+   }
+   else if(!SaveState())
       Print("RECOVERY: состояние не удалось полностью сохранить; требуется ручная сверка.");
    Print("CHANNEL TURNOVER: RECOVERY: ",reason,
          ". Автоматическое продолжение цикла остановлено.");
