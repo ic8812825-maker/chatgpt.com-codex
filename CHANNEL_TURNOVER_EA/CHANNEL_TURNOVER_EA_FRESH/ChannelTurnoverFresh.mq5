@@ -921,13 +921,16 @@ void ProcessT2()
       }
    }
 
+   double losing_expected=CTN_NormalizeVolume(_Symbol,
+                           (first_boundary==BOUNDARY_UP ? InitialSellLots : InitialBuyLots));
    ulong losing_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),losing_id);
    if(losing_ticket!=0)
    {
       // Используем тот же адресный механизм закрытия, что и при ротации:
       // частичный ответ брокера не должен оставлять исходную позицию
       // незакрытой при формально завершённом T2.
-      if(!CTN_CloseIdentifier(trade,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),losing_id))
+      if(!CTN_CloseIdentifier(trade,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),losing_id,
+                              cycle_generation,losing_expected))
       {
          EnterRecovery("полное закрытие исходной убыточной позиции T2 не подтверждено");
          return;
@@ -948,8 +951,6 @@ void ProcessT2()
    // Подтверждаем не просто факт выхода, а закрытие всего исходного объёма.
    // Это исключает ложное завершение T2 при частичном выходе или внешнем
    // вмешательстве в позицию с тем же POSITION_IDENTIFIER.
-   double losing_expected=CTN_NormalizeVolume(_Symbol,
-                           (first_boundary==BOUNDARY_UP ? InitialSellLots : InitialBuyLots));
    double losing_exit_volume=CTN_PositionIdentifierExitVolume(losing_id);
    double exit_tolerance=(SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)>0.0 ?
                           SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.25 : 0.0000001);
