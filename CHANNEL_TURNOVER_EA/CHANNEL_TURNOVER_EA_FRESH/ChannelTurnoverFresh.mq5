@@ -1484,9 +1484,14 @@ bool CTN_ValidateSavedPointPair(const int generation,
                                 const double from_point,const double to_point)
 {
    if(generation<3 || MathAbs(to_point-from_point)<=0.0) return false;
-   ulong small=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,CTN_PointSmallTag(generation));
-   ulong big=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,CTN_PointBigTag(generation));
-   if(small==0 || big==0 || small==big) return false;
+   string small_tag=CTN_PointSmallTag(generation);
+   string big_tag=CTN_PointBigTag(generation);
+   ulong small=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,small_tag);
+   ulong big=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,big_tag);
+   if(small==0 || big==0 || small==big ||
+      !CTN_OrderIntentExists(InstanceMagic(),_Symbol,small_tag) ||
+      !CTN_OrderIntentExists(InstanceMagic(),_Symbol,big_tag))
+      return false;
 
    bool upward=(to_point>from_point);
    ENUM_ORDER_TYPE small_type=(upward ? ORDER_TYPE_BUY_STOP : ORDER_TYPE_SELL_STOP);
