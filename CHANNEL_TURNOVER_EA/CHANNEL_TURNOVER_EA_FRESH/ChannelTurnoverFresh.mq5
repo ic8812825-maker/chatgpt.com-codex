@@ -1374,6 +1374,21 @@ bool CTN_ValidatePositionBookGeneration(const int generation,const int expected_
       MathAbs(PositionGetDouble(POSITION_VOLUME)-CTN_NormalizeVolume(_Symbol,ContinuationLots))>tolerance)
       return false;
 
+   // Тройка T2 должна быть связана не только с ролями, но и с двумя
+   // выбранными ордерами первой достигнутой границы.
+   ulong big_order=(first_boundary==BOUNDARY_UP ?
+                    CTN_LoadOrderTicket(InstanceMagic(),_Symbol,TAG_UP_SELL_LIMIT) :
+                    CTN_LoadOrderTicket(InstanceMagic(),_Symbol,TAG_DN_BUY_LIMIT));
+   ulong small_order=(first_boundary==BOUNDARY_UP ?
+                      CTN_LoadOrderTicket(InstanceMagic(),_Symbol,TAG_UP_BUY_STOP) :
+                      CTN_LoadOrderTicket(InstanceMagic(),_Symbol,TAG_DN_SELL_STOP));
+   if(big_order==0 || small_order==0 ||
+      !CTN_ValidatePositionAgainstOrder(big,big_order,
+                                        CTN_NormalizeVolume(_Symbol,ReversalLots)) ||
+      !CTN_ValidatePositionAgainstOrder(small,small_order,
+                                        CTN_NormalizeVolume(_Symbol,ContinuationLots)))
+      return false;
+
    return true;
 }
 
