@@ -224,6 +224,10 @@ bool CTN_IdentityReadActiveCycle(const ulong magic,const string symbol,
       GlobalVariableCheck(CTN_IdentityPendingKey(magic,symbol)) ||
       !CTN_IdentityReadInteger(CTN_IdentityActiveKey(magic,symbol),cycle_sequence))
       return false;
+   string counter_key=CTN_IdentityCounterKey(magic,symbol);
+   if(!GlobalVariableCheck(counter_key) ||
+      GlobalVariableGet(counter_key)<(double)cycle_sequence)
+      return false;
    cycle_id=StringFormat("C%I64u.%s.%I64u",magic,
                          CTN_KeyFingerprint(symbol),cycle_sequence);
    return (cycle_id!="");
