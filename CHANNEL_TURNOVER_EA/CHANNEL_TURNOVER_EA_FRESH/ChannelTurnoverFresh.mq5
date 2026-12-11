@@ -1100,13 +1100,13 @@ bool BuildT1()
       double counter_value=GlobalVariableGet(counter_cycle_key);
       if(!MathIsValidNumber(counter_value) || counter_value!=0.0)
       {
-         Print("Новая T1 запрещена: счётчик Cycle ID уже использовался или повреждён.");
+         EnterRecovery("счётчик Cycle ID уже использовался или повреждён; новая T1 запрещена");
          return false;
       }
    }
    if(GlobalVariableCheck(pending_cycle_key))
    {
-      Print("Новая T1 заблокирована: обнаружено незавершённое резервирование Cycle ID; требуется восстановление checkpoint или RECOVERY.");
+      EnterRecovery("pending Cycle ID обнаружен без подтверждённого checkpoint; требуется RECOVERY");
       return false;
    }
    if(GlobalVariableCheck(active_cycle_key))
@@ -1116,7 +1116,11 @@ bool BuildT1()
          active_cycle_value!=MathFloor(active_cycle_value) ||
          active_cycle_value>9007199254740991.0 || active_cycle_value!=0.0)
       {
-         Print("Новая T1 запрещена: Active Cycle ID положительный или повреждён. Pending и отсутствие торговых объектов не снимают блокировку.");
+         if(MathIsValidNumber(active_cycle_value) && active_cycle_value>0.0 &&
+            active_cycle_value<=9007199254740991.0 &&
+            active_cycle_value==MathFloor(active_cycle_value))
+            g_cycle_identity_sequence=(ulong)active_cycle_value;
+         EnterRecovery("Active Cycle ID положительный или повреждён; новая T1 запрещена");
          return false;
       }
    }
@@ -1124,12 +1128,12 @@ bool BuildT1()
       CTN_LegacyInventoryDataExists(InstanceMagic(),_Symbol) ||
       CTN_IdentityHasHistoricalOperationData(InstanceMagic(),_Symbol))
    {
-      Print("Новая T1 заблокирована: найдены старые записи Operation Journal/Ticket/Intent без подтверждённой изоляции текущего цикла.");
+      EnterRecovery("найдены старые записи Operation Journal/Ticket/Intent без подтверждённой изоляции цикла");
       return false;
    }
    if(g_cycle_identity_sequence!=0 || CTN_GetCycleSequenceContext()!=0)
    {
-      Print("Новая T1 заблокирована: в памяти остался контекст ранее начатого Cycle ID.");
+      EnterRecovery("в памяти остался контекст ранее начатого Cycle ID; повторный запуск запрещён");
       return false;
    }
    if(!CTN_IsHedgingAccount())
@@ -1139,7 +1143,7 @@ bool BuildT1()
    }
    if(HasStrategyExposure())
    {
-      Print("T1 не запускается: уже существуют позиции или ордера этого советника.");
+      EnterRecovery("перед новой T1 обнаружены неподтверждённые позиции или pending-ордера; автоматическая очистка запрещена");
       return false;
    }
 
@@ -1173,7 +1177,7 @@ bool BuildT1()
    string cycle_id="";
    if(!CTN_IdentityBeginCycle(InstanceMagic(),_Symbol,cycle_sequence,cycle_id))
    {
-      Print("T1 остановлена: не удалось зарезервировать первый Cycle ID; повторное использование Active запрещено.");
+      EnterRecovery("резервирование первого Cycle ID не прошло проверку неизменяемых данных/счётчика");
       return false;
    }
    g_cycle_identity_sequence=cycle_sequence;
