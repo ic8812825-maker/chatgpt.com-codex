@@ -107,6 +107,10 @@ bool CTN_OperationEnsureIdentity(const ulong magic,const string symbol,
       return true;
    }
    if(GlobalVariableCheck(base+".ok")) return false;
+   string operation_prefix=CTN_OperationBase(magic,symbol,tag,sequence)+".";
+   for(int n=GlobalVariablesTotal()-1;n>=0;--n)
+      if(StringFind(GlobalVariableName(n),operation_prefix)==0)
+         return false;
    if(!CTN_OperationWriteImmutable(base+".mh",(double)high) ||
       !CTN_OperationWriteImmutable(base+".ml",(double)low) ||
       !CTN_OperationWriteImmutable(base+".sl",(double)StringLen(symbol)) ||
@@ -157,6 +161,8 @@ bool CTN_OperationEnsureSessionIdentity(const ulong magic,const string symbol,
       return true;
    }
    if(GlobalVariableCheck(base+".ok")) return false;
+   string session_key=CTN_OperationSessionBase(magic,symbol,sequence)+".session";
+   if(GlobalVariableCheck(session_key)) return false;
    if(!CTN_OperationWriteImmutable(base+".mh",(double)high) ||
       !CTN_OperationWriteImmutable(base+".ml",(double)low) ||
       !CTN_OperationWriteImmutable(base+".sl",(double)StringLen(symbol)))
