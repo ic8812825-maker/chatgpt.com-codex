@@ -9,6 +9,11 @@ string CTN_IdentityScopePrefix(const ulong magic,const string symbol)
    return StringFormat("CTN.ID.S.%I64u.%s",magic,CTN_KeyFingerprint(symbol));
 }
 
+bool CTN_IdentityEnsureScope(const ulong magic,const string symbol);
+string CTN_IdentityCounterKey(const ulong magic,const string symbol);
+string CTN_IdentityPendingKey(const ulong magic,const string symbol);
+string CTN_IdentityActiveKey(const ulong magic,const string symbol);
+
 bool CTN_IdentityWriteValue(const string key,const double value)
 {
    if(StringLen(key)>63 || !MathIsValidNumber(value)) return false;
