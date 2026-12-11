@@ -830,12 +830,142 @@ bool CTN_T1EnsurePending(const ENUM_ORDER_TYPE type,const double lots,
    return CTN_OperationSetState(InstanceMagic(),_Symbol,tag,CTN_OP_CONFIRMED);
 }
 
+
+int CTN_T1OperationIndex(const string tag)
+{
+   if(tag==TAG_INITIAL_BUY) return 0;
+   if(tag==TAG_INITIAL_SELL) return 1;
+   if(tag==TAG_UP_BUY_STOP) return 2;
+   if(tag==TAG_UP_SELL_LIMIT) return 3;
+   if(tag==TAG_DN_SELL_STOP) return 4;
+   if(tag==TAG_DN_BUY_LIMIT) return 5;
+   return -1;
+}
+
+// Проверяет, что каждая уже существующая T1-позиция/заявка имеет
+// собственную запись текущего Cycle ID, а неизвестные торговые объекты
+// не будут приняты за результат восстановления.
+bool CTN_T1ValidateBuildingInventory()
+{
+   if(g_cycle_identity_sequence==0 ||
+      !CTN_SetCycleSequenceContext(g_cycle_identity_sequence))
+      return false;
+
+   string tags[6]={TAG_INITIAL_BUY,TAG_INITIAL_SELL,
+                   TAG_UP_BUY_STOP,TAG_UP_SELL_LIMIT,
+                   TAG_DN_SELL_STOP,TAG_DN_BUY_LIMIT};
+   ENUM_ORDER_TYPE types[6];
+   types[0]=ORDER_TYPE_BUY;
+   types[1]=ORDER_TYPE_SELL;
+   types[2]=ORDER_TYPE_BUY_STOP;
+   types[3]=ORDER_TYPE_SELL_LIMIT;
+   types[4]=ORDER_TYPE_SELL_STOP;
+   types[5]=ORDER_TYPE_BUY_LIMIT;
+   double lots[6];
+   lots[0]=CTN_NormalizeVolume(_Symbol,InitialBuyLots);
+   lots[1]=CTN_NormalizeVolume(_Symbol,InitialSellLots);
+   lots[2]=CTN_NormalizeVolume(_Symbol,ContinuationLots);
+   lots[3]=CTN_NormalizeVolume(_Symbol,ReversalLots);
+   lots[4]=CTN_NormalizeVolume(_Symbol,ContinuationLots);
+   lots[5]=CTN_NormalizeVolume(_Symbol,ReversalLots);
+   double prices[6]={0.0,0.0,upper_boundary,upper_boundary,
+                     lower_boundary,lower_boundary};
+   bool has_record[6];
+   bool has_object[6];
+   int states[6];
+   ArrayInitialize(has_record,false);
+   ArrayInitialize(has_object,false);
+   ArrayInitialize(states,CTN_OP_ABSENT);
+
+   bool any_record=false;
+   for(int i=0;i<6;i++)
+   {
+      has_record[i]=CTN_OperationRecordExists(InstanceMagic(),_Symbol,tags[i]);
+      if(has_record[i])
+      {
+         any_record=true;
+         if(!CTN_OperationRead(InstanceMagic(),_Symbol,tags[i],
+                               (i<2 ? 1 : 2),types[i],lots[i],prices[i],states[i]))
+            return false;
+         if(states[i]!=CTN_OP_PREPARED &&
+            states[i]!=CTN_OP_SENT &&
+            states[i]!=CTN_OP_CONFIRMED)
+            return false;
+      }
+   }
+
+   if(!CTN_OperationSessionExists(InstanceMagic(),_Symbol))
+   {
+      if(any_record || !CTN_OperationSessionStart(InstanceMagic(),_Symbol))
+         return false;
+   }
+
+   int position_count=0;
+   for(int p=PositionsTotal()-1;p>=0;--p)
+   {
+      ulong ticket=PositionGetTicket(p);
+      if(ticket==0 || PositionGetString(POSITION_SYMBOL)!=_Symbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC)!=InstanceMagic())
+         continue;
+      position_count++;
+      string comment=PositionGetString(POSITION_COMMENT);
+      int index=CTN_T1OperationIndex(comment);
+      if(index<0 || index>1 || !has_record[index] ||
+         (states[index]!=CTN_OP_SENT && states[index]!=CTN_OP_CONFIRMED) ||
+         !CTN_T1PositionMatches(ticket,types[index],lots[index]))
+         return false;
+      if(has_object[index]) return false;
+      has_object[index]=true;
+   }
+   if(position_count>2) return false;
+
+   int order_count=0;
+   for(int o=OrdersTotal()-1;o>=0;--o)
+   {
+      ulong ticket=OrderGetTicket(o);
+      if(ticket==0 || OrderGetString(ORDER_SYMBOL)!=_Symbol ||
+         (ulong)OrderGetInteger(ORDER_MAGIC)!=InstanceMagic())
+         continue;
+      order_count++;
+      string comment=OrderGetString(ORDER_COMMENT);
+      int index=CTN_T1OperationIndex(comment);
+      if(index<2 || index>5 || !has_record[index] ||
+         (states[index]!=CTN_OP_SENT && states[index]!=CTN_OP_CONFIRMED) ||
+         !CTN_OrderMatchesPlan(ticket,_Symbol,InstanceMagic(),types[index],
+                               CTN_NormalizePrice(_Symbol,prices[index]),lots[index]) ||
+         !CTN_OrderIsActive(ticket) || CTN_OrderHasAnyFill(ticket))
+         return false;
+      if(has_object[index]) return false;
+      has_object[index]=true;
+   }
+   if(order_count>4) return false;
+
+   // Запрос со статусом SENT/CONFIRMED без фактического объекта
+   // неоднозначен; PREPARED без объекта можно безопасно продолжить.
+   for(int i=0;i<6;i++)
+   {
+      if(!has_record[i]) continue;
+      if((states[i]==CTN_OP_SENT || states[i]==CTN_OP_CONFIRMED) &&
+         !has_object[i])
+         return false;
+      if(states[i]==CTN_OP_PREPARED && has_object[i])
+         return false;
+   }
+   if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
+      return false;
+   return true;
+}
 bool ContinueT1Build()
 {
    if(!EnableTrading || cycle_state!=CYCLE_T1_BUILDING) return false;
-   if(!CTN_OperationSessionExists(InstanceMagic(),_Symbol))
+   if(!CTN_T1ValidateBuildingInventory())
    {
-      EnterRecovery("T1_BUILDING создана до появления журнала операций; безопасно доказать отсутствие старых запросов невозможно");
+      if(CTN_HistoryAccessUncertain())
+      {
+         g_restore_waiting_for_history=true;
+         return false;
+      }
+      EnterRecovery("T1_BUILDING не подтверждена текущим Cycle ID, checkpoint и фактической книгой ордеров/позиций");
       return false;
    }
    if(!CTN_IsHedgingAccount())
@@ -861,17 +991,53 @@ bool ContinueT1Build()
       return false;
    }
 
+   if(!CTN_T1ValidateBuildingInventory())
+   {
+      if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; }
+      EnterRecovery("Обнаружен orphan или конфликт торговых объектов до отправки следующей операции T1");
+      return false;
+   }
    bool ok=CTN_T1EnsureMarket(ORDER_TYPE_BUY,buy_lots,TAG_INITIAL_BUY);
    if(!ok) { if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; } EnterRecovery("T1 BUY: результат операции не подтверждён"); return false; }
+   if(!CTN_T1ValidateBuildingInventory())
+   {
+      if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; }
+      EnterRecovery("Обнаружен orphan или конфликт торговых объектов до отправки следующей операции T1");
+      return false;
+   }
    ok=CTN_T1EnsureMarket(ORDER_TYPE_SELL,sell_lots,TAG_INITIAL_SELL);
    if(!ok) { if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; } EnterRecovery("T1 SELL: результат операции не подтверждён"); return false; }
 
+   if(!CTN_T1ValidateBuildingInventory())
+   {
+      if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; }
+      EnterRecovery("Обнаружен orphan или конфликт торговых объектов до отправки следующей операции T1");
+      return false;
+   }
    ok=CTN_T1EnsurePending(ORDER_TYPE_BUY_STOP,small_lots,upper_boundary,TAG_UP_BUY_STOP);
    if(!ok) { if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; } EnterRecovery("T1 верхний BUY STOP: результат операции не подтверждён"); return false; }
+   if(!CTN_T1ValidateBuildingInventory())
+   {
+      if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; }
+      EnterRecovery("Обнаружен orphan или конфликт торговых объектов до отправки следующей операции T1");
+      return false;
+   }
    ok=CTN_T1EnsurePending(ORDER_TYPE_SELL_LIMIT,big_lots,upper_boundary,TAG_UP_SELL_LIMIT);
    if(!ok) { if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; } EnterRecovery("T1 верхний SELL LIMIT: результат операции не подтверждён"); return false; }
+   if(!CTN_T1ValidateBuildingInventory())
+   {
+      if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; }
+      EnterRecovery("Обнаружен orphan или конфликт торговых объектов до отправки следующей операции T1");
+      return false;
+   }
    ok=CTN_T1EnsurePending(ORDER_TYPE_SELL_STOP,small_lots,lower_boundary,TAG_DN_SELL_STOP);
    if(!ok) { if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; } EnterRecovery("T1 нижний SELL STOP: результат операции не подтверждён"); return false; }
+   if(!CTN_T1ValidateBuildingInventory())
+   {
+      if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; }
+      EnterRecovery("Обнаружен orphan или конфликт торговых объектов до отправки следующей операции T1");
+      return false;
+   }
    ok=CTN_T1EnsurePending(ORDER_TYPE_BUY_LIMIT,big_lots,lower_boundary,TAG_DN_BUY_LIMIT);
    if(!ok) { if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return false; } EnterRecovery("T1 нижний BUY LIMIT: результат операции не подтверждён"); return false; }
 
