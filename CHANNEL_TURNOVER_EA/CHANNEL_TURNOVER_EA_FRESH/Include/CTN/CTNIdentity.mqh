@@ -456,8 +456,10 @@ bool CTN_IdentityHasHistoricalOperationData(const ulong magic,const string symbo
       string length_key=base+".sl";
       if(!GlobalVariableCheck(length_key)) return true;
       double length_value=GlobalVariableGet(length_key);
-      if(!MathIsValidNumber(length_value) ||
-         length_value!=(double)StringLen(symbol))
+      if(!MathIsValidNumber(length_value) || length_value<0.0 ||
+         length_value!=MathFloor(length_value))
+         return true;
+      if(length_value!=(double)StringLen(symbol))
          continue;
       bool same_symbol=true;
       for(int c=0;c<StringLen(symbol);c++)
