@@ -251,9 +251,14 @@ bool CTN_IdentityCommitCycle(const ulong magic,const string symbol,
          return true;
       }
       if(counter!=active) return false;
-      // Миграция ранее опубликованного Active без исторического маркера.
-      // Для текущего Active его совпадение со счётчиком подтверждает старый Commit.
-      return CTN_IdentityEnsureCommittedMarker(magic,symbol,cycle_sequence);
+      if(active==(double)cycle_sequence)
+      {
+         // Миграция только текущего Active старого формата.
+         return CTN_IdentityEnsureCommittedMarker(magic,symbol,cycle_sequence);
+      }
+      string historical_key=CTN_IdentityCommittedKey(magic,symbol,cycle_sequence);
+      return (GlobalVariableCheck(historical_key) &&
+              GlobalVariableGet(historical_key)==(double)cycle_sequence);
    }
 
    ulong pending=0;
