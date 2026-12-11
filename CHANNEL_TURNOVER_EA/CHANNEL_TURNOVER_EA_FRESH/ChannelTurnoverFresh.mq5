@@ -877,8 +877,7 @@ bool BuildT1()
    if(CTN_IdentityReadActiveCycle(InstanceMagic(),_Symbol,
                                   previous_cycle_sequence,previous_cycle_id))
    {
-      Print("Новая T1 заблокирована: предыдущий Cycle ID ещё активен. "
-            "Финансовое завершение старого цикла и ручное разрешение следующего цикла пока не реализованы.");
+      Print("Новая T1 заблокирована: предыдущий Cycle ID ещё активен. Финансовое завершение старого цикла и ручное разрешение следующего цикла пока не реализованы.");
       return false;
    }
    if(!CTN_IsHedgingAccount())
