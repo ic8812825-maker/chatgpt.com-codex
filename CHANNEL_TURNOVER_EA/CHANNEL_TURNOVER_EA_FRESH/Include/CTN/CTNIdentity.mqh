@@ -122,6 +122,11 @@ bool CTN_IdentityBeginCycle(const ulong magic,const string symbol,
       if(!MathIsValidNumber(counter) || counter<0.0 ||
          counter>=9007199254740991.0 || counter!=MathFloor(counter))
          return false;
+      ulong active_sequence=0;
+      if(GlobalVariableCheck(CTN_IdentityActiveKey(magic,symbol)) &&
+         (!CTN_IdentityReadInteger(CTN_IdentityActiveKey(magic,symbol),active_sequence) ||
+          counter<(double)active_sequence))
+         return false;
       ulong candidate=(ulong)counter+1;
       if(!CTN_IdentityWriteValue(pending_key,(double)candidate)) return false;
       GlobalVariablesFlush();
@@ -200,6 +205,9 @@ bool CTN_IdentityRestoreCycle(const ulong magic,const string symbol,
          !CTN_IdentityCommitCycle(magic,symbol,cycle_sequence))
          return false;
    }
+   if(!GlobalVariableCheck(CTN_IdentityCounterKey(magic,symbol)) ||
+      GlobalVariableGet(CTN_IdentityCounterKey(magic,symbol))<(double)cycle_sequence)
+      return false;
 
    if(cycle_sequence==0) return false;
    cycle_id=StringFormat("C%I64u.%s.%I64u",magic,
