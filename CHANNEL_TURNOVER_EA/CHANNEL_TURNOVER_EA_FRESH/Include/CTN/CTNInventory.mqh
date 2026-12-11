@@ -195,14 +195,18 @@ bool CTN_StoreOrderIntent(const ulong magic,const string symbol,const string tag
 
 bool CTN_LegacyInventoryDataExists(const ulong magic,const string symbol)
 {
-   string prefixes[3];
+   string scope=CTN_InventoryScopeToken(magic,symbol);
+   string prefixes[6];
    prefixes[0]=StringFormat("CTN.O.%I64u.",magic);
    prefixes[1]=StringFormat("CTN.I.%I64u.",magic);
    prefixes[2]=StringFormat("CTN.%I64u.%s.order.",magic,symbol);
+   prefixes[3]="CTN.O"+scope+".";
+   prefixes[4]="CTN.OX"+scope+".";
+   prefixes[5]="CTN.I"+scope+".";
    for(int i=GlobalVariablesTotal()-1;i>=0;--i)
    {
       string name=GlobalVariableName(i);
-      for(int p=0;p<3;p++)
+      for(int p=0;p<6;p++)
          if(StringFind(name,prefixes[p])==0) return true;
    }
    return false;
