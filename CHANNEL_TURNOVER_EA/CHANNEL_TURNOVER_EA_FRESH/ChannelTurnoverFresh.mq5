@@ -847,8 +847,13 @@ int CTN_T1OperationIndex(const string tag)
 // не будут приняты за результат восстановления.
 bool CTN_T1ValidateBuildingInventory()
 {
+   ulong active_sequence=0;
+   string active_cycle_id="";
    if(g_cycle_identity_sequence==0 ||
-      !CTN_SetCycleSequenceContext(g_cycle_identity_sequence))
+      !CTN_SetCycleSequenceContext(g_cycle_identity_sequence) ||
+      !CTN_IdentityReadActiveCycle(InstanceMagic(),_Symbol,
+                                   active_sequence,active_cycle_id) ||
+      active_sequence!=g_cycle_identity_sequence)
       return false;
 
    string tags[6]={TAG_INITIAL_BUY,TAG_INITIAL_SELL,
@@ -987,8 +992,13 @@ bool CTN_T1ValidateBuildingInventory()
 
 bool CTN_T1ValidateJournalForActiveCycle()
 {
+   ulong active_sequence=0;
+   string active_cycle_id="";
    if(g_cycle_identity_sequence==0 ||
       !CTN_SetCycleSequenceContext(g_cycle_identity_sequence) ||
+      !CTN_IdentityReadActiveCycle(InstanceMagic(),_Symbol,
+                                   active_sequence,active_cycle_id) ||
+      active_sequence!=g_cycle_identity_sequence ||
       !CTN_OperationSessionExists(InstanceMagic(),_Symbol))
       return false;
 
