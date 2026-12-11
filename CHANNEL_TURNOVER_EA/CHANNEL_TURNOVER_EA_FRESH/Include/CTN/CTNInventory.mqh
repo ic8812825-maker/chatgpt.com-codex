@@ -162,6 +162,12 @@ ulong CTN_FindOrderTicketByComment(const ulong magic,const string symbol,
       found=ticket;
    }
 
+   // После первого цикла одинаковые торговые комментарии повторяются.
+   // Исторический поиск по одному comment для Cycle #2+ мог бы вернуть ticket
+   // предыдущего цикла. Для них допускается только текущий активный ордер либо
+   // точный ticket из cycle-scoped реестра CTN_LoadOrderTicket.
+   if(CTN_GetCycleSequenceContext()>1) return found;
+
    if(!HistorySelect(0,TimeCurrent()))
    {
       g_ctn_history_access_uncertain=true;
