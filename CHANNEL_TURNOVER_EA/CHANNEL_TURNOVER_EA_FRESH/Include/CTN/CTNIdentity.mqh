@@ -451,16 +451,23 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
                                  const string tag,const ulong ticket)
 {
    if(ticket==0) return false;
-   string cycle_id,point_id,pair_id,operation_id;
-   if(!CTN_IdentityEnsureOperation(magic,symbol,generation,leg,tag,
-                                   cycle_id,point_id,pair_id,operation_id))
+   ulong sequence=0;
+   string cycle_id;
+   if(!CTN_IdentityReadActiveCycle(magic,symbol,sequence,cycle_id))
       return false;
 
-   ulong sequence=0;
-   if(!CTN_IdentityReadActiveCycle(magic,symbol,sequence,cycle_id)) return false;
    string leg_code=(leg==1 ? "S" : "B");
    string operation_prefix=CTN_IdentityOperationPrefix(magic,symbol,sequence,
                                                         generation,leg_code);
+   // Маркер существующей записи позволяет безопасно мигрировать старую
+   // обратную привязку, в которой ещё не было полного Magic и Symbol.
+   bool operation_record_preexisting=GlobalVariableCheck(operation_prefix+".ok");
+   string point_id,pair_id,operation_id,verified_cycle_id;
+   if(!CTN_IdentityEnsureOperation(magic,symbol,generation,leg,tag,
+                                   verified_cycle_id,point_id,pair_id,operation_id) ||
+      verified_cycle_id!=cycle_id)
+      return false;
+
    ulong ticket_high=(ticket>>32);
    ulong ticket_low=(ticket & 0xFFFFFFFF);
    string ticket_prefix=operation_prefix+".tk";
@@ -487,31 +494,40 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
    string reverse_prefix="CTN.ID.TR."+ticket_text;
    uint scope_hash=CTN_IdentityScopeHash(magic,symbol);
    string reverse_key=reverse_prefix+".v";
-   string fields[6]={"h","q","g","l","mh","ml"};
-   double values[6]={(double)scope_hash,(double)sequence,
-                     (double)generation,(double)leg,
-                     (double)(magic>>32),(double)(magic & 0xFFFFFFFF)};
+   string fields[4]={"h","q","g","l"};
+   double values[4]={(double)scope_hash,(double)sequence,
+                     (double)generation,(double)leg};
    if(GlobalVariableCheck(reverse_key))
    {
-      for(int i=0;i<6;i++)
+      for(int i=0;i<4;i++)
       {
          string key=reverse_prefix+"."+fields[i];
          if(!GlobalVariableCheck(key) || GlobalVariableGet(key)!=values[i])
             return false;
       }
-      if(!CTN_IdentityWriteText(reverse_prefix,"s",symbol))
+      // Старую запись можно дополнить только если соответствующая операция
+      // уже существовала и была проверена по полным Magic/Symbol/Tag.
+      if(!operation_record_preexisting)
          return false;
    }
    else
    {
-      for(int i=0;i<6;i++)
+      for(int i=0;i<4;i++)
          if(!CTN_IdentityWriteValue(reverse_prefix+"."+fields[i],values[i]))
             return false;
-      if(!CTN_IdentityWriteText(reverse_prefix,"s",symbol))
-         return false;
-      GlobalVariablesFlush();
-      if(!CTN_IdentityEnsureMarker(reverse_key,1.0)) return false;
    }
+
+   if(!CTN_IdentityWriteValue(reverse_prefix+".mh",(double)(magic>>32)) ||
+      !CTN_IdentityWriteValue(reverse_prefix+".ml",(double)(magic & 0xFFFFFFFF)) ||
+      !CTN_IdentityWriteText(reverse_prefix,"s",symbol))
+      return false;
+   GlobalVariablesFlush();
+   if(!GlobalVariableCheck(reverse_prefix+".mh") ||
+      !GlobalVariableCheck(reverse_prefix+".ml") ||
+      GlobalVariableGet(reverse_prefix+".mh")!=(double)(magic>>32) ||
+      GlobalVariableGet(reverse_prefix+".ml")!=(double)(magic & 0xFFFFFFFF))
+      return false;
+   if(!CTN_IdentityEnsureMarker(reverse_key,1.0)) return false;
    return true;
 }
 
