@@ -168,9 +168,16 @@ bool CTN_OperationEnsureSessionIdentity(const ulong magic,const string symbol,
    GlobalVariablesFlush();
    if(!CTN_OperationWriteImmutable(base+".ok",1.0)) return false;
    GlobalVariablesFlush();
-   return (GlobalVariableCheck(base+".ok") && GlobalVariableGet(base+".ok")==1.0);
+   if(!GlobalVariableCheck(base+".ok") || GlobalVariableGet(base+".ok")!=1.0 ||
+      !GlobalVariableCheck(base+".mh") || !GlobalVariableCheck(base+".ml") ||
+      !GlobalVariableCheck(base+".sl") ||
+      GlobalVariableGet(base+".mh")!=(double)high ||
+      GlobalVariableGet(base+".ml")!=(double)low ||
+      GlobalVariableGet(base+".sl")!=(double)StringLen(symbol))
+      return false;
    for(int i=0;i<StringLen(symbol);i++)
-      if(GlobalVariableGet(base+".s.c"+IntegerToString(i))!=
+      if(!GlobalVariableCheck(base+".s.c"+IntegerToString(i)) ||
+         GlobalVariableGet(base+".s.c"+IntegerToString(i))!=
          (double)StringGetCharacter(symbol,i)) return false;
    return true;
 }
