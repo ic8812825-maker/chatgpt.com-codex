@@ -883,11 +883,21 @@ bool BuildT1()
          Print("Новая T1 заблокирована: запись Active Cycle ID повреждена.");
          return false;
       }
-      if(active_cycle_value>0.0 &&
-         !GlobalVariableCheck(CTN_IdentityPendingKey(InstanceMagic(),_Symbol)))
+      if(active_cycle_value>0.0)
       {
-         Print("Новая T1 заблокирована: предыдущий Cycle ID ещё активен. Финансовое завершение старого цикла и ручное разрешение следующего цикла пока не реализованы.");
-         return false;
+         string pending_cycle_key=CTN_IdentityPendingKey(InstanceMagic(),_Symbol);
+         if(!GlobalVariableCheck(pending_cycle_key))
+         {
+            Print("Новая T1 заблокирована: предыдущий Cycle ID ещё активен. Финансовое завершение старого цикла и ручное разрешение следующего цикла пока не реализованы.");
+            return false;
+         }
+         double pending_cycle_value=GlobalVariableGet(pending_cycle_key);
+         if(!MathIsValidNumber(pending_cycle_value) ||
+            pending_cycle_value!=active_cycle_value+1.0)
+         {
+            Print("Новая T1 заблокирована: pending не является следующим номером после активного Cycle ID.");
+            return false;
+         }
       }
    }
    if(!CTN_IsHedgingAccount())
