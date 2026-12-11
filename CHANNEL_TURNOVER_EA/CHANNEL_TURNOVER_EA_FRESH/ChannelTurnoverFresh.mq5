@@ -872,6 +872,15 @@ bool BuildT1()
    if(cycle_state==CYCLE_T1_BUILDING)
       return ContinueT1Build();
    if(cycle_state!=CYCLE_IDLE) return false;
+   ulong previous_cycle_sequence=0;
+   string previous_cycle_id="";
+   if(CTN_IdentityReadActiveCycle(InstanceMagic(),_Symbol,
+                                  previous_cycle_sequence,previous_cycle_id))
+   {
+      Print("Новая T1 заблокирована: предыдущий Cycle ID ещё активен. "
+            "Финансовое завершение старого цикла и ручное разрешение следующего цикла пока не реализованы.");
+      return false;
+   }
    if(!CTN_IsHedgingAccount())
    {
       Print("T1 запрещена: для одновременных BUY и SELL нужен hedging-счёт.");
@@ -2019,6 +2028,32 @@ bool CTN_ValidateRestoredTradingState()
    return true;
 }
 
+string CTN_ManualStartButtonName()
+{
+   return "CTN_MANUAL_START_T1";
+}
+
+bool CTN_CreateManualStartButton()
+{
+   string name=CTN_ManualStartButtonName();
+   if(ObjectFind(0,name)>=0) ObjectDelete(0,name);
+   if(!ObjectCreate(0,name,OBJ_BUTTON,0,0,0))
+   {
+      Print("Не удалось создать кнопку ручного запуска T1.");
+      return false;
+   }
+   ObjectSetInteger(0,name,OBJPROP_CORNER,CORNER_RIGHT_UPPER);
+   ObjectSetInteger(0,name,OBJPROP_XDISTANCE,18);
+   ObjectSetInteger(0,name,OBJPROP_YDISTANCE,18);
+   ObjectSetInteger(0,name,OBJPROP_XSIZE,170);
+   ObjectSetInteger(0,name,OBJPROP_YSIZE,28);
+   ObjectSetInteger(0,name,OBJPROP_SELECTABLE,false);
+   ObjectSetInteger(0,name,OBJPROP_STATE,false);
+   ObjectSetString(0,name,OBJPROP_TEXT,"Ручной запуск T1");
+   ChartRedraw(0);
+   return true;
+}
+
 int OnInit()
 {
    // Не допускаем молчаливого выбора ветви CONTINUATION при некорректном
@@ -2113,7 +2148,8 @@ int OnInit()
    if(!CTN_ValidateRestoredTradingState() && g_restore_waiting_for_history)
       Print("EA остаётся в ожидании сверки истории; любые торговые действия заблокированы.");
 
-   PrintFormat("CHANNEL TURNOVER EA загружен. Символ=%s, Magic=%I64u; цикл изолирован для этого окна. Торговля разрешается только при EnableTrading=true.",
+   CTN_CreateManualStartButton();
+   PrintFormat("CHANNEL TURNOVER EA загружен. Символ=%s, Magic=%I64u; цикл изолирован для этого окна. Торговля разрешается только при EnableTrading=true. Новая T1 запускается только вручную.",
                _Symbol,InstanceMagic());
    return INIT_SUCCEEDED;
 }
@@ -2135,7 +2171,8 @@ void OnTick()
    CTN_ResetHistoryAccessStatus();
    if(cycle_state==CYCLE_IDLE)
    {
-      if(EnableTrading) BuildT1();
+      // CYCLE_IDLE означает ожидание ручной команды, а не разрешение
+      // автоматически создавать следующую T1.
       return;
    }
    if(cycle_state==CYCLE_T1_BUILDING)
@@ -2157,6 +2194,33 @@ void OnTick()
    if(cycle_state==CYCLE_POINTS_WAITING) ProcessLaterPoints();
    if(CTN_HistoryAccessUncertain()) g_restore_waiting_for_history=true;
    else if(CTN_OrderInventoryAmbiguous()) EnterRecovery("неоднозначное соответствие ticket отложенного ордера");
+}
+
+void OnChartEvent(const int id,const long &lparam,
+                  const double &dparam,const string &sparam)
+{
+   if(id!=CHARTEVENT_OBJECT_CLICK ||
+      sparam!=CTN_ManualStartButtonName())
+      return;
+
+   ObjectSetInteger(0,CTN_ManualStartButtonName(),OBJPROP_STATE,false);
+   ChartRedraw(0);
+   if(!g_instance_lock_owned)
+   {
+      Print("Ручной запуск T1 отклонён: экземпляр не владеет блокировкой символа.");
+      return;
+   }
+   if(!EnableTrading)
+   {
+      Print("Ручной запуск T1 отклонён: EnableTrading=false.");
+      return;
+   }
+   if(cycle_state!=CYCLE_IDLE)
+   {
+      Print("Ручной запуск T1 отклонён: текущий цикл не находится в CYCLE_IDLE.");
+      return;
+   }
+   BuildT1();
 }
 
 void OnTradeTransaction(const MqlTradeTransaction &trans,
@@ -2182,5 +2246,6 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
 
 void OnDeinit(const int reason)
 {
+   ObjectDelete(0,CTN_ManualStartButtonName());
    ReleaseInstanceLock();
 }
