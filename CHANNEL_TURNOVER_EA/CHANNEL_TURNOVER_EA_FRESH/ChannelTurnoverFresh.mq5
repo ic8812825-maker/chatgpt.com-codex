@@ -89,6 +89,7 @@ bool g_checkpoint_corrupt=false;
 bool g_checkpoint_commit_uncertain=false;
 bool g_checkpoint_registry_unsealed=false;
 bool g_checkpoint_registry_mismatch=false;
+ulong g_cycle_identity_sequence=0;
 enum ENUM_CTN_CHECKPOINT_SAVE_RESULT
 {
    CTN_SAVE_NOT_STARTED=0,
@@ -278,7 +279,7 @@ bool CTN_ReadCheckpointSlot(const int slot,double &sequence,int &state,
                             int &direction,double &price,int &generation,
                             double &previous,double &latest,double &target,
                             int &format_version,double &registry_a,
-                            double &registry_b)
+                            double &registry_b,double &cycle_identity_sequence)
 {
    string commit_key=CheckpointSlotKey(slot,"commit");
    if(!GlobalVariableCheck(commit_key)) return false;
@@ -290,11 +291,11 @@ bool CTN_ReadCheckpointSlot(const int slot,double &sequence,int &state,
    string version_key=CheckpointSlotKey(slot,"version");
    if(!GlobalVariableCheck(version_key)) return false;
    double version=GlobalVariableGet(version_key);
-   if(!MathIsValidNumber(version) || (version!=1.0 && version!=2.0))
+   if(!MathIsValidNumber(version) || (version!=1.0 && version!=2.0 && version!=3.0))
       return false;
    format_version=(int)version;
 
-   int field_count=(format_version==1 ? 7 : 9);
+   int field_count=(format_version==1 ? 7 : (format_version==2 ? 9 : 10));
    string keys[9];
    keys[0]=CheckpointSlotKey(slot,"state");
    keys[1]=CheckpointSlotKey(slot,"dir");
@@ -305,9 +306,10 @@ bool CTN_ReadCheckpointSlot(const int slot,double &sequence,int &state,
    keys[6]=CheckpointSlotKey(slot,"target");
    keys[7]=CheckpointSlotKey(slot,"registry_a");
    keys[8]=CheckpointSlotKey(slot,"registry_b");
+   keys[9]=CheckpointSlotKey(slot,"cycle_id");
    for(int i=0;i<field_count;i++) if(!GlobalVariableCheck(keys[i])) return false;
 
-   double values[9];
+   double values[10];
    for(int i=0;i<field_count;i++)
    {
       values[i]=GlobalVariableGet(keys[i]);
@@ -321,27 +323,34 @@ bool CTN_ReadCheckpointSlot(const int slot,double &sequence,int &state,
    latest=values[5];
    target=values[6];
    registry_a=(format_version==2 ? values[7] : 0.0);
-   registry_b=(format_version==2 ? values[8] : 0.0);
+   registry_b=(format_version>=2 ? values[8] : 0.0);
+   cycle_identity_sequence=(format_version>=3 ? values[9] : 0.0);
    if(values[0]!=(double)state || values[1]!=(double)direction ||
       values[3]!=(double)generation ||
       state<(int)CYCLE_IDLE || state>(int)CYCLE_RECOVERY ||
       direction<(int)BOUNDARY_DOWN || direction>(int)BOUNDARY_UP ||
       generation<2 || price<0.0)
       return false;
-   if(format_version==2 &&
+   if(format_version>=2 &&
       (registry_a<0.0 || registry_a>4294967295.0 ||
        registry_b<0.0 || registry_b>4294967295.0 ||
        registry_a!=MathFloor(registry_a) || registry_b!=MathFloor(registry_b)))
+      return false;
+   if(!MathIsValidNumber(cycle_identity_sequence) ||
+      cycle_identity_sequence<0.0 || cycle_identity_sequence>9007199254740991.0 ||
+      cycle_identity_sequence!=MathFloor(cycle_identity_sequence) ||
+      (state!=CYCLE_IDLE && state!=CYCLE_RECOVERY && cycle_identity_sequence<=0.0))
       return false;
    return true;
 }
 bool LoadState()
 {
    double seq0=0.0,seq1=0.0,p0=0.0,p1=0.0,pr0=0.0,pr1=0.0,
-          la0=0.0,la1=0.0,ta0=0.0,ta1=0.0,ra0=0.0,ra1=0.0,rb0=0.0,rb1=0.0;
+          la0=0.0,la1=0.0,ta0=0.0,ta1=0.0,ra0=0.0,ra1=0.0,rb0=0.0,rb1=0.0,
+          ci0=0.0,ci1=0.0;
    int st0=0,st1=0,di0=0,di1=0,ge0=0,ge1=0,ver0=0,ver1=0;
-   bool v0=CTN_ReadCheckpointSlot(0,seq0,st0,di0,p0,ge0,pr0,la0,ta0,ver0,ra0,rb0);
-   bool v1=CTN_ReadCheckpointSlot(1,seq1,st1,di1,p1,ge1,pr1,la1,ta1,ver1,ra1,rb1);
+   bool v0=CTN_ReadCheckpointSlot(0,seq0,st0,di0,p0,ge0,pr0,la0,ta0,ver0,ra0,rb0,ci0);
+   bool v1=CTN_ReadCheckpointSlot(1,seq1,st1,di1,p1,ge1,pr1,la1,ta1,ver1,ra1,rb1,ci1);
    bool marker0=GlobalVariableCheck(CheckpointSlotKey(0,"commit")) &&
                 GlobalVariableGet(CheckpointSlotKey(0,"commit"))>0.0;
    bool marker1=GlobalVariableCheck(CheckpointSlotKey(1,"commit")) &&
@@ -359,7 +368,7 @@ bool LoadState()
       {
          if(st0!=st1 || di0!=di1 || p0!=p1 || ge0!=ge1 ||
             pr0!=pr1 || la0!=la1 || ta0!=ta1 ||
-            ver0!=ver1 || ra0!=ra1 || rb0!=rb1)
+            ver0!=ver1 || ra0!=ra1 || rb0!=rb1 || ci0!=ci1)
          {
             g_checkpoint_corrupt=true;
             return false;
@@ -385,7 +394,8 @@ bool LoadState()
          first_boundary=(ENUM_FIRST_BOUNDARY)di0; cycle_t1=p0;
          cycle_generation=ge0; previous_point=pr0; latest_point=la0; target_point=ta0;
          g_checkpoint_registry_unsealed=(ver0==1);
-         g_checkpoint_registry_mismatch=(ver0==2 && (ra0!=live_a || rb0!=live_b));
+         g_checkpoint_registry_mismatch=(ver0>=2 && (ra0!=live_a || rb0!=live_b));
+         g_cycle_identity_sequence=(ulong)ci0;
       }
       else
       {
@@ -393,7 +403,8 @@ bool LoadState()
          first_boundary=(ENUM_FIRST_BOUNDARY)di1; cycle_t1=p1;
          cycle_generation=ge1; previous_point=pr1; latest_point=la1; target_point=ta1;
          g_checkpoint_registry_unsealed=(ver1==1);
-         g_checkpoint_registry_mismatch=(ver1==2 && (ra1!=live_a || rb1!=live_b));
+         g_checkpoint_registry_mismatch=(ver1>=2 && (ra1!=live_a || rb1!=live_b));
+         g_cycle_identity_sequence=(ulong)ci1;
       }
       g_checkpoint_active_slot=selected;
       g_checkpoint_loaded=true;
@@ -414,10 +425,12 @@ bool LoadState()
       if(GlobalVariableCheck(TargetPointKey())) target_point=GlobalVariableGet(TargetPointKey());
       g_checkpoint_loaded=true;
       g_checkpoint_registry_unsealed=true;
+      g_cycle_identity_sequence=0;
    }
    else
    {
       cycle_state=CYCLE_IDLE;
+      g_cycle_identity_sequence=0;
       g_checkpoint_loaded=true;
    }
 
@@ -444,6 +457,13 @@ bool SaveState()
       return false;
    }
 
+   if(g_cycle_identity_sequence>9007199254740991.0 ||
+      (cycle_state!=CYCLE_IDLE && cycle_state!=CYCLE_RECOVERY &&
+       g_cycle_identity_sequence==0))
+   {
+      g_checkpoint_save_result=CTN_SAVE_BLOCKED;
+      return false;
+   }
    double registry_a=0.0,registry_b=0.0;
    if(!CTN_RegistryFingerprint(registry_a,registry_b))
    {
@@ -465,21 +485,23 @@ bool SaveState()
       if(prior_commit>0.0)
       {
          double prior_seq=0.0,prior_price=0.0,prior_prev=0.0,prior_latest=0.0,prior_target=0.0;
-         double prior_a=0.0,prior_b=0.0;
+         double prior_a=0.0,prior_b=0.0,prior_cycle_id=0.0;
          int prior_state=0,prior_direction=0,prior_generation=0,prior_version=0;
          bool prior_valid=CTN_ReadCheckpointSlot(slot,prior_seq,prior_state,
                                                  prior_direction,prior_price,
                                                  prior_generation,prior_prev,
                                                  prior_latest,prior_target,
-                                                 prior_version,prior_a,prior_b);
+                                                 prior_version,prior_a,prior_b,
+                                                 prior_cycle_id);
          if(prior_commit>=next_sequence)
          {
             if(prior_valid && prior_seq==next_sequence &&
                prior_state==(int)cycle_state && prior_direction==(int)first_boundary &&
                prior_price==cycle_t1 && prior_generation==cycle_generation &&
                prior_prev==previous_point && prior_latest==latest_point &&
-               prior_target==target_point && prior_version==2 &&
-               prior_a==registry_a && prior_b==registry_b)
+               prior_target==target_point && prior_version==3 &&
+               prior_a==registry_a && prior_b==registry_b &&
+               prior_cycle_id==(double)g_cycle_identity_sequence)
             {
                g_checkpoint_active_slot=slot;
                g_checkpoint_sequence=prior_seq;
@@ -511,7 +533,7 @@ bool SaveState()
       return false;
    }
 
-   string keys[10];
+   string keys[11];
    keys[0]=CheckpointSlotKey(slot,"version");
    keys[1]=CheckpointSlotKey(slot,"state");
    keys[2]=CheckpointSlotKey(slot,"dir");
@@ -522,11 +544,13 @@ bool SaveState()
    keys[7]=CheckpointSlotKey(slot,"target");
    keys[8]=CheckpointSlotKey(slot,"registry_a");
    keys[9]=CheckpointSlotKey(slot,"registry_b");
-   double values[10]={2.0,(double)cycle_state,(double)first_boundary,cycle_t1,
+   keys[10]=CheckpointSlotKey(slot,"cycle_id");
+   double values[11]={3.0,(double)cycle_state,(double)first_boundary,cycle_t1,
                       (double)cycle_generation,previous_point,latest_point,
-                      target_point,registry_a,registry_b};
+                      target_point,registry_a,registry_b,
+                      (double)g_cycle_identity_sequence};
    bool written=true;
-   for(int i=0;i<10;i++)
+   for(int i=0;i<11;i++)
       if(GlobalVariableSet(keys[i],values[i])==0) written=false;
    GlobalVariablesFlush();
    if(!written)
@@ -578,17 +602,18 @@ bool SaveState()
    }
 
    double verify_seq=0.0,verify_price=0.0,verify_prev=0.0,verify_latest=0.0,
-          verify_target=0.0,verify_a=0.0,verify_b=0.0;
+          verify_target=0.0,verify_a=0.0,verify_b=0.0,verify_cycle_id=0.0;
    int verify_state=0,verify_direction=0,verify_generation=0,verify_version=0;
    if(!CTN_ReadCheckpointSlot(slot,verify_seq,verify_state,verify_direction,
                               verify_price,verify_generation,verify_prev,
                               verify_latest,verify_target,verify_version,
-                              verify_a,verify_b) ||
+                              verify_a,verify_b,verify_cycle_id) ||
       verify_seq!=next_sequence || verify_state!=(int)cycle_state ||
       verify_direction!=(int)first_boundary || verify_price!=cycle_t1 ||
       verify_generation!=cycle_generation || verify_prev!=previous_point ||
       verify_latest!=latest_point || verify_target!=target_point ||
-      verify_version!=2 || verify_a!=registry_a || verify_b!=registry_b)
+      verify_version!=3 || verify_a!=registry_a || verify_b!=registry_b ||
+      verify_cycle_id!=(double)g_cycle_identity_sequence)
    {
       g_checkpoint_save_result=CTN_SAVE_COMMIT_PUBLISHED_UNVERIFIED;
       Print("Commit опубликован, но итоговая проверка checkpoint не завершена; слоты не перезаписываются.");
