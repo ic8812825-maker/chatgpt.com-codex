@@ -278,8 +278,7 @@ bool CTN_IdentityCommitCycle(const ulong magic,const string symbol,
          }
          if((double)pending!=active+1.0 ||
             (counter!=active && counter!=(double)pending) ||
-            !GlobalVariableCheck(CTN_IdentityCommittedKey(magic,symbol,cycle_sequence)) ||
-            GlobalVariableGet(CTN_IdentityCommittedKey(magic,symbol,cycle_sequence))!=(double)cycle_sequence)
+            !CTN_IdentityValidateCommittedMarker(magic,symbol,cycle_sequence))
             return false;
          return true;
       }
@@ -289,9 +288,7 @@ bool CTN_IdentityCommitCycle(const ulong magic,const string symbol,
          // Миграция только текущего Active старого формата.
          return CTN_IdentityValidateCommittedMarker(magic,symbol,cycle_sequence);
       }
-      string historical_key=CTN_IdentityCommittedKey(magic,symbol,cycle_sequence);
-      return (GlobalVariableCheck(historical_key) &&
-              GlobalVariableGet(historical_key)==(double)cycle_sequence);
+      return CTN_IdentityValidateCommittedMarker(magic,symbol,cycle_sequence);
    }
 
    ulong pending=0;
@@ -398,8 +395,6 @@ bool CTN_IdentityRestoreCycle(const ulong magic,const string symbol,
       if(active!=(double)checkpoint_cycle_sequence ||
          counter!=(double)checkpoint_cycle_sequence)
          return false;
-      string committed_key=CTN_IdentityCommittedKey(magic,symbol,
-                                                     checkpoint_cycle_sequence);
       if(!CTN_IdentityValidateCommittedMarker(magic,symbol,checkpoint_cycle_sequence))
          return false;
    }
@@ -421,7 +416,6 @@ bool CTN_IdentityReadActiveCycle(const ulong magic,const string symbol,
       return false;
 
    string counter_key=CTN_IdentityCounterKey(magic,symbol);
-   string committed_key=CTN_IdentityCommittedKey(magic,symbol,cycle_sequence);
    if(!GlobalVariableCheck(counter_key) ||
       GlobalVariableGet(counter_key)!=(double)cycle_sequence ||
       !CTN_IdentityValidateCommittedMarker(magic,symbol,cycle_sequence))
