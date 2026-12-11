@@ -879,8 +879,11 @@ bool CTN_T1ValidateBuildingInventory()
    lots[3]=CTN_NormalizeVolume(_Symbol,ReversalLots);
    lots[4]=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    lots[5]=CTN_NormalizeVolume(_Symbol,ReversalLots);
-   double prices[6]={0.0,0.0,upper_boundary,upper_boundary,
-                     lower_boundary,lower_boundary};
+   if(cycle_t1<=0.0 || ChannelStep<=0.0) return false;
+   double expected_upper=CTN_NormalizePrice(_Symbol,cycle_t1+ChannelStep);
+   double expected_lower=CTN_NormalizePrice(_Symbol,cycle_t1-ChannelStep);
+   double prices[6]={0.0,0.0,expected_upper,expected_upper,
+                     expected_lower,expected_lower};
    bool has_record[6];
    bool has_object[6];
    int states[6];
@@ -1025,8 +1028,11 @@ bool CTN_T1ValidateJournalForActiveCycle()
    lots[3]=CTN_NormalizeVolume(_Symbol,ReversalLots);
    lots[4]=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    lots[5]=CTN_NormalizeVolume(_Symbol,ReversalLots);
-   double prices[6]={0.0,0.0,upper_boundary,upper_boundary,
-                     lower_boundary,lower_boundary};
+   if(cycle_t1<=0.0 || ChannelStep<=0.0) return false;
+   double expected_upper=CTN_NormalizePrice(_Symbol,cycle_t1+ChannelStep);
+   double expected_lower=CTN_NormalizePrice(_Symbol,cycle_t1-ChannelStep);
+   double prices[6]={0.0,0.0,expected_upper,expected_upper,
+                     expected_lower,expected_lower};
    for(int i=0;i<6;i++)
    {
       int state=CTN_OP_ABSENT;
