@@ -118,6 +118,17 @@ bool CTN_IdentityBeginCycle(const ulong magic,const string symbol,
    ulong pending=0;
    if(GlobalVariableCheck(pending_key))
    {
+      if(!GlobalVariableCheck(active_key))
+      {
+         // Совместимость с pending первого цикла, созданным прежней версией,
+         // в которой Active=0 ещё не создавался до Commit.
+         if(!CTN_IdentityReadInteger(pending_key,pending) || pending!=1 ||
+            (counter!=0.0 && counter!=1.0) ||
+            GlobalVariableSet(active_key,0.0)==0)
+            return false;
+         GlobalVariablesFlush();
+      }
+      active=GlobalVariableGet(active_key);
       if(!CTN_IdentityReadInteger(pending_key,pending) ||
          pending==0 ||
          ((double)pending!=(double)active+1.0 &&
@@ -243,9 +254,19 @@ bool CTN_IdentityRestoreCycle(const ulong magic,const string symbol,
 
    if(GlobalVariableCheck(pending_key))
    {
-      if(!GlobalVariableCheck(counter_key) || !GlobalVariableCheck(active_key) ||
+      if(!GlobalVariableCheck(counter_key) ||
          !CTN_IdentityReadInteger(pending_key,cycle_sequence))
          return false;
+      if(!GlobalVariableCheck(active_key))
+      {
+         // Старый протокол мог оставить pending №1 до первой публикации Active.
+         double pending_counter=GlobalVariableGet(counter_key);
+         if(cycle_sequence!=1 ||
+            (pending_counter!=0.0 && pending_counter!=1.0) ||
+            GlobalVariableSet(active_key,0.0)==0)
+            return false;
+         GlobalVariablesFlush();
+      }
 
       double counter=GlobalVariableGet(counter_key);
       double active=GlobalVariableGet(active_key);
