@@ -1064,32 +1064,32 @@ bool BuildT1()
       return ContinueT1Build();
    if(cycle_state!=CYCLE_IDLE) return false;
    string active_cycle_key=CTN_IdentityActiveKey(InstanceMagic(),_Symbol);
+   string pending_cycle_key=CTN_IdentityPendingKey(InstanceMagic(),_Symbol);
+   if(GlobalVariableCheck(pending_cycle_key))
+   {
+      Print("Новая T1 заблокирована: обнаружено незавершённое резервирование Cycle ID; требуется восстановление checkpoint или RECOVERY.");
+      return false;
+   }
    if(GlobalVariableCheck(active_cycle_key))
    {
       double active_cycle_value=GlobalVariableGet(active_cycle_key);
       if(!MathIsValidNumber(active_cycle_value) || active_cycle_value<0.0 ||
          active_cycle_value!=MathFloor(active_cycle_value) ||
-         active_cycle_value>9007199254740991.0)
+         active_cycle_value>9007199254740991.0 || active_cycle_value!=0.0)
       {
-         Print("Новая T1 заблокирована: запись Active Cycle ID повреждена.");
+         Print("Новая T1 запрещена: Active Cycle ID положительный или повреждён. Pending и отсутствие торговых объектов не снимают блокировку.");
          return false;
       }
-      if(active_cycle_value>0.0)
-      {
-         string pending_cycle_key=CTN_IdentityPendingKey(InstanceMagic(),_Symbol);
-         if(!GlobalVariableCheck(pending_cycle_key))
-         {
-            Print("Новая T1 заблокирована: предыдущий Cycle ID ещё активен. Финансовое завершение старого цикла и ручное разрешение следующего цикла пока не реализованы.");
-            return false;
-         }
-         double pending_cycle_value=GlobalVariableGet(pending_cycle_key);
-         if(!MathIsValidNumber(pending_cycle_value) ||
-            pending_cycle_value!=active_cycle_value+1.0)
-         {
-            Print("Новая T1 заблокирована: pending не является следующим номером после активного Cycle ID.");
-            return false;
-         }
-      }
+   }
+   if(CTN_OperationLegacyDataExists(InstanceMagic(),_Symbol))
+   {
+      Print("Новая T1 заблокирована: найдены старые записи Operation Journal без подтверждённой изоляции текущего цикла.");
+      return false;
+   }
+   if(g_cycle_identity_sequence!=0 || CTN_GetCycleSequenceContext()!=0)
+   {
+      Print("Новая T1 заблокирована: в памяти остался контекст ранее начатого Cycle ID.");
+      return false;
    }
    if(!CTN_IsHedgingAccount())
    {
@@ -1132,12 +1132,13 @@ bool BuildT1()
    string cycle_id="";
    if(!CTN_IdentityBeginCycle(InstanceMagic(),_Symbol,cycle_sequence,cycle_id))
    {
-      Print("T1 остановлена: не удалось зарезервировать устойчивый Cycle ID.");
+      Print("T1 остановлена: не удалось зарезервировать первый Cycle ID; повторное использование Active запрещено.");
       return false;
    }
-   if(!CTN_OperationSessionStart(InstanceMagic(),_Symbol))
+   g_cycle_identity_sequence=cycle_sequence;
+   if(!CTN_SetCycleSequenceContext(cycle_sequence))
    {
-      Print("T1 остановлена: не удалось сохранить маркер журнала операций.");
+      EnterRecovery("не удалось закрепить контекст Cycle ID для журнала операций");
       return false;
    }
    cycle_state=CYCLE_T1_BUILDING;
@@ -1152,6 +1153,12 @@ bool BuildT1()
    if(!CTN_IdentityCommitCycle(InstanceMagic(),_Symbol,cycle_sequence))
    {
       EnterRecovery("Cycle ID зарезервирован, но публикация после checkpoint не подтверждена");
+      return false;
+   }
+   // Session Start публикуется только после checkpoint и Commit того же Cycle ID.
+   if(!CTN_OperationSessionStart(InstanceMagic(),_Symbol))
+   {
+      EnterRecovery("не удалось создать изолированную сессию Operation Journal после Commit Cycle ID");
       return false;
    }
    Print("Cycle ID создан и сохранён: ",cycle_id);
@@ -2129,8 +2136,19 @@ bool CTN_ValidateRestoredTradingState()
    }
    if(cycle_state==CYCLE_T1_BUILDING)
    {
+      if(!CTN_T1ValidateBuildingInventory())
+      {
+         if(CTN_HistoryAccessUncertain())
+         {
+            g_restore_waiting_for_history=true;
+            Print("Восстановление T1_BUILDING ожидает доступности истории; торговые действия заблокированы.");
+            return false;
+         }
+         EnterRecovery("checkpoint T1_BUILDING не согласован с журналом текущего Cycle ID или фактическими торговыми объектами");
+         return false;
+      }
       g_restore_waiting_for_history=false;
-      Print("Checkpoint T1_BUILDING загружен; операции будут сверены по отдельному журналу перед продолжением.");
+      Print("Checkpoint T1_BUILDING и все обнаруженные операции сверены с текущим Cycle ID.");
       return true;
    }
 
