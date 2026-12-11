@@ -2321,33 +2321,68 @@ int OnInit()
       g_checkpoint_loaded=false;
       Print("Checkpoint отсутствует в целостном подтверждённом виде или поколения противоречивы: RECOVERY.");
    }
-   if(cycle_state!=CYCLE_IDLE)
+   string active_cycle_key=CTN_IdentityActiveKey(InstanceMagic(),_Symbol);
+   string pending_cycle_key=CTN_IdentityPendingKey(InstanceMagic(),_Symbol);
+   bool active_key_exists=GlobalVariableCheck(active_cycle_key);
+   bool pending_exists=GlobalVariableCheck(pending_cycle_key);
+   double active_cycle_value=0.0;
+   bool active_value_valid=true;
+   if(active_key_exists)
+   {
+      active_cycle_value=GlobalVariableGet(active_cycle_key);
+      active_value_valid=(MathIsValidNumber(active_cycle_value) &&
+                          active_cycle_value>=0.0 &&
+                          active_cycle_value<=9007199254740991.0 &&
+                          active_cycle_value==MathFloor(active_cycle_value));
+   }
+
+   if(cycle_state==CYCLE_RECOVERY)
+   {
+      // RECOVERY не запускает Commit и не принимает pending как разрешение.
+      if(active_value_valid && active_cycle_value>0.0)
+      {
+         g_cycle_identity_sequence=(ulong)active_cycle_value;
+         CTN_SetCycleSequenceContext(g_cycle_identity_sequence);
+      }
+   }
+   else if(cycle_state!=CYCLE_IDLE)
    {
       ulong restored_cycle_sequence=0;
       string restored_cycle_id="";
-      bool allow_legacy_migration=(cycle_state!=CYCLE_RECOVERY);
-      if(!CTN_IdentityRestoreCycle(InstanceMagic(),_Symbol,allow_legacy_migration,
-                                   restored_cycle_sequence,restored_cycle_id))
+      if(!active_value_valid || g_cycle_identity_sequence==0 ||
+         !CTN_IdentityRestoreCycle(InstanceMagic(),_Symbol,
+                                  g_cycle_identity_sequence,
+                                  restored_cycle_sequence,restored_cycle_id) ||
+         !CTN_SetCycleSequenceContext(restored_cycle_sequence))
       {
          cycle_state=CYCLE_RECOVERY;
          SaveState();
-         Print("Cycle ID отсутствует или повреждён; восстановление остановлено в RECOVERY.");
+         Print("Cycle ID не совпадает с подтверждённым checkpoint или его резервирование противоречиво; RECOVERY.");
       }
       else
-         Print("Cycle ID восстановлен: ",restored_cycle_id);
+         Print("Cycle ID восстановлен по checkpoint: ",restored_cycle_id);
    }
-
-   // Незавершённая T1 сохраняет состояние BUILDING. Продолжение выполняется
-   // только после сверки каждой операции и только при EnableTrading=true.
-
-   // CYCLE_IDLE не является разрешением на новую T1, если на счёте остались
-   // позиции или заявки этого Magic и символа (в том числе при утрате checkpoint).
-   if(cycle_state==CYCLE_IDLE && HasStrategyExposure())
+   else
    {
-      cycle_state=CYCLE_RECOVERY;
-      SaveState();
-      Print("CYCLE_IDLE при наличии позиций/ордеров экземпляра: новая T1 запрещена, включён RECOVERY.");
+      // CYCLE_IDLE допускается только при полном отсутствии старого Active,
+      // pending-резервирования, торговых объектов и неразделённого журнала.
+      if(!active_value_valid || active_cycle_value>0.0 || pending_exists ||
+         HasStrategyExposure() ||
+         CTN_OperationLegacyDataExists(InstanceMagic(),_Symbol))
+      {
+         if(active_value_valid && active_cycle_value>0.0)
+         {
+            g_cycle_identity_sequence=(ulong)active_cycle_value;
+            CTN_SetCycleSequenceContext(g_cycle_identity_sequence);
+         }
+         cycle_state=CYCLE_RECOVERY;
+         SaveState();
+         Print("CYCLE_IDLE противоречит Active/pending/торговым объектам/старому журналу: новая T1 запрещена, RECOVERY.");
+      }
    }
+
+   // Восстановление BUILDING допускается только после совпадения sequence
+   // в checkpoint и Identity; все операции далее сверяются по этому контексту.
 
    if((int)cycle_state<(int)CYCLE_IDLE || (int)cycle_state>(int)CYCLE_RECOVERY ||
       (int)first_boundary<(int)BOUNDARY_DOWN || (int)first_boundary>(int)BOUNDARY_UP)
