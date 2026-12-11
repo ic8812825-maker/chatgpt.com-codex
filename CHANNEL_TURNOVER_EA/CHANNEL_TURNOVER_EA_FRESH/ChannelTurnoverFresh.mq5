@@ -1121,7 +1121,8 @@ bool BuildT1()
       }
    }
    if(CTN_OperationLegacyDataExists(InstanceMagic(),_Symbol) ||
-      CTN_LegacyInventoryDataExists(InstanceMagic(),_Symbol))
+      CTN_LegacyInventoryDataExists(InstanceMagic(),_Symbol) ||
+      CTN_IdentityHasHistoricalOperationData(InstanceMagic(),_Symbol))
    {
       Print("Новая T1 заблокирована: найдены старые записи Operation Journal/Ticket/Intent без подтверждённой изоляции текущего цикла.");
       return false;
@@ -2418,7 +2419,8 @@ int OnInit()
          (counter_exists && counter_cycle_value!=0.0) ||
          HasStrategyExposure() ||
          CTN_OperationLegacyDataExists(InstanceMagic(),_Symbol) ||
-         CTN_LegacyInventoryDataExists(InstanceMagic(),_Symbol))
+         CTN_LegacyInventoryDataExists(InstanceMagic(),_Symbol) ||
+         CTN_IdentityHasHistoricalOperationData(InstanceMagic(),_Symbol))
       {
          if(active_value_valid && active_cycle_value>0.0)
          {
