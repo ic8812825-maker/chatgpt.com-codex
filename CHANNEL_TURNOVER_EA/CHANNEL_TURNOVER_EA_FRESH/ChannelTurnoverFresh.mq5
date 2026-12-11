@@ -1237,6 +1237,10 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
 
    if(small_ticket!=0 && big_ticket!=0) return true;
 
+   // При восстановлении PREPARED после рестарта повторно публикуем и
+   // проверяем checkpoint до любого ещё не выполненного OrderSend.
+   if(!SaveState()) return false;
+
    if(!CTN_PlaceNextPointPair(trade,_Symbol,magic,generation,
                               from_point,to_point,small_lots,big_lots,true))
       return false;
