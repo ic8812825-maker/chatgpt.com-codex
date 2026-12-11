@@ -21,19 +21,98 @@ bool CTN_IdentityWriteValue(const string key,const double value)
 string CTN_IdentityCommittedKey(const ulong magic,const string symbol,
                                 const ulong sequence)
 {
-   return CTN_IdentityScopePrefix(magic,symbol)+".k"+StringFormat("%I64u",sequence);
+   uint scope=CTN_KeyHash(StringFormat("%I64u|%s",magic,symbol));
+   return StringFormat("CTN.ID.K.%08X.%I64u",scope,sequence);
+}
+
+string CTN_IdentityCommittedIdentityPrefix(const ulong magic,const string symbol,
+                                           const ulong sequence)
+{
+   uint scope=CTN_KeyHash(StringFormat("%I64u|%s",magic,symbol));
+   return StringFormat("CTN.ID.KX.%08X.%I64u",scope,sequence);
+}
+
+bool CTN_IdentityValidateCommittedMarker(const ulong magic,const string symbol,
+                                         const ulong sequence)
+{
+   if(sequence==0 || sequence>9007199254740991.0 ||
+      !CTN_IdentityEnsureScope(magic,symbol))
+      return false;
+   string key=CTN_IdentityCommittedKey(magic,symbol,sequence);
+   string identity=CTN_IdentityCommittedIdentityPrefix(magic,symbol,sequence);
+   if(GlobalVariableCheck(key))
+   {
+      if(GlobalVariableGet(key)!=(double)sequence ||
+         !GlobalVariableCheck(identity+".ok") ||
+         GlobalVariableGet(identity+".ok")!=1.0 ||
+         !GlobalVariableCheck(identity+".mh") ||
+         !GlobalVariableCheck(identity+".ml") ||
+         !GlobalVariableCheck(identity+".sl") ||
+         GlobalVariableGet(identity+".mh")!=(double)(magic>>32) ||
+         GlobalVariableGet(identity+".ml")!=(double)(magic & 0xFFFFFFFF) ||
+         GlobalVariableGet(identity+".sl")!=(double)StringLen(symbol))
+         return false;
+      for(int i=0;i<StringLen(symbol);i++)
+      {
+         string char_key=identity+".s.c"+IntegerToString(i);
+         if(!GlobalVariableCheck(char_key) ||
+            GlobalVariableGet(char_key)!=(double)StringGetCharacter(symbol,i))
+            return false;
+      }
+      return true;
+   }
+
+   // Совместимость только с историческим маркером старого формата.
+   string legacy=CTN_IdentityScopePrefix(magic,symbol)+".k"+
+                 StringFormat("%I64u",sequence);
+   return (StringLen(legacy)<=63 && GlobalVariableCheck(legacy) &&
+           GlobalVariableGet(legacy)==(double)sequence);
 }
 
 bool CTN_IdentityEnsureCommittedMarker(const ulong magic,const string symbol,
                                        const ulong sequence)
 {
-   if(sequence==0 || sequence>9007199254740991.0) return false;
-   string key=CTN_IdentityCommittedKey(magic,symbol,sequence);
-   if(StringLen(key)>63 || !CTN_IdentityWriteValue(key,(double)sequence))
+   if(sequence==0 || sequence>9007199254740991.0 ||
+      !CTN_IdentityEnsureScope(magic,symbol))
       return false;
+   string key=CTN_IdentityCommittedKey(magic,symbol,sequence);
+   if(GlobalVariableCheck(key))
+      return CTN_IdentityValidateCommittedMarker(magic,symbol,sequence);
+
+   string legacy=CTN_IdentityScopePrefix(magic,symbol)+".k"+
+                 StringFormat("%I64u",sequence);
+   bool legacy_confirmed=(StringLen(legacy)<=63 &&
+                          GlobalVariableCheck(legacy) &&
+                          GlobalVariableGet(legacy)==(double)sequence);
+   if(!legacy_confirmed)
+   {
+      string active_key=CTN_IdentityActiveKey(magic,symbol);
+      string counter_key=CTN_IdentityCounterKey(magic,symbol);
+      string pending_key=CTN_IdentityPendingKey(magic,symbol);
+      if(!GlobalVariableCheck(active_key) || !GlobalVariableCheck(counter_key) ||
+         GlobalVariableGet(active_key)!=(double)sequence ||
+         GlobalVariableGet(counter_key)!=(double)sequence ||
+         !GlobalVariableCheck(pending_key) ||
+         GlobalVariableGet(pending_key)!=(double)sequence)
+         return false;
+   }
+
+   string identity=CTN_IdentityCommittedIdentityPrefix(magic,symbol,sequence);
+   ulong high=(magic>>32),low=(magic & 0xFFFFFFFF);
+   if(!CTN_IdentityWriteValue(identity+".mh",(double)high) ||
+      !CTN_IdentityWriteValue(identity+".ml",(double)low) ||
+      !CTN_IdentityWriteValue(identity+".sl",(double)StringLen(symbol)))
+      return false;
+   for(int i=0;i<StringLen(symbol);i++)
+      if(!CTN_IdentityWriteValue(identity+".s.c"+IntegerToString(i),
+                                 (double)StringGetCharacter(symbol,i)))
+         return false;
    GlobalVariablesFlush();
-   return (GlobalVariableCheck(key) &&
-           GlobalVariableGet(key)==(double)sequence);
+   if(!CTN_IdentityWriteValue(identity+".ok",1.0)) return false;
+   GlobalVariablesFlush();
+   if(!CTN_IdentityWriteValue(key,(double)sequence)) return false;
+   GlobalVariablesFlush();
+   return CTN_IdentityValidateCommittedMarker(magic,symbol,sequence);
 }
 
 bool CTN_IdentityEnsureScope(const ulong magic,const string symbol)
@@ -208,7 +287,7 @@ bool CTN_IdentityCommitCycle(const ulong magic,const string symbol,
       if(active==(double)cycle_sequence)
       {
          // Миграция только текущего Active старого формата.
-         return CTN_IdentityEnsureCommittedMarker(magic,symbol,cycle_sequence);
+         return CTN_IdentityValidateCommittedMarker(magic,symbol,cycle_sequence);
       }
       string historical_key=CTN_IdentityCommittedKey(magic,symbol,cycle_sequence);
       return (GlobalVariableCheck(historical_key) &&
@@ -321,8 +400,7 @@ bool CTN_IdentityRestoreCycle(const ulong magic,const string symbol,
          return false;
       string committed_key=CTN_IdentityCommittedKey(magic,symbol,
                                                      checkpoint_cycle_sequence);
-      if(!GlobalVariableCheck(committed_key) ||
-         GlobalVariableGet(committed_key)!=(double)checkpoint_cycle_sequence)
+      if(!CTN_IdentityValidateCommittedMarker(magic,symbol,checkpoint_cycle_sequence))
          return false;
    }
 
@@ -346,8 +424,7 @@ bool CTN_IdentityReadActiveCycle(const ulong magic,const string symbol,
    string committed_key=CTN_IdentityCommittedKey(magic,symbol,cycle_sequence);
    if(!GlobalVariableCheck(counter_key) ||
       GlobalVariableGet(counter_key)!=(double)cycle_sequence ||
-      !GlobalVariableCheck(committed_key) ||
-      GlobalVariableGet(committed_key)!=(double)cycle_sequence)
+      !CTN_IdentityValidateCommittedMarker(magic,symbol,cycle_sequence))
       return false;
 
    cycle_id=StringFormat("C%I64u.%s.%I64u",magic,
