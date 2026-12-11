@@ -85,6 +85,28 @@ bool CTN_OperationEnsureIdentity(const ulong magic,const string symbol,
       return false;
    string base=CTN_OperationIdentityBase(magic,symbol,tag,sequence);
    ulong high=(magic>>32),low=(magic & 0xFFFFFFFF);
+   bool sealed=(GlobalVariableCheck(base+".ok") &&
+                GlobalVariableGet(base+".ok")==1.0);
+   if(sealed)
+   {
+      if(!GlobalVariableCheck(base+".mh") || !GlobalVariableCheck(base+".ml") ||
+         !GlobalVariableCheck(base+".sl") || !GlobalVariableCheck(base+".tl") ||
+         GlobalVariableGet(base+".mh")!=(double)high ||
+         GlobalVariableGet(base+".ml")!=(double)low ||
+         GlobalVariableGet(base+".sl")!=(double)StringLen(symbol) ||
+         GlobalVariableGet(base+".tl")!=(double)StringLen(tag))
+         return false;
+      for(int i=0;i<StringLen(symbol);i++)
+         if(!GlobalVariableCheck(base+".s.c"+IntegerToString(i)) ||
+            GlobalVariableGet(base+".s.c"+IntegerToString(i))!=
+            (double)StringGetCharacter(symbol,i)) return false;
+      for(int i=0;i<StringLen(tag);i++)
+         if(!GlobalVariableCheck(base+".t.c"+IntegerToString(i)) ||
+            GlobalVariableGet(base+".t.c"+IntegerToString(i))!=
+            (double)StringGetCharacter(tag,i)) return false;
+      return true;
+   }
+   if(GlobalVariableCheck(base+".ok")) return false;
    if(!CTN_OperationWriteImmutable(base+".mh",(double)high) ||
       !CTN_OperationWriteImmutable(base+".ml",(double)low) ||
       !CTN_OperationWriteImmutable(base+".sl",(double)StringLen(symbol)) ||
@@ -101,12 +123,7 @@ bool CTN_OperationEnsureIdentity(const ulong magic,const string symbol,
    GlobalVariablesFlush();
    if(!CTN_OperationWriteImmutable(base+".ok",1.0)) return false;
    GlobalVariablesFlush();
-
-   if(!GlobalVariableCheck(base+".ok") || GlobalVariableGet(base+".ok")!=1.0 ||
-      GlobalVariableGet(base+".mh")!=(double)high ||
-      GlobalVariableGet(base+".ml")!=(double)low ||
-      GlobalVariableGet(base+".sl")!=(double)StringLen(symbol) ||
-      GlobalVariableGet(base+".tl")!=(double)StringLen(tag))
+   if(!GlobalVariableCheck(base+".ok") || GlobalVariableGet(base+".ok")!=1.0)
       return false;
    for(int i=0;i<StringLen(symbol);i++)
       if(GlobalVariableGet(base+".s.c"+IntegerToString(i))!=
@@ -123,6 +140,23 @@ bool CTN_OperationEnsureSessionIdentity(const ulong magic,const string symbol,
    if(sequence==0 || symbol=="" || StringLen(symbol)>31) return false;
    string base=CTN_OperationSessionIdentityBase(magic,symbol,sequence);
    ulong high=(magic>>32),low=(magic & 0xFFFFFFFF);
+   bool sealed=(GlobalVariableCheck(base+".ok") &&
+                GlobalVariableGet(base+".ok")==1.0);
+   if(sealed)
+   {
+      if(!GlobalVariableCheck(base+".mh") || !GlobalVariableCheck(base+".ml") ||
+         !GlobalVariableCheck(base+".sl") ||
+         GlobalVariableGet(base+".mh")!=(double)high ||
+         GlobalVariableGet(base+".ml")!=(double)low ||
+         GlobalVariableGet(base+".sl")!=(double)StringLen(symbol))
+         return false;
+      for(int i=0;i<StringLen(symbol);i++)
+         if(!GlobalVariableCheck(base+".s.c"+IntegerToString(i)) ||
+            GlobalVariableGet(base+".s.c"+IntegerToString(i))!=
+            (double)StringGetCharacter(symbol,i)) return false;
+      return true;
+   }
+   if(GlobalVariableCheck(base+".ok")) return false;
    if(!CTN_OperationWriteImmutable(base+".mh",(double)high) ||
       !CTN_OperationWriteImmutable(base+".ml",(double)low) ||
       !CTN_OperationWriteImmutable(base+".sl",(double)StringLen(symbol)))
@@ -134,11 +168,7 @@ bool CTN_OperationEnsureSessionIdentity(const ulong magic,const string symbol,
    GlobalVariablesFlush();
    if(!CTN_OperationWriteImmutable(base+".ok",1.0)) return false;
    GlobalVariablesFlush();
-   if(!GlobalVariableCheck(base+".ok") || GlobalVariableGet(base+".ok")!=1.0 ||
-      GlobalVariableGet(base+".mh")!=(double)high ||
-      GlobalVariableGet(base+".ml")!=(double)low ||
-      GlobalVariableGet(base+".sl")!=(double)StringLen(symbol))
-      return false;
+   return (GlobalVariableCheck(base+".ok") && GlobalVariableGet(base+".ok")==1.0);
    for(int i=0;i<StringLen(symbol);i++)
       if(GlobalVariableGet(base+".s.c"+IntegerToString(i))!=
          (double)StringGetCharacter(symbol,i)) return false;
