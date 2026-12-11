@@ -440,12 +440,20 @@ uint CTN_IdentityScopeHash(const ulong magic,const string symbol)
 
 bool CTN_IdentityHasHistoricalOperationData(const ulong magic,const string symbol)
 {
-   string operation_prefix=StringFormat("CTN.ID.O.%u.",CTN_IdentityScopeHash(magic,symbol));
+   string scope_token=StringFormat("%u",CTN_IdentityScopeHash(magic,symbol));
+   string prefixes[6];
+   prefixes[0]="CTN.ID.O."+scope_token+".";
+   prefixes[1]="CTN.ID.P."+scope_token+".";
+   prefixes[2]="CTN.ID.R."+scope_token+".";
+   prefixes[3]="CTN.ID.K."+StringFormat("%08X",CTN_IdentityScopeHash(magic,symbol))+".";
+   prefixes[4]="CTN.ID.KX."+StringFormat("%08X",CTN_IdentityScopeHash(magic,symbol))+".";
+   prefixes[5]=CTN_IdentityScopePrefix(magic,symbol)+".k";
    ulong high=(magic>>32),low=(magic & 0xFFFFFFFF);
    for(int i=GlobalVariablesTotal()-1;i>=0;--i)
    {
       string name=GlobalVariableName(i);
-      if(StringFind(name,operation_prefix)==0) return true;
+      for(int p=0;p<6;p++)
+         if(StringFind(name,prefixes[p])==0) return true;
       if(StringFind(name,"CTN.ID.TR.")!=0 ||
          StringLen(name)<3 ||
          StringSubstr(name,StringLen(name)-3)!=".mh")
