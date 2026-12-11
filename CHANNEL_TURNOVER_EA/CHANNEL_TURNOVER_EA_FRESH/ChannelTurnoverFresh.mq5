@@ -883,7 +883,8 @@ bool BuildT1()
          Print("Новая T1 заблокирована: запись Active Cycle ID повреждена.");
          return false;
       }
-      if(active_cycle_value>0.0)
+      if(active_cycle_value>0.0 &&
+         !GlobalVariableCheck(CTN_IdentityPendingKey(InstanceMagic(),_Symbol)))
       {
          Print("Новая T1 заблокирована: предыдущий Cycle ID ещё активен. Финансовое завершение старого цикла и ручное разрешение следующего цикла пока не реализованы.");
          return false;
