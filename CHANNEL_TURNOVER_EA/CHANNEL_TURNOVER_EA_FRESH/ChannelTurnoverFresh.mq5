@@ -872,13 +872,22 @@ bool BuildT1()
    if(cycle_state==CYCLE_T1_BUILDING)
       return ContinueT1Build();
    if(cycle_state!=CYCLE_IDLE) return false;
-   ulong previous_cycle_sequence=0;
-   string previous_cycle_id="";
-   if(CTN_IdentityReadActiveCycle(InstanceMagic(),_Symbol,
-                                  previous_cycle_sequence,previous_cycle_id))
+   string active_cycle_key=CTN_IdentityActiveKey(InstanceMagic(),_Symbol);
+   if(GlobalVariableCheck(active_cycle_key))
    {
-      Print("Новая T1 заблокирована: предыдущий Cycle ID ещё активен. Финансовое завершение старого цикла и ручное разрешение следующего цикла пока не реализованы.");
-      return false;
+      double active_cycle_value=GlobalVariableGet(active_cycle_key);
+      if(!MathIsValidNumber(active_cycle_value) || active_cycle_value<0.0 ||
+         active_cycle_value!=MathFloor(active_cycle_value) ||
+         active_cycle_value>9007199254740991.0)
+      {
+         Print("Новая T1 заблокирована: запись Active Cycle ID повреждена.");
+         return false;
+      }
+      if(active_cycle_value>0.0)
+      {
+         Print("Новая T1 заблокирована: предыдущий Cycle ID ещё активен. Финансовое завершение старого цикла и ручное разрешение следующего цикла пока не реализованы.");
+         return false;
+      }
    }
    if(!CTN_IsHedgingAccount())
    {
