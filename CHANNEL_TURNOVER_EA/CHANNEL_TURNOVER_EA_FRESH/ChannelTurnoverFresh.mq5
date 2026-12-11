@@ -296,7 +296,7 @@ bool CTN_ReadCheckpointSlot(const int slot,double &sequence,int &state,
    format_version=(int)version;
 
    int field_count=(format_version==1 ? 7 : (format_version==2 ? 9 : 10));
-   string keys[9];
+   string keys[10];
    keys[0]=CheckpointSlotKey(slot,"state");
    keys[1]=CheckpointSlotKey(slot,"dir");
    keys[2]=CheckpointSlotKey(slot,"t1");
@@ -322,7 +322,7 @@ bool CTN_ReadCheckpointSlot(const int slot,double &sequence,int &state,
    previous=values[4];
    latest=values[5];
    target=values[6];
-   registry_a=(format_version==2 ? values[7] : 0.0);
+   registry_a=(format_version>=2 ? values[7] : 0.0);
    registry_b=(format_version>=2 ? values[8] : 0.0);
    cycle_identity_sequence=(format_version>=3 ? values[9] : 0.0);
    if(values[0]!=(double)state || values[1]!=(double)direction ||
@@ -558,7 +558,7 @@ bool SaveState()
       g_checkpoint_save_result=CTN_SAVE_ABORTED_BEFORE_COMMIT;
       return false;
    }
-   for(int i=0;i<10;i++)
+   for(int i=0;i<11;i++)
    {
       if(!GlobalVariableCheck(keys[i]) || GlobalVariableGet(keys[i])!=values[i])
       {
