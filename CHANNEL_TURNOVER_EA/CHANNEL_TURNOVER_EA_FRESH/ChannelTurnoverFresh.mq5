@@ -1126,8 +1126,9 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
 {
    string small_tag=CTN_PointSmallTag(generation);
    string big_tag=CTN_PointBigTag(generation);
-   ulong small_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,small_tag);
-   ulong big_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,big_tag);
+   ulong magic=CTN_SymbolMagic(StrategyMagic,_Symbol);
+   ulong small_ticket=CTN_LoadOrderTicket(magic,_Symbol,small_tag);
+   ulong big_ticket=CTN_LoadOrderTicket(magic,_Symbol,big_tag);
    if(CTN_HistoryAccessUncertain()) return false;
    if(CTN_OrderInventoryAmbiguous() && !g_ctn_order_intent_unresolved)
       return false;
@@ -1139,85 +1140,97 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
    ENUM_ORDER_TYPE expected_small=(upward ? ORDER_TYPE_BUY_STOP : ORDER_TYPE_SELL_STOP);
    ENUM_ORDER_TYPE expected_big=(upward ? ORDER_TYPE_SELL_LIMIT : ORDER_TYPE_BUY_LIMIT);
 
-   // Каждая leg проверяется независимо: одна восстановленная заявка не
-   // блокирует безопасное продолжение второй, если её журнал доказывает PREPARED.
-   ulong magic=CTN_SymbolMagic(StrategyMagic,_Symbol);
-   if(!CTN_OrderIntentExists(magic,_Symbol,small_tag) ||
-      !CTN_OrderIntentExists(magic,_Symbol,big_tag))
-      return false;
-
-   int small_state=CTN_OP_ABSENT;
-   int big_state=CTN_OP_ABSENT;
-   if(!CTN_OperationPrepare(magic,_Symbol,small_tag,1,expected_small,
-                            small_lots,expected_price,small_state) ||
-      !CTN_OperationPrepare(magic,_Symbol,big_tag,2,expected_big,
-                            big_lots,expected_price,big_state))
-      return false;
-
-   if((small_ticket!=0 &&
-       !CTN_OrderMatchesPlan(small_ticket,_Symbol,magic,expected_small,expected_price,small_lots)) ||
-      (big_ticket!=0 &&
-       !CTN_OrderMatchesPlan(big_ticket,_Symbol,magic,expected_big,expected_price,big_lots)))
-   {
-      PrintFormat("RECOVERY: найденная заявка поколения %d не соответствует типу/цене/объёму плана.",
-                  generation);
-      return false;
-   }
-
-   if(small_ticket==0 && small_state!=CTN_OP_PREPARED)
-      return false;
-   if(big_ticket==0 && big_state!=CTN_OP_PREPARED)
-      return false;
-
-   if(small_ticket!=0 && (small_state==CTN_OP_SENT || small_state==CTN_OP_RESULT_UNKNOWN))
-      if(!CTN_OperationSetState(magic,_Symbol,small_tag,CTN_OP_SERVER_ACCEPTED))
-         return false;
-   if(big_ticket!=0 && (big_state==CTN_OP_SENT || big_state==CTN_OP_RESULT_UNKNOWN))
-      if(!CTN_OperationSetState(magic,_Symbol,big_tag,CTN_OP_SERVER_ACCEPTED))
-         return false;
-
-   if(small_ticket!=0 && big_ticket!=0)
-      return true;
-
-   // Если предыдущий запуск остановился после PREPARED, но до SENT,
-   // отсутствие ордера можно сверить и безопасно продолжить. SENT/UNKNOWN
-   // без найденного ticket никогда не разрешают повторную отправку.
-   int small_state=CTN_OP_ABSENT;
-   int big_state=CTN_OP_ABSENT;
    bool small_intent=CTN_OrderIntentExists(magic,_Symbol,small_tag);
    bool big_intent=CTN_OrderIntentExists(magic,_Symbol,big_tag);
-   if(small_intent || big_intent)
+   int small_state=CTN_OP_ABSENT;
+   int big_state=CTN_OP_ABSENT;
+
+   // Первая установка пары: сначала готовятся обе независимые записи и
+   // оба intent, затем checkpoint, и только после этого разрешается отправка.
+   if(!small_intent && !big_intent && small_ticket==0 && big_ticket==0)
    {
-      if(!small_intent || !big_intent || !g_ctn_order_intent_unresolved)
-         return false;
-      // Восстановление PREPARED допускается только когда инвентаризация
-      // доступна, комментарий/история не обнаружили заявку и нет нескольких
-      // кандидатов. PREPARED создаётся идемпотентно для обеих legs.
       if(!CTN_OperationPrepare(magic,_Symbol,small_tag,1,expected_small,
                                small_lots,expected_price,small_state) ||
          !CTN_OperationPrepare(magic,_Symbol,big_tag,2,expected_big,
                                big_lots,expected_price,big_state) ||
          small_state!=CTN_OP_PREPARED || big_state!=CTN_OP_PREPARED)
          return false;
-      g_ctn_order_inventory_ambiguous=false;
-      g_ctn_order_intent_unresolved=false;
+      if(!CTN_StoreOrderIntent(magic,_Symbol,small_tag) ||
+         !CTN_StoreOrderIntent(magic,_Symbol,big_tag) || !SaveState())
+         return false;
    }
    else
    {
-      if(!CTN_StoreOrderIntent(magic,_Symbol,small_tag) ||
-         !CTN_StoreOrderIntent(magic,_Symbol,big_tag))
+      // Неполный набор intent/ticket не является разрешением на новую пару.
+      if(!small_intent || !big_intent)
          return false;
+      if(!CTN_OperationPrepare(magic,_Symbol,small_tag,1,expected_small,
+                               small_lots,expected_price,small_state) ||
+         !CTN_OperationPrepare(magic,_Symbol,big_tag,2,expected_big,
+                               big_lots,expected_price,big_state))
+         return false;
+
+      if((small_ticket!=0 &&
+          !CTN_OrderMatchesPlan(small_ticket,_Symbol,magic,expected_small,
+                                expected_price,small_lots)) ||
+         (big_ticket!=0 &&
+          !CTN_OrderMatchesPlan(big_ticket,_Symbol,magic,expected_big,
+                                expected_price,big_lots)))
+         return false;
+
+      // Отсутствующая заявка может быть отправлена только при PREPARED.
+      // SENT/RESULT_UNKNOWN без обнаруженного ticket остаются заблокированными.
+      if((small_ticket==0 && small_state!=CTN_OP_PREPARED) ||
+         (big_ticket==0 && big_state!=CTN_OP_PREPARED))
+         return false;
+
+      // Флаг выставляется только когда comment search не нашёл заявку, а
+      // история доступна. При неоднозначных кандидатах он не выставляется.
+      if(g_ctn_order_intent_unresolved)
+      {
+         g_ctn_order_inventory_ambiguous=false;
+         g_ctn_order_intent_unresolved=false;
+      }
    }
 
-   // Checkpoint с обоими намерениями должен быть подтверждён до первого
-   // OrderSend. После рестарта отправка из этого участка не повторяется.
-   if(!SaveState()) return false;
+   if(small_ticket!=0)
+   {
+      if(small_state==CTN_OP_PREPARED)
+      {
+         if(!CTN_OperationSetState(magic,_Symbol,small_tag,CTN_OP_SENT)) return false;
+         small_state=CTN_OP_SENT;
+      }
+      if(small_state==CTN_OP_SENT || small_state==CTN_OP_RESULT_UNKNOWN)
+         if(!CTN_OperationSetState(magic,_Symbol,small_tag,CTN_OP_SERVER_ACCEPTED))
+            return false;
+   }
+   if(big_ticket!=0)
+   {
+      if(big_state==CTN_OP_PREPARED)
+      {
+         if(!CTN_OperationSetState(magic,_Symbol,big_tag,CTN_OP_SENT)) return false;
+         big_state=CTN_OP_SENT;
+      }
+      if(big_state==CTN_OP_SENT || big_state==CTN_OP_RESULT_UNKNOWN)
+         if(!CTN_OperationSetState(magic,_Symbol,big_tag,CTN_OP_SERVER_ACCEPTED))
+            return false;
+   }
+
+   if(small_ticket!=0 && big_ticket!=0) return true;
 
    if(!CTN_PlaceNextPointPair(trade,_Symbol,magic,generation,
                               from_point,to_point,small_lots,big_lots,true))
       return false;
-   return (CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,small_tag)!=0 &&
-           CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,big_tag)!=0);
+
+   small_ticket=CTN_LoadOrderTicket(magic,_Symbol,small_tag);
+   big_ticket=CTN_LoadOrderTicket(magic,_Symbol,big_tag);
+   if(CTN_HistoryAccessUncertain() || CTN_OrderInventoryAmbiguous() ||
+      small_ticket==0 || big_ticket==0)
+      return false;
+   return (CTN_OrderMatchesPlan(small_ticket,_Symbol,magic,expected_small,
+                               expected_price,small_lots) &&
+           CTN_OrderMatchesPlan(big_ticket,_Symbol,magic,expected_big,
+                                expected_price,big_lots));
 }
 
 // Сверяет сохранённую первоначальную позицию, которая должна пережить
