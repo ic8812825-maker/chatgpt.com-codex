@@ -181,7 +181,7 @@ bool CTN_IdentityCommitCycle(const ulong magic,const string symbol,
                              const ulong cycle_sequence)
 {
    if(cycle_sequence==0 || !CTN_IdentityEnsureScope(magic,symbol) ||
-      cycle_sequence>9007199254740991)
+      cycle_sequence>9007199254740991.0)
       return false;
 
    string counter_key=CTN_IdentityCounterKey(magic,symbol);
@@ -193,50 +193,76 @@ bool CTN_IdentityCommitCycle(const ulong magic,const string symbol,
    double counter=GlobalVariableGet(counter_key);
    double active=GlobalVariableGet(active_key);
    if(!MathIsValidNumber(counter) || !MathIsValidNumber(active) ||
-      counter!=(double)cycle_sequence || active<0.0 ||
-      active!=MathFloor(active))
+      counter<0.0 || counter!=MathFloor(counter) ||
+      active<0.0 || active!=MathFloor(active) ||
+      counter<active)
       return false;
 
-   if(GlobalVariableCheck(pending_key))
+   if(active>=(double)cycle_sequence)
    {
-      ulong pending=0;
-      if(!CTN_IdentityReadInteger(pending_key,pending) ||
-         pending!=cycle_sequence ||
-         (active!=(double)cycle_sequence-1.0 &&
-          active!=(double)cycle_sequence))
-         return false;
-   }
-   else
-   {
-      // Повторный Commit уже опубликованного номера идемпотентен.
-      return (active==(double)cycle_sequence);
+      // Любой уже опубликованный номер остаётся подтверждённым и не меняется.
+      // Если pending относится к следующему номеру, старый Commit не трогает его.
+      if(GlobalVariableCheck(pending_key))
+      {
+         ulong pending=0;
+         if(!CTN_IdentityReadInteger(pending_key,pending))
+            return false;
+         if(pending==cycle_sequence)
+         {
+            if(active!=(double)cycle_sequence ||
+               counter!=(double)cycle_sequence)
+               return false;
+            if(!GlobalVariableDel(pending_key) && GlobalVariableCheck(pending_key))
+               return false;
+            GlobalVariablesFlush();
+            return !GlobalVariableCheck(pending_key);
+         }
+         if((double)pending!=active+1.0 ||
+            (counter!=active && counter!=(double)pending))
+            return false;
+         return true;
+      }
+      return (counter==active);
    }
 
-   if(active==(double)cycle_sequence-1.0)
+   ulong pending=0;
+   if(!GlobalVariableCheck(pending_key) ||
+      !CTN_IdentityReadInteger(pending_key,pending) ||
+      pending!=cycle_sequence ||
+      active!=(double)cycle_sequence-1.0 ||
+      (counter!=(double)cycle_sequence-1.0 &&
+       counter!=(double)cycle_sequence))
+      return false;
+
+   if(counter==(double)cycle_sequence-1.0)
    {
-      if(!GlobalVariableSetOnCondition(active_key,(double)cycle_sequence,active))
+      if(!GlobalVariableSetOnCondition(counter_key,(double)cycle_sequence,counter))
       {
-         double observed=GlobalVariableGet(active_key);
+         double observed=GlobalVariableGet(counter_key);
          if(observed!=(double)cycle_sequence) return false;
       }
       GlobalVariablesFlush();
    }
+
+   if(!GlobalVariableSetOnCondition(active_key,(double)cycle_sequence,active))
+   {
+      double observed=GlobalVariableGet(active_key);
+      if(observed!=(double)cycle_sequence) return false;
+   }
+   GlobalVariablesFlush();
 
    if(!GlobalVariableCheck(active_key) ||
       GlobalVariableGet(active_key)!=(double)cycle_sequence)
       return false;
 
    // Pending удаляется только после подтверждённой публикации Active.
-   if(GlobalVariableCheck(pending_key))
-   {
-      ulong confirmed_pending=0;
-      if(!CTN_IdentityReadInteger(pending_key,confirmed_pending) ||
-         confirmed_pending!=cycle_sequence)
-         return false;
-      if(!GlobalVariableDel(pending_key) && GlobalVariableCheck(pending_key))
-         return false;
-      GlobalVariablesFlush();
-   }
+   if(!GlobalVariableCheck(pending_key) ||
+      !CTN_IdentityReadInteger(pending_key,pending) ||
+      pending!=cycle_sequence)
+      return false;
+   if(!GlobalVariableDel(pending_key) && GlobalVariableCheck(pending_key))
+      return false;
+   GlobalVariablesFlush();
    return !GlobalVariableCheck(pending_key);
 }
 
