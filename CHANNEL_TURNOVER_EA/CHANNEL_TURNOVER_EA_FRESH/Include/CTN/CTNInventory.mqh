@@ -192,6 +192,22 @@ bool CTN_StoreOrderIntent(const ulong magic,const string symbol,const string tag
    return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
 }
 
+
+bool CTN_LegacyInventoryDataExists(const ulong magic,const string symbol)
+{
+   string prefixes[3];
+   prefixes[0]=StringFormat("CTN.O.%I64u.",magic);
+   prefixes[1]=StringFormat("CTN.I.%I64u.",magic);
+   prefixes[2]=StringFormat("CTN.%I64u.%s.order.",magic,symbol);
+   for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+   {
+      string name=GlobalVariableName(i);
+      for(int p=0;p<3;p++)
+         if(StringFind(name,prefixes[p])==0) return true;
+   }
+   return false;
+}
+
 bool CTN_OrderIntentExists(const ulong magic,const string symbol,const string tag)
 {
    string key=CTN_OrderIntentKey(magic,symbol,tag);
