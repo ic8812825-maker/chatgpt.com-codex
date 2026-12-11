@@ -119,8 +119,11 @@ bool CTN_IdentityBeginCycle(const ulong magic,const string symbol,
    if(GlobalVariableCheck(pending_key))
    {
       if(!CTN_IdentityReadInteger(pending_key,pending) ||
-         pending==0 || (double)pending!=(double)active+1.0 ||
-         (counter!=(double)pending-1.0 && counter!=(double)pending))
+         pending==0 ||
+         ((double)pending!=(double)active+1.0 &&
+          (double)pending!=(double)active) ||
+         (counter!=(double)pending-1.0 && counter!=(double)pending) ||
+         ((double)pending==(double)active && counter!=(double)pending))
          return false;
 
       if(counter==(double)pending-1.0)
@@ -248,8 +251,11 @@ bool CTN_IdentityRestoreCycle(const ulong magic,const string symbol,
       double active=GlobalVariableGet(active_key);
       if(!MathIsValidNumber(counter) || !MathIsValidNumber(active) ||
          active<0.0 || active!=MathFloor(active) ||
-         (double)cycle_sequence!=active+1.0 ||
+         ((double)cycle_sequence!=active+1.0 &&
+          (double)cycle_sequence!=active) ||
          (counter!=(double)cycle_sequence-1.0 &&
+          counter!=(double)cycle_sequence) ||
+         (active==(double)cycle_sequence &&
           counter!=(double)cycle_sequence))
          return false;
 
