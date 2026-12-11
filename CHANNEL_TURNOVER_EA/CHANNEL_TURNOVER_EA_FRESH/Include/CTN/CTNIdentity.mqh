@@ -436,6 +436,45 @@ uint CTN_IdentityScopeHash(const ulong magic,const string symbol)
    return CTN_KeyHash(StringFormat("%I64u|%s",magic,symbol));
 }
 
+bool CTN_IdentityHasHistoricalOperationData(const ulong magic,const string symbol)
+{
+   string operation_prefix=StringFormat("CTN.ID.O.%u.",CTN_IdentityScopeHash(magic,symbol));
+   ulong high=(magic>>32),low=(magic & 0xFFFFFFFF);
+   for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+   {
+      string name=GlobalVariableName(i);
+      if(StringFind(name,operation_prefix)==0) return true;
+      if(StringFind(name,"CTN.ID.TR.")!=0 ||
+         StringLen(name)<3 ||
+         StringSubstr(name,StringLen(name)-3)!=".mh")
+         continue;
+      string base=StringSubstr(name,0,StringLen(name)-3);
+      if(!GlobalVariableCheck(base+".ml")) return true;
+      if(GlobalVariableGet(base+".mh")!=(double)high ||
+         GlobalVariableGet(base+".ml")!=(double)low)
+         continue;
+      string length_key=base+".sl";
+      if(!GlobalVariableCheck(length_key)) return true;
+      double length_value=GlobalVariableGet(length_key);
+      if(!MathIsValidNumber(length_value) ||
+         length_value!=(double)StringLen(symbol))
+         continue;
+      bool same_symbol=true;
+      for(int c=0;c<StringLen(symbol);c++)
+      {
+         string char_key=base+".s.c"+IntegerToString(c);
+         if(!GlobalVariableCheck(char_key) ||
+            GlobalVariableGet(char_key)!=(double)StringGetCharacter(symbol,c))
+         {
+            same_symbol=false;
+            break;
+         }
+      }
+      if(same_symbol) return true;
+   }
+   return false;
+}
+
 string CTN_IdentityOperationPrefix(const ulong magic,const string symbol,
                                    const ulong sequence,const int generation,
                                    const string leg_code)
