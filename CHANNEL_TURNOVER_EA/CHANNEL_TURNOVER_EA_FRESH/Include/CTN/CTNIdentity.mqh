@@ -93,48 +93,65 @@ bool CTN_IdentityBeginCycle(const ulong magic,const string symbol,
 
    string counter_key=CTN_IdentityCounterKey(magic,symbol);
    string pending_key=CTN_IdentityPendingKey(magic,symbol);
+   string active_key=CTN_IdentityActiveKey(magic,symbol);
+
    if(!GlobalVariableCheck(counter_key))
    {
       if(GlobalVariableSet(counter_key,0.0)==0) return false;
       GlobalVariablesFlush();
    }
+   if(!GlobalVariableCheck(active_key))
+   {
+      if(GlobalVariableSet(active_key,0.0)==0) return false;
+      GlobalVariablesFlush();
+   }
+
+   double counter=GlobalVariableGet(counter_key);
+   double active=GlobalVariableGet(active_key);
+   if(!MathIsValidNumber(counter) || counter<0.0 ||
+      counter>9007199254740991.0 || counter!=MathFloor(counter) ||
+      !MathIsValidNumber(active) || active<0.0 ||
+      active>9007199254740991.0 || active!=MathFloor(active) ||
+      counter<active)
+      return false;
 
    ulong pending=0;
    if(GlobalVariableCheck(pending_key))
    {
-      if(!CTN_IdentityReadInteger(pending_key,pending)) return false;
-      double counter=GlobalVariableGet(counter_key);
-      if(!MathIsValidNumber(counter) || counter<0.0 ||
-         counter>9007199254740991.0 || counter!=MathFloor(counter))
+      if(!CTN_IdentityReadInteger(pending_key,pending) ||
+         pending==0 || (double)pending!=(double)active+1.0 ||
+         (counter!=(double)pending-1.0 && counter!=(double)pending))
          return false;
-      if(counter==(double)(pending-1))
+
+      if(counter==(double)pending-1.0)
       {
          if(!GlobalVariableSetOnCondition(counter_key,(double)pending,counter))
-            return false;
+         {
+            double observed=GlobalVariableGet(counter_key);
+            if(observed!=(double)pending) return false;
+         }
          GlobalVariablesFlush();
       }
-      else if(counter!=(double)pending) return false;
       cycle_sequence=pending;
    }
    else
    {
-      double counter=GlobalVariableGet(counter_key);
-      if(!MathIsValidNumber(counter) || counter<0.0 ||
-         counter>=9007199254740991.0 || counter!=MathFloor(counter))
+      if(counter!=(double)active ||
+         counter>=9007199254740991.0)
          return false;
-      ulong active_sequence=0;
-      if(GlobalVariableCheck(CTN_IdentityActiveKey(magic,symbol)) &&
-         (!CTN_IdentityReadInteger(CTN_IdentityActiveKey(magic,symbol),active_sequence) ||
-          counter<(double)active_sequence))
-         return false;
+
       ulong candidate=(ulong)counter+1;
       if(!CTN_IdentityWriteValue(pending_key,(double)candidate)) return false;
       GlobalVariablesFlush();
       if(!GlobalVariableCheck(pending_key) ||
          GlobalVariableGet(pending_key)!=(double)candidate)
          return false;
+
       if(!GlobalVariableSetOnCondition(counter_key,(double)candidate,counter))
-         return false;
+      {
+         double observed=GlobalVariableGet(counter_key);
+         if(observed!=(double)candidate) return false;
+      }
       GlobalVariablesFlush();
       cycle_sequence=candidate;
    }
@@ -149,34 +166,63 @@ bool CTN_IdentityBeginCycle(const ulong magic,const string symbol,
 bool CTN_IdentityCommitCycle(const ulong magic,const string symbol,
                              const ulong cycle_sequence)
 {
-   if(cycle_sequence==0 || !CTN_IdentityEnsureScope(magic,symbol)) return false;
+   if(cycle_sequence==0 || !CTN_IdentityEnsureScope(magic,symbol) ||
+      cycle_sequence>9007199254740991)
+      return false;
+
    string counter_key=CTN_IdentityCounterKey(magic,symbol);
    string pending_key=CTN_IdentityPendingKey(magic,symbol);
    string active_key=CTN_IdentityActiveKey(magic,symbol);
-   ulong pending=0;
+   if(!GlobalVariableCheck(counter_key) || !GlobalVariableCheck(active_key))
+      return false;
+
+   double counter=GlobalVariableGet(counter_key);
+   double active=GlobalVariableGet(active_key);
+   if(!MathIsValidNumber(counter) || !MathIsValidNumber(active) ||
+      counter!=(double)cycle_sequence || active<0.0 ||
+      active!=MathFloor(active))
+      return false;
+
    if(GlobalVariableCheck(pending_key))
    {
+      ulong pending=0;
       if(!CTN_IdentityReadInteger(pending_key,pending) ||
          pending!=cycle_sequence ||
-         !GlobalVariableCheck(counter_key) ||
-         GlobalVariableGet(counter_key)!=(double)cycle_sequence)
+         (active!=(double)cycle_sequence-1.0 &&
+          active!=(double)cycle_sequence))
          return false;
    }
    else
    {
-      ulong active=0;
-      if(!CTN_IdentityReadInteger(active_key,active) || active!=cycle_sequence)
-         return false;
-      return true;
+      // Повторный Commit уже опубликованного номера идемпотентен.
+      return (active==(double)cycle_sequence);
    }
 
-   if(!CTN_IdentityWriteValue(active_key,(double)cycle_sequence)) return false;
-   GlobalVariablesFlush();
+   if(active==(double)cycle_sequence-1.0)
+   {
+      if(!GlobalVariableSetOnCondition(active_key,(double)cycle_sequence,active))
+      {
+         double observed=GlobalVariableGet(active_key);
+         if(observed!=(double)cycle_sequence) return false;
+      }
+      GlobalVariablesFlush();
+   }
+
    if(!GlobalVariableCheck(active_key) ||
       GlobalVariableGet(active_key)!=(double)cycle_sequence)
       return false;
-   if(!GlobalVariableDel(pending_key)) return false;
-   GlobalVariablesFlush();
+
+   // Pending удаляется только после подтверждённой публикации Active.
+   if(GlobalVariableCheck(pending_key))
+   {
+      ulong confirmed_pending=0;
+      if(!CTN_IdentityReadInteger(pending_key,confirmed_pending) ||
+         confirmed_pending!=cycle_sequence)
+         return false;
+      if(!GlobalVariableDel(pending_key) && GlobalVariableCheck(pending_key))
+         return false;
+      GlobalVariablesFlush();
+   }
    return !GlobalVariableCheck(pending_key);
 }
 
@@ -188,26 +234,56 @@ bool CTN_IdentityRestoreCycle(const ulong magic,const string symbol,
    cycle_id="";
    if(!CTN_IdentityEnsureScope(magic,symbol)) return false;
 
+   string counter_key=CTN_IdentityCounterKey(magic,symbol);
    string pending_key=CTN_IdentityPendingKey(magic,symbol);
    string active_key=CTN_IdentityActiveKey(magic,symbol);
+
    if(GlobalVariableCheck(pending_key))
    {
-      if(!CTN_IdentityReadInteger(pending_key,cycle_sequence) ||
-         !CTN_IdentityCommitCycle(magic,symbol,cycle_sequence))
+      if(!GlobalVariableCheck(counter_key) || !GlobalVariableCheck(active_key) ||
+         !CTN_IdentityReadInteger(pending_key,cycle_sequence))
+         return false;
+
+      double counter=GlobalVariableGet(counter_key);
+      double active=GlobalVariableGet(active_key);
+      if(!MathIsValidNumber(counter) || !MathIsValidNumber(active) ||
+         active<0.0 || active!=MathFloor(active) ||
+         (double)cycle_sequence!=active+1.0 ||
+         (counter!=(double)cycle_sequence-1.0 &&
+          counter!=(double)cycle_sequence))
+         return false;
+
+      if(counter==(double)cycle_sequence-1.0)
+      {
+         if(!GlobalVariableSetOnCondition(counter_key,(double)cycle_sequence,counter))
+         {
+            double observed=GlobalVariableGet(counter_key);
+            if(observed!=(double)cycle_sequence) return false;
+         }
+         GlobalVariablesFlush();
+      }
+      if(!CTN_IdentityCommitCycle(magic,symbol,cycle_sequence))
          return false;
    }
-   else if(!CTN_IdentityReadInteger(active_key,cycle_sequence))
+   else
    {
-      // Миграция старого checkpoint: ID присваивается уже существующему циклу,
-      // старые Tag и торговые заявки не меняются и не создаются заново.
-      if(!allow_legacy_migration ||
-         !CTN_IdentityBeginCycle(magic,symbol,cycle_sequence,cycle_id) ||
-         !CTN_IdentityCommitCycle(magic,symbol,cycle_sequence))
-         return false;
+      if(!GlobalVariableCheck(active_key) ||
+         !CTN_IdentityReadInteger(active_key,cycle_sequence))
+      {
+         // Старый checkpoint без активной записи допускает миграцию только
+         // при явном разрешении вызывающей стороны.
+         if(!allow_legacy_migration ||
+            !CTN_IdentityBeginCycle(magic,symbol,cycle_sequence,cycle_id) ||
+            !CTN_IdentityCommitCycle(magic,symbol,cycle_sequence))
+            return false;
+      }
+      else
+      {
+         if(!GlobalVariableCheck(counter_key) ||
+            GlobalVariableGet(counter_key)!=(double)cycle_sequence)
+            return false;
+      }
    }
-   if(!GlobalVariableCheck(CTN_IdentityCounterKey(magic,symbol)) ||
-      GlobalVariableGet(CTN_IdentityCounterKey(magic,symbol))<(double)cycle_sequence)
-      return false;
 
    if(cycle_sequence==0) return false;
    cycle_id=StringFormat("C%I64u.%s.%I64u",magic,
@@ -224,10 +300,12 @@ bool CTN_IdentityReadActiveCycle(const ulong magic,const string symbol,
       GlobalVariableCheck(CTN_IdentityPendingKey(magic,symbol)) ||
       !CTN_IdentityReadInteger(CTN_IdentityActiveKey(magic,symbol),cycle_sequence))
       return false;
+
    string counter_key=CTN_IdentityCounterKey(magic,symbol);
    if(!GlobalVariableCheck(counter_key) ||
-      GlobalVariableGet(counter_key)<(double)cycle_sequence)
+      GlobalVariableGet(counter_key)!=(double)cycle_sequence)
       return false;
+
    cycle_id=StringFormat("C%I64u.%s.%I64u",magic,
                          CTN_KeyFingerprint(symbol),cycle_sequence);
    return (cycle_id!="");
@@ -377,28 +455,33 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
       if(!CTN_IdentityEnsureMarker(ticket_prefix,1.0)) return false;
    }
 
-   // Обратная запись обнаруживает попытку связать один Ticket с другой операцией.
+   // Обратная привязка хранит полный Magic и исходный Symbol, а не только хеш.
    string ticket_text=StringFormat("%I64u",ticket);
    string reverse_prefix="CTN.ID.TR."+ticket_text;
    uint scope_hash=CTN_IdentityScopeHash(magic,symbol);
    string reverse_key=reverse_prefix+".v";
-   string fields[4]={"h","q","g","l"};
-   double values[4]={(double)scope_hash,(double)sequence,
-                     (double)generation,(double)leg};
+   string fields[6]={"h","q","g","l","mh","ml"};
+   double values[6]={(double)scope_hash,(double)sequence,
+                     (double)generation,(double)leg,
+                     (double)(magic>>32),(double)(magic & 0xFFFFFFFF)};
    if(GlobalVariableCheck(reverse_key))
    {
-      for(int i=0;i<4;i++)
+      for(int i=0;i<6;i++)
       {
          string key=reverse_prefix+"."+fields[i];
          if(!GlobalVariableCheck(key) || GlobalVariableGet(key)!=values[i])
             return false;
       }
+      if(!CTN_IdentityWriteText(reverse_prefix,"s",symbol))
+         return false;
    }
    else
    {
-      for(int i=0;i<4;i++)
+      for(int i=0;i<6;i++)
          if(!CTN_IdentityWriteValue(reverse_prefix+"."+fields[i],values[i]))
             return false;
+      if(!CTN_IdentityWriteText(reverse_prefix,"s",symbol))
+         return false;
       GlobalVariablesFlush();
       if(!CTN_IdentityEnsureMarker(reverse_key,1.0)) return false;
    }
