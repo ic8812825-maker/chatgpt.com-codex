@@ -119,6 +119,18 @@ bool CTN_InventoryEnsureIdentity(const ulong magic,const string symbol,
       return true;
    }
    if(GlobalVariableCheck(base+".ok")) return false;
+   string ticket_prefix=StringFormat("CTN.O%s.%I64u.%s.",
+                                     CTN_InventoryScopeToken(magic,symbol),sequence,
+                                     CTN_InventoryTagToken(tag));
+   string intent_key=StringFormat("CTN.I%s.%I64u.%s",
+                                  CTN_InventoryScopeToken(magic,symbol),sequence,
+                                  CTN_InventoryTagToken(tag));
+   for(int n=GlobalVariablesTotal()-1;n>=0;--n)
+   {
+      string existing_name=GlobalVariableName(n);
+      if(StringFind(existing_name,ticket_prefix)==0 || existing_name==intent_key)
+         return false;
+   }
    if(!CTN_InventoryWriteImmutable(base+".mh",(double)high) ||
       !CTN_InventoryWriteImmutable(base+".ml",(double)low) ||
       !CTN_InventoryWriteImmutable(base+".sl",(double)StringLen(symbol)) ||
