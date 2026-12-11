@@ -1130,7 +1130,7 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
    ulong small_ticket=CTN_LoadOrderTicket(magic,_Symbol,small_tag);
    ulong big_ticket=CTN_LoadOrderTicket(magic,_Symbol,big_tag);
    if(CTN_HistoryAccessUncertain()) return false;
-   if(CTN_OrderInventoryAmbiguous() && !g_ctn_order_intent_unresolved)
+   if(CTN_OrderInventoryAmbiguous() && (!g_ctn_order_intent_unresolved || g_ctn_order_candidate_ambiguous))
       return false;
 
    double small_lots=CTN_NormalizeVolume(_Symbol,ContinuationLots);
@@ -1179,6 +1179,7 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
             return false;
          g_ctn_order_inventory_ambiguous=false;
          g_ctn_order_intent_unresolved=false;
+         g_ctn_order_candidate_ambiguous=false;
          if(!SaveState()) return false;
       }
       if(!CTN_OperationPrepare(magic,_Symbol,small_tag,1,expected_small,
@@ -1207,6 +1208,7 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
       {
          g_ctn_order_inventory_ambiguous=false;
          g_ctn_order_intent_unresolved=false;
+         g_ctn_order_candidate_ambiguous=false;
       }
    }
 

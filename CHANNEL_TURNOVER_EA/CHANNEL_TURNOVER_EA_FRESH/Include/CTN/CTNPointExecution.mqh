@@ -85,6 +85,7 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
       {
          g_ctn_order_inventory_ambiguous=false;
          g_ctn_order_intent_unresolved=false;
+         g_ctn_order_candidate_ambiguous=false;
       }
       if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SENT))
          return false;
@@ -136,6 +137,7 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
       {
          g_ctn_order_inventory_ambiguous=false;
          g_ctn_order_intent_unresolved=false;
+         g_ctn_order_candidate_ambiguous=false;
       }
       if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SENT))
          return false;

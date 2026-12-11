@@ -6,11 +6,13 @@
 bool g_ctn_history_access_uncertain=false;
 bool g_ctn_order_inventory_ambiguous=false;
 bool g_ctn_order_intent_unresolved=false;
+bool g_ctn_order_candidate_ambiguous=false;
 void CTN_ResetHistoryAccessStatus()
 {
    g_ctn_history_access_uncertain=false;
    g_ctn_order_inventory_ambiguous=false;
    g_ctn_order_intent_unresolved=false;
+   g_ctn_order_candidate_ambiguous=false;
 }
 bool CTN_HistoryAccessUncertain(){ return g_ctn_history_access_uncertain; }
 bool CTN_OrderInventoryAmbiguous(){ return g_ctn_order_inventory_ambiguous; }
@@ -103,6 +105,7 @@ ulong CTN_FindOrderTicketByComment(const ulong magic,const string symbol,
       if(found!=0 && found!=ticket)
       {
          g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
          return 0;
       }
       found=ticket;
@@ -123,6 +126,7 @@ ulong CTN_FindOrderTicketByComment(const ulong magic,const string symbol,
       if(found!=0 && found!=ticket)
       {
          g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
          return 0;
       }
       found=ticket;
@@ -148,6 +152,7 @@ ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag
          if(saved!=0 && saved!=ticket)
          {
             g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
             return 0;
          }
          saved=ticket;
@@ -169,6 +174,7 @@ ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag
             (ulong)OrderGetInteger(ORDER_MAGIC)==magic)
             return saved;
          g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
          return 0;
       }
       if(HistoryOrderSelect(saved))
@@ -177,6 +183,7 @@ ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag
             (ulong)HistoryOrderGetInteger(saved,ORDER_MAGIC)==magic)
             return saved;
          g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
          return 0;
       }
       g_ctn_history_access_uncertain=true;
@@ -194,6 +201,7 @@ ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag
    if(saved!=0 && saved!=observed)
    {
       g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
       return 0;
    }
    if(saved==0 && !CTN_StoreOrderTicket(magic,symbol,tag,observed))
@@ -345,6 +353,7 @@ bool CTN_OrderIsFullyFilled(const ulong order_ticket,const double expected_volum
    if(MathAbs(initial_volume-expected_volume)>tolerance)
    {
       g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
       return false;
    }
 
@@ -355,6 +364,7 @@ bool CTN_OrderIsFullyFilled(const ulong order_ticket,const double expected_volum
       // Исторический ордер помечен FILLED, но сумма фактических входящих
       // сделок не равна требуемому объёму: это противоречие, а не ожидание.
       g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
       return false;
    }
    return true;
