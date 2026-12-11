@@ -120,7 +120,11 @@ ulong CTN_FindOrderTicketByComment(const ulong magic,const string symbol,
       if(HistoryOrderGetString(ticket,ORDER_SYMBOL)!=symbol ||
          (ulong)HistoryOrderGetInteger(ticket,ORDER_MAGIC)!=magic ||
          HistoryOrderGetString(ticket,ORDER_COMMENT)!=comment) continue;
-      if(found!=0 && found!=ticket) return 0;
+      if(found!=0 && found!=ticket)
+      {
+         g_ctn_order_inventory_ambiguous=true;
+         return 0;
+      }
       found=ticket;
    }
    return found;

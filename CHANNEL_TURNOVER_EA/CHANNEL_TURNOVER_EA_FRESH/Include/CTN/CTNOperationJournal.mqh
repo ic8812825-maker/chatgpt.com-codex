@@ -127,7 +127,7 @@ bool CTN_OperationSetState(const ulong magic,const string symbol,
        next_state==CTN_OP_RECONCILED)) allowed=true;
    if(old_state==CTN_OP_PARTIALLY_EXECUTED &&
       (next_state==CTN_OP_EXECUTED || next_state==CTN_OP_CANCELLED ||
-       next_state==CTN_OP_RECONCILED)) allowed=true;
+       next_state==CTN_OP_REJECTED || next_state==CTN_OP_RECONCILED)) allowed=true;
    if(old_state==CTN_OP_REJECTED || old_state==CTN_OP_CANCELLED ||
       old_state==CTN_OP_EXECUTED || old_state==CTN_OP_CONFIRMED)
       if(next_state==CTN_OP_RECONCILED) allowed=true;

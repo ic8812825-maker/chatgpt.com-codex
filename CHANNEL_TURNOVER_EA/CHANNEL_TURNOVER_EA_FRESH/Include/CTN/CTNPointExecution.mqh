@@ -177,13 +177,68 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
    return true;
 }
 
+bool CTN_RefreshPointOperationState(const ulong magic,const string symbol,
+                                      const string tag,const ulong ticket,
+                                      const double expected_volume)
+{
+   if(ticket==0 || expected_volume<=0.0) return false;
+   double filled=CTN_OrderFilledVolume(ticket);
+   if(g_ctn_history_access_uncertain) return false;
+   double step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+
+   if(OrderSelect(ticket))
+   {
+      if(filled>tolerance)
+         return CTN_OperationSetState(magic,symbol,tag,CTN_OP_PARTIALLY_EXECUTED);
+      return true; // Активный остаток ожидает исполнения.
+   }
+
+   if(!HistoryOrderSelect(ticket))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
+   ENUM_ORDER_STATE server_state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(ticket,ORDER_STATE);
+   if(server_state==ORDER_STATE_FILLED)
+   {
+      if(!CTN_OrderIsFullyFilled(ticket,expected_volume,symbol))
+         return false;
+      return CTN_OperationSetState(magic,symbol,tag,CTN_OP_EXECUTED);
+   }
+   if(server_state==ORDER_STATE_CANCELED || server_state==ORDER_STATE_EXPIRED)
+   {
+      if(filled>tolerance &&
+         !CTN_OperationSetState(magic,symbol,tag,CTN_OP_PARTIALLY_EXECUTED))
+         return false;
+      return CTN_OperationSetState(magic,symbol,tag,CTN_OP_CANCELLED);
+   }
+   if(server_state==ORDER_STATE_REJECTED)
+      return CTN_OperationSetState(magic,symbol,tag,CTN_OP_REJECTED);
+   return false;
+}
+
 bool CTN_NextPointPairFullyFilled(const string symbol,const ulong magic,
                                   const int generation,
                                   const double small_lots,const double big_lots)
 {
-   ulong small_ticket=CTN_LoadOrderTicket(magic,symbol,CTN_PointSmallTag(generation));
-   ulong big_ticket=CTN_LoadOrderTicket(magic,symbol,CTN_PointBigTag(generation));
-   if(small_ticket==0 || big_ticket==0) return false;
+   string small_tag=CTN_PointSmallTag(generation);
+   string big_tag=CTN_PointBigTag(generation);
+   ulong small_ticket=CTN_LoadOrderTicket(magic,symbol,small_tag);
+   ulong big_ticket=CTN_LoadOrderTicket(magic,symbol,big_tag);
+   if(small_ticket==0 || big_ticket==0 ||
+      g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
+      return false;
+
+   bool small_state_ok=CTN_RefreshPointOperationState(magic,symbol,small_tag,
+                                                       small_ticket,small_lots);
+   bool big_state_ok=CTN_RefreshPointOperationState(magic,symbol,big_tag,
+                                                     big_ticket,big_lots);
+   if(!small_state_ok || !big_state_ok ||
+      g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
+      return false;
+
+   // Переход разрешён только при полном исполнении ОБЕИХ заявок.
    return (CTN_OrderIsFullyFilled(small_ticket,small_lots,symbol) &&
            CTN_OrderIsFullyFilled(big_ticket,big_lots,symbol));
 }
