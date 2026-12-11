@@ -9,7 +9,14 @@ enum ENUM_CTN_OPERATION_STATE
    CTN_OP_ABSENT=0,
    CTN_OP_PREPARED=1,
    CTN_OP_SENT=2,
-   CTN_OP_CONFIRMED=3
+   CTN_OP_CONFIRMED=3, // Сохранено для совместимости журнала T1
+   CTN_OP_SERVER_ACCEPTED=4,
+   CTN_OP_PARTIALLY_EXECUTED=5,
+   CTN_OP_EXECUTED=6,
+   CTN_OP_REJECTED=7,
+   CTN_OP_CANCELLED=8,
+   CTN_OP_RESULT_UNKNOWN=9,
+   CTN_OP_RECONCILED=10
 };
 
 string CTN_OperationKey(const ulong magic,const string symbol,
@@ -43,7 +50,7 @@ bool CTN_OperationRead(const ulong magic,const string symbol,const string tag,
    double stored_state=GlobalVariableGet(state_key);
    if(!MathIsValidNumber(stored_state) ||
       stored_state!=(double)(int)stored_state ||
-      stored_state<CTN_OP_PREPARED || stored_state>CTN_OP_CONFIRMED)
+      stored_state<CTN_OP_PREPARED || stored_state>CTN_OP_RECONCILED)
       return false;
 
    if(values[0]!=1.0 || values[1]!=(double)kind ||
@@ -95,15 +102,36 @@ bool CTN_OperationPrepare(const ulong magic,const string symbol,const string tag
 bool CTN_OperationSetState(const ulong magic,const string symbol,
                            const string tag,const int next_state)
 {
-   if(next_state<CTN_OP_PREPARED || next_state>CTN_OP_CONFIRMED)
+   if(next_state<CTN_OP_PREPARED || next_state>CTN_OP_RECONCILED)
       return false;
    string key=CTN_OperationKey(magic,symbol,tag,"s");
    if(!GlobalVariableCheck(key)) return false;
    double current=GlobalVariableGet(key);
    if(!MathIsValidNumber(current) || current!=(double)(int)current ||
-      current<CTN_OP_PREPARED || current>CTN_OP_CONFIRMED ||
-      next_state<(int)current)
+      current<CTN_OP_PREPARED || current>CTN_OP_RECONCILED)
       return false;
+
+   int old_state=(int)current;
+   bool allowed=(old_state==(int)next_state);
+   if(old_state==CTN_OP_PREPARED && next_state==CTN_OP_SENT) allowed=true;
+   if(old_state==CTN_OP_SENT &&
+      (next_state==CTN_OP_SERVER_ACCEPTED || next_state==CTN_OP_RESULT_UNKNOWN ||
+       next_state==CTN_OP_REJECTED)) allowed=true;
+   if(old_state==CTN_OP_RESULT_UNKNOWN &&
+      (next_state==CTN_OP_SERVER_ACCEPTED || next_state==CTN_OP_PARTIALLY_EXECUTED ||
+       next_state==CTN_OP_EXECUTED || next_state==CTN_OP_REJECTED ||
+       next_state==CTN_OP_CANCELLED || next_state==CTN_OP_RECONCILED)) allowed=true;
+   if(old_state==CTN_OP_SERVER_ACCEPTED &&
+      (next_state==CTN_OP_PARTIALLY_EXECUTED || next_state==CTN_OP_EXECUTED ||
+       next_state==CTN_OP_CANCELLED || next_state==CTN_OP_REJECTED ||
+       next_state==CTN_OP_RECONCILED)) allowed=true;
+   if(old_state==CTN_OP_PARTIALLY_EXECUTED &&
+      (next_state==CTN_OP_EXECUTED || next_state==CTN_OP_CANCELLED ||
+       next_state==CTN_OP_RECONCILED)) allowed=true;
+   if(old_state==CTN_OP_REJECTED || old_state==CTN_OP_CANCELLED ||
+      old_state==CTN_OP_EXECUTED || old_state==CTN_OP_CONFIRMED)
+      if(next_state==CTN_OP_RECONCILED) allowed=true;
+   if(!allowed) return false;
    if(current==(double)next_state) return true;
    if(GlobalVariableSet(key,(double)next_state)==0) return false;
    GlobalVariablesFlush();

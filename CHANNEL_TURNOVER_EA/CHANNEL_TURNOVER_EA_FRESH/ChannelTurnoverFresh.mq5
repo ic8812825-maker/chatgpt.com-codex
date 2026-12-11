@@ -1158,15 +1158,33 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
    }
 
    ulong magic=CTN_SymbolMagic(StrategyMagic,_Symbol);
-   // Намерение уже существующей пары при отсутствии ticket означает неизвестный
-   // результат предыдущей отправки. Не создавать новую заявку.
-   if(CTN_OrderIntentExists(magic,_Symbol,small_tag) ||
-      CTN_OrderIntentExists(magic,_Symbol,big_tag))
-      return false;
-
-   if(!CTN_StoreOrderIntent(magic,_Symbol,small_tag) ||
-      !CTN_StoreOrderIntent(magic,_Symbol,big_tag))
-      return false;
+   // Если предыдущий запуск остановился после PREPARED, но до SENT,
+   // отсутствие ордера можно сверить и безопасно продолжить. SENT/UNKNOWN
+   // без найденного ticket никогда не разрешают повторную отправку.
+   int small_state=CTN_OP_ABSENT;
+   int big_state=CTN_OP_ABSENT;
+   bool small_journal=CTN_OperationRead(magic,_Symbol,small_tag,1,expected_small,
+                                        small_lots,expected_price,small_state);
+   bool big_journal=CTN_OperationRead(magic,_Symbol,big_tag,2,expected_big,
+                                      big_lots,expected_price,big_state);
+   bool small_intent=CTN_OrderIntentExists(magic,_Symbol,small_tag);
+   bool big_intent=CTN_OrderIntentExists(magic,_Symbol,big_tag);
+   if(small_intent || big_intent)
+   {
+      if(!small_journal || !big_journal ||
+         small_state!=CTN_OP_PREPARED || big_state!=CTN_OP_PREPARED)
+         return false;
+      // История уже была проверена CTN_LoadOrderTicket выше. Сбрасываем
+      // только флаг старого intent-guard для доказанного PREPARED; новые
+      // SENT-записи всё равно будут сохранены до каждого вызова CTrade.
+      g_ctn_order_inventory_ambiguous=false;
+   }
+   else
+   {
+      if(!CTN_StoreOrderIntent(magic,_Symbol,small_tag) ||
+         !CTN_StoreOrderIntent(magic,_Symbol,big_tag))
+         return false;
+   }
 
    // Checkpoint с обоими намерениями должен быть подтверждён до первого
    // OrderSend. После рестарта отправка из этого участка не повторяется.

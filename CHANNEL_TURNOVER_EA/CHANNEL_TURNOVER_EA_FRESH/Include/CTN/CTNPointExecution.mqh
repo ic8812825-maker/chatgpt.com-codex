@@ -55,19 +55,29 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
 
    string small_tag=CTN_PointSmallTag(next_generation);
    string big_tag=CTN_PointBigTag(next_generation);
-   // Наличие tickets проверено вызывающей CTN_EnsurePointPair до создания
-   // намерений. Повторный поиск здесь после pre-commit был бы ошибочным:
-   // CTN_LoadOrderTicket трактует "intent есть, ордер пока не найден" как RECOVERY.
-   if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous) return false;
-
-   // Отправка разрешена только в том вызове, который непосредственно
-   // создал оба намерения и подтвердил их checkpoint до первого запроса.
-   // После рестарта этот transient-флаг отсутствует: повторная отправка запрещена.
-   if(!intents_checkpointed ||
+   // Для каждой заявки отдельная запись журнала. PREPARED публикуется
+   // до SENT; SENT сбрасывается до вызова CTrade. После SENT повтор запрещён.
+   if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous ||
+      !intents_checkpointed ||
       !CTN_OrderIntentExists(magic,symbol,small_tag) ||
       !CTN_OrderIntentExists(magic,symbol,big_tag))
       return false;
 
+   int small_state=CTN_OP_ABSENT;
+   int big_state=CTN_OP_ABSENT;
+   if(!CTN_OperationPrepare(magic,symbol,small_tag,1,small_type,
+                            small_lots,price,small_state) ||
+      !CTN_OperationPrepare(magic,symbol,big_tag,2,big_type,
+                            big_lots,price,big_state))
+      return false;
+
+   // Этот вызов размещает только новые операции PREPARED. Любое более позднее
+   // состояние требует восстановления через CTN_EnsurePointPair.
+   if(small_state!=CTN_OP_PREPARED || big_state!=CTN_OP_PREPARED)
+      return false;
+
+   if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SENT))
+      return false;
    bool small_ok=false;
    if(small_type==ORDER_TYPE_BUY_STOP)
       small_ok=trade.BuyStop(small_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,small_tag);
@@ -75,16 +85,21 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
       small_ok=trade.SellStop(small_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,small_tag);
 
    if(!small_ok || !CTN_TradeResultAccepted(trade) || trade.ResultOrder()==0)
-      return false;
-   ulong small_ticket=trade.ResultOrder();
-   if(!CTN_StoreOrderTicket(magic,symbol,small_tag,small_ticket))
    {
-      // Ticket не сохранён: не оставляем первую заявку без управления.
-      if(!CTN_CancelNewPointOrder(trade,small_ticket))
-         PrintFormat("RECOVERY: не удалось подтвердить отмену STOP ticket=%I64u после ошибки сохранения",small_ticket);
+      CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_RESULT_UNKNOWN);
+      return false;
+   }
+   ulong small_ticket=trade.ResultOrder();
+   if(!CTN_StoreOrderTicket(magic,symbol,small_tag,small_ticket) ||
+      !CTN_OrderMatchesPlan(small_ticket,symbol,magic,small_type,price,small_lots) ||
+      !CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SERVER_ACCEPTED))
+   {
+      CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_RESULT_UNKNOWN);
       return false;
    }
 
+   if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SENT))
+      return false;
    bool big_ok=false;
    if(big_type==ORDER_TYPE_SELL_LIMIT)
       big_ok=trade.SellLimit(big_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,big_tag);
@@ -93,25 +108,17 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
 
    if(!big_ok || !CTN_TradeResultAccepted(trade) || trade.ResultOrder()==0)
    {
-      // Вторая заявка не создана: первая должна быть снята и это должно быть подтверждено.
-      if(!CTN_CancelNewPointOrder(trade,small_ticket))
-         PrintFormat("RECOVERY: STOP ticket=%I64u остался активным/исполненным после отказа LIMIT",small_ticket);
+      CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_RESULT_UNKNOWN);
       return false;
    }
-
    ulong big_ticket=trade.ResultOrder();
-   if(!CTN_StoreOrderTicket(magic,symbol,big_tag,big_ticket))
+   if(!CTN_StoreOrderTicket(magic,symbol,big_tag,big_ticket) ||
+      !CTN_OrderMatchesPlan(big_ticket,symbol,magic,big_type,price,big_lots) ||
+      !CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SERVER_ACCEPTED))
    {
-      // Ошибка учёта второй заявки: отменяем обе и требуем подтверждения обеих отмен.
-      bool big_cancelled=CTN_CancelNewPointOrder(trade,big_ticket);
-      bool small_cancelled=CTN_CancelNewPointOrder(trade,small_ticket);
-      if(!big_cancelled || !small_cancelled)
-         PrintFormat("RECOVERY: неполный откат пары; BIG ticket=%I64u cancelled=%s, SMALL ticket=%I64u cancelled=%s",
-                     big_ticket,(big_cancelled ? "true" : "false"),
-                     small_ticket,(small_cancelled ? "true" : "false"));
+      CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_RESULT_UNKNOWN);
       return false;
    }
-
    return true;
 }
 
