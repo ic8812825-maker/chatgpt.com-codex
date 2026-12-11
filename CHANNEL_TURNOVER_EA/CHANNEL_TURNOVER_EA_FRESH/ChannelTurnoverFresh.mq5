@@ -855,6 +855,12 @@ bool CTN_T1ValidateBuildingInventory()
                                    active_sequence,active_cycle_id) ||
       active_sequence!=g_cycle_identity_sequence)
       return false;
+   CTN_ResetHistoryAccessStatus();
+   if(!HistorySelect(0,TimeCurrent()))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
 
    string tags[6]={TAG_INITIAL_BUY,TAG_INITIAL_SELL,
                    TAG_UP_BUY_STOP,TAG_UP_SELL_LIMIT,
