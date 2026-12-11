@@ -55,8 +55,8 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
 
    string small_tag=CTN_PointSmallTag(next_generation);
    string big_tag=CTN_PointBigTag(next_generation);
-   // Для каждой заявки отдельная запись журнала. PREPARED публикуется
-   // до SENT; SENT сбрасывается до вызова CTrade. После SENT повтор запрещён.
+   // SMALL и BIG обрабатываются независимо. Найденная заявка не отправляется
+   // повторно; отсутствующая может быть отправлена только из PREPARED.
    if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous ||
       !intents_checkpointed ||
       !CTN_OrderIntentExists(magic,symbol,small_tag) ||
@@ -71,53 +71,108 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
                             big_lots,price,big_state))
       return false;
 
-   // Этот вызов размещает только новые операции PREPARED. Любое более позднее
-   // состояние требует восстановления через CTN_EnsurePointPair.
-   if(small_state!=CTN_OP_PREPARED || big_state!=CTN_OP_PREPARED)
+   ulong small_ticket=CTN_LoadOrderTicket(magic,symbol,small_tag);
+   bool small_missing=(small_ticket==0);
+   if(g_ctn_history_access_uncertain || (g_ctn_order_inventory_ambiguous &&
+                                         !g_ctn_order_intent_unresolved))
       return false;
-
-   if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SENT))
-      return false;
-   bool small_ok=false;
-   if(small_type==ORDER_TYPE_BUY_STOP)
-      small_ok=trade.BuyStop(small_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,small_tag);
+   if(small_missing)
+   {
+      if(small_state!=CTN_OP_PREPARED) return false;
+      // CTN_LoadOrderTicket выставляет intent-unresolved только если серверная
+      // инвентаризация доступна, но ticket/comment пока не обнаружены.
+      if(g_ctn_order_intent_unresolved)
+      {
+         g_ctn_order_inventory_ambiguous=false;
+         g_ctn_order_intent_unresolved=false;
+      }
+      if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SENT))
+         return false;
+      bool ok=false;
+      if(small_type==ORDER_TYPE_BUY_STOP)
+         ok=trade.BuyStop(small_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,small_tag);
+      else
+         ok=trade.SellStop(small_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,small_tag);
+      if(!ok || !CTN_TradeResultAccepted(trade) || trade.ResultOrder()==0)
+      {
+         CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_RESULT_UNKNOWN);
+         return false;
+      }
+      small_ticket=trade.ResultOrder();
+      if(!CTN_StoreOrderTicket(magic,symbol,small_tag,small_ticket) ||
+         !CTN_OrderMatchesPlan(small_ticket,symbol,magic,small_type,price,small_lots))
+      {
+         CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_RESULT_UNKNOWN);
+         return false;
+      }
+      if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SERVER_ACCEPTED))
+         return false;
+   }
    else
-      small_ok=trade.SellStop(small_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,small_tag);
-
-   if(!small_ok || !CTN_TradeResultAccepted(trade) || trade.ResultOrder()==0)
    {
-      CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_RESULT_UNKNOWN);
-      return false;
-   }
-   ulong small_ticket=trade.ResultOrder();
-   if(!CTN_StoreOrderTicket(magic,symbol,small_tag,small_ticket) ||
-      !CTN_OrderMatchesPlan(small_ticket,symbol,magic,small_type,price,small_lots) ||
-      !CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SERVER_ACCEPTED))
-   {
-      CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_RESULT_UNKNOWN);
-      return false;
+      if(!CTN_OrderMatchesPlan(small_ticket,symbol,magic,small_type,price,small_lots))
+         return false;
+      if(small_state==CTN_OP_PREPARED)
+      {
+         if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SENT)) return false;
+         small_state=CTN_OP_SENT;
+      }
+      if(small_state==CTN_OP_SENT || small_state==CTN_OP_RESULT_UNKNOWN)
+      {
+         if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SERVER_ACCEPTED))
+            return false;
+      }
    }
 
-   if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SENT))
+   ulong big_ticket=CTN_LoadOrderTicket(magic,symbol,big_tag);
+   bool big_missing=(big_ticket==0);
+   if(g_ctn_history_access_uncertain || (g_ctn_order_inventory_ambiguous &&
+                                         !g_ctn_order_intent_unresolved))
       return false;
-   bool big_ok=false;
-   if(big_type==ORDER_TYPE_SELL_LIMIT)
-      big_ok=trade.SellLimit(big_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,big_tag);
+   if(big_missing)
+   {
+      if(big_state!=CTN_OP_PREPARED) return false;
+      if(g_ctn_order_intent_unresolved)
+      {
+         g_ctn_order_inventory_ambiguous=false;
+         g_ctn_order_intent_unresolved=false;
+      }
+      if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SENT))
+         return false;
+      bool ok=false;
+      if(big_type==ORDER_TYPE_SELL_LIMIT)
+         ok=trade.SellLimit(big_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,big_tag);
+      else
+         ok=trade.BuyLimit(big_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,big_tag);
+      if(!ok || !CTN_TradeResultAccepted(trade) || trade.ResultOrder()==0)
+      {
+         CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_RESULT_UNKNOWN);
+         return false;
+      }
+      big_ticket=trade.ResultOrder();
+      if(!CTN_StoreOrderTicket(magic,symbol,big_tag,big_ticket) ||
+         !CTN_OrderMatchesPlan(big_ticket,symbol,magic,big_type,price,big_lots))
+      {
+         CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_RESULT_UNKNOWN);
+         return false;
+      }
+      if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SERVER_ACCEPTED))
+         return false;
+   }
    else
-      big_ok=trade.BuyLimit(big_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,big_tag);
-
-   if(!big_ok || !CTN_TradeResultAccepted(trade) || trade.ResultOrder()==0)
    {
-      CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_RESULT_UNKNOWN);
-      return false;
-   }
-   ulong big_ticket=trade.ResultOrder();
-   if(!CTN_StoreOrderTicket(magic,symbol,big_tag,big_ticket) ||
-      !CTN_OrderMatchesPlan(big_ticket,symbol,magic,big_type,price,big_lots) ||
-      !CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SERVER_ACCEPTED))
-   {
-      CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_RESULT_UNKNOWN);
-      return false;
+      if(!CTN_OrderMatchesPlan(big_ticket,symbol,magic,big_type,price,big_lots))
+         return false;
+      if(big_state==CTN_OP_PREPARED)
+      {
+         if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SENT)) return false;
+         big_state=CTN_OP_SENT;
+      }
+      if(big_state==CTN_OP_SENT || big_state==CTN_OP_RESULT_UNKNOWN)
+      {
+         if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SERVER_ACCEPTED))
+            return false;
+      }
    }
    return true;
 }

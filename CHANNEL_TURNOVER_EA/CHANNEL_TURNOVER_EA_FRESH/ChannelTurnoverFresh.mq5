@@ -1139,27 +1139,46 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
    ENUM_ORDER_TYPE expected_small=(upward ? ORDER_TYPE_BUY_STOP : ORDER_TYPE_SELL_STOP);
    ENUM_ORDER_TYPE expected_big=(upward ? ORDER_TYPE_SELL_LIMIT : ORDER_TYPE_BUY_LIMIT);
 
-   // После рестарта не принимаем сохранённые tickets только по факту их наличия:
-   // обе заявки должны соответствовать именно текущей геометрии, типам и объёмам.
-   if(small_ticket!=0 || big_ticket!=0)
+   // Каждая leg проверяется независимо: одна восстановленная заявка не
+   // блокирует безопасное продолжение второй, если её журнал доказывает PREPARED.
+   ulong magic=CTN_SymbolMagic(StrategyMagic,_Symbol);
+   if(!CTN_OrderIntentExists(magic,_Symbol,small_tag) ||
+      !CTN_OrderIntentExists(magic,_Symbol,big_tag))
+      return false;
+
+   int small_state=CTN_OP_ABSENT;
+   int big_state=CTN_OP_ABSENT;
+   if(!CTN_OperationPrepare(magic,_Symbol,small_tag,1,expected_small,
+                            small_lots,expected_price,small_state) ||
+      !CTN_OperationPrepare(magic,_Symbol,big_tag,2,expected_big,
+                            big_lots,expected_price,big_state))
+      return false;
+
+   if((small_ticket!=0 &&
+       !CTN_OrderMatchesPlan(small_ticket,_Symbol,magic,expected_small,expected_price,small_lots)) ||
+      (big_ticket!=0 &&
+       !CTN_OrderMatchesPlan(big_ticket,_Symbol,magic,expected_big,expected_price,big_lots)))
    {
-      if(small_ticket==0 || big_ticket==0 ||
-         !CTN_OrderIntentExists(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,small_tag) ||
-         !CTN_OrderIntentExists(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,big_tag))
-         return false;
-      if(!CTN_OrderMatchesPlan(small_ticket,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),
-                               expected_small,expected_price,small_lots) ||
-         !CTN_OrderMatchesPlan(big_ticket,_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),
-                               expected_big,expected_price,big_lots))
-      {
-         PrintFormat("RECOVERY: сохранённая пара поколения %d не соответствует рассчитанной точке/типам/объёмам.",
-                     generation);
-         return false;
-      }
-      return true;
+      PrintFormat("RECOVERY: найденная заявка поколения %d не соответствует типу/цене/объёму плана.",
+                  generation);
+      return false;
    }
 
-   ulong magic=CTN_SymbolMagic(StrategyMagic,_Symbol);
+   if(small_ticket==0 && small_state!=CTN_OP_PREPARED)
+      return false;
+   if(big_ticket==0 && big_state!=CTN_OP_PREPARED)
+      return false;
+
+   if(small_ticket!=0 && (small_state==CTN_OP_SENT || small_state==CTN_OP_RESULT_UNKNOWN))
+      if(!CTN_OperationSetState(magic,_Symbol,small_tag,CTN_OP_SERVER_ACCEPTED))
+         return false;
+   if(big_ticket!=0 && (big_state==CTN_OP_SENT || big_state==CTN_OP_RESULT_UNKNOWN))
+      if(!CTN_OperationSetState(magic,_Symbol,big_tag,CTN_OP_SERVER_ACCEPTED))
+         return false;
+
+   if(small_ticket!=0 && big_ticket!=0)
+      return true;
+
    // Если предыдущий запуск остановился после PREPARED, но до SENT,
    // отсутствие ордера можно сверить и безопасно продолжить. SENT/UNKNOWN
    // без найденного ticket никогда не разрешают повторную отправку.
