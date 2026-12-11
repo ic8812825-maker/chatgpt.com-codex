@@ -18,6 +18,24 @@ bool CTN_IdentityWriteValue(const string key,const double value)
    return (GlobalVariableCheck(key) && GlobalVariableGet(key)==value);
 }
 
+string CTN_IdentityCommittedKey(const ulong magic,const string symbol,
+                                const ulong sequence)
+{
+   return CTN_IdentityScopePrefix(magic,symbol)+".k"+StringFormat("%I64u",sequence);
+}
+
+bool CTN_IdentityEnsureCommittedMarker(const ulong magic,const string symbol,
+                                       const ulong sequence)
+{
+   if(sequence==0 || sequence>9007199254740991.0) return false;
+   string key=CTN_IdentityCommittedKey(magic,symbol,sequence);
+   if(StringLen(key)>63 || !CTN_IdentityWriteValue(key,(double)sequence))
+      return false;
+   GlobalVariablesFlush();
+   return (GlobalVariableCheck(key) &&
+           GlobalVariableGet(key)==(double)sequence);
+}
+
 bool CTN_IdentityEnsureScope(const ulong magic,const string symbol)
 {
    if(magic==0 || symbol=="") return false;
@@ -200,8 +218,8 @@ bool CTN_IdentityCommitCycle(const ulong magic,const string symbol,
 
    if(active>=(double)cycle_sequence)
    {
-      // Любой уже опубликованный номер остаётся подтверждённым и не меняется.
-      // Если pending относится к следующему номеру, старый Commit не трогает его.
+      // Старый номер считается подтверждённым после продвижения Active
+      // только при наличии его собственного неизменяемого commit-маркера.
       if(GlobalVariableCheck(pending_key))
       {
          ulong pending=0;
@@ -212,17 +230,24 @@ bool CTN_IdentityCommitCycle(const ulong magic,const string symbol,
             if(active!=(double)cycle_sequence ||
                counter!=(double)cycle_sequence)
                return false;
+            if(!CTN_IdentityEnsureCommittedMarker(magic,symbol,cycle_sequence))
+               return false;
             if(!GlobalVariableDel(pending_key) && GlobalVariableCheck(pending_key))
                return false;
             GlobalVariablesFlush();
             return !GlobalVariableCheck(pending_key);
          }
          if((double)pending!=active+1.0 ||
-            (counter!=active && counter!=(double)pending))
+            (counter!=active && counter!=(double)pending) ||
+            !GlobalVariableCheck(CTN_IdentityCommittedKey(magic,symbol,cycle_sequence)) ||
+            GlobalVariableGet(CTN_IdentityCommittedKey(magic,symbol,cycle_sequence))!=(double)cycle_sequence)
             return false;
          return true;
       }
-      return (counter==active);
+      if(counter!=active) return false;
+      // Миграция ранее опубликованного Active без исторического маркера.
+      // Для текущего Active его совпадение со счётчиком подтверждает старый Commit.
+      return CTN_IdentityEnsureCommittedMarker(magic,symbol,cycle_sequence);
    }
 
    ulong pending=0;
@@ -252,10 +277,11 @@ bool CTN_IdentityCommitCycle(const ulong magic,const string symbol,
    GlobalVariablesFlush();
 
    if(!GlobalVariableCheck(active_key) ||
-      GlobalVariableGet(active_key)!=(double)cycle_sequence)
+      GlobalVariableGet(active_key)!=(double)cycle_sequence ||
+      !CTN_IdentityEnsureCommittedMarker(magic,symbol,cycle_sequence))
       return false;
 
-   // Pending удаляется только после подтверждённой публикации Active.
+   // Pending удаляется только после подтверждения Active и commit-маркера.
    if(!GlobalVariableCheck(pending_key) ||
       !CTN_IdentityReadInteger(pending_key,pending) ||
       pending!=cycle_sequence)
@@ -333,7 +359,8 @@ bool CTN_IdentityRestoreCycle(const ulong magic,const string symbol,
       else
       {
          if(!GlobalVariableCheck(counter_key) ||
-            GlobalVariableGet(counter_key)!=(double)cycle_sequence)
+            GlobalVariableGet(counter_key)!=(double)cycle_sequence ||
+            !CTN_IdentityEnsureCommittedMarker(magic,symbol,cycle_sequence))
             return false;
       }
    }
@@ -355,8 +382,11 @@ bool CTN_IdentityReadActiveCycle(const ulong magic,const string symbol,
       return false;
 
    string counter_key=CTN_IdentityCounterKey(magic,symbol);
+   string committed_key=CTN_IdentityCommittedKey(magic,symbol,cycle_sequence);
    if(!GlobalVariableCheck(counter_key) ||
-      GlobalVariableGet(counter_key)!=(double)cycle_sequence)
+      GlobalVariableGet(counter_key)!=(double)cycle_sequence ||
+      !GlobalVariableCheck(committed_key) ||
+      GlobalVariableGet(committed_key)!=(double)cycle_sequence)
       return false;
 
    cycle_id=StringFormat("C%I64u.%s.%I64u",magic,
