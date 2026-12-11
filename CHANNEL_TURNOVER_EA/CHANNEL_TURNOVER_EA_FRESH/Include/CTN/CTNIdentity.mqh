@@ -463,8 +463,8 @@ bool CTN_IdentityHasHistoricalOperationData(const ulong magic,const string symbo
       for(int c=0;c<StringLen(symbol);c++)
       {
          string char_key=base+".s.c"+IntegerToString(c);
-         if(!GlobalVariableCheck(char_key) ||
-            GlobalVariableGet(char_key)!=(double)StringGetCharacter(symbol,c))
+         if(!GlobalVariableCheck(char_key)) return true;
+         if(GlobalVariableGet(char_key)!=(double)StringGetCharacter(symbol,c))
          {
             same_symbol=false;
             break;
