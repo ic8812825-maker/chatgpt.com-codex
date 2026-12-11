@@ -55,6 +55,11 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
 
    string small_tag=CTN_PointSmallTag(next_generation);
    string big_tag=CTN_PointBigTag(next_generation);
+   string cycle_id,point_id,pair_id,small_operation_id,big_operation_id;
+   if(!CTN_IdentityEnsurePair(magic,symbol,next_generation,small_tag,big_tag,
+                              cycle_id,point_id,pair_id,
+                              small_operation_id,big_operation_id))
+      return false;
    // SMALL и BIG обрабатываются независимо. Найденная заявка не отправляется
    // повторно; отсутствующая может быть отправлена только из PREPARED.
    if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous ||
@@ -75,6 +80,9 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
    bool small_missing=(small_ticket==0);
    if(g_ctn_history_access_uncertain || (g_ctn_order_inventory_ambiguous &&
                                          !g_ctn_order_intent_unresolved))
+      return false;
+   if(!small_missing &&
+      !CTN_IdentityBindOrderTicket(magic,symbol,next_generation,1,small_tag,small_ticket))
       return false;
    if(small_missing)
    {
@@ -101,6 +109,7 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
       }
       small_ticket=trade.ResultOrder();
       if(!CTN_StoreOrderTicket(magic,symbol,small_tag,small_ticket) ||
+         !CTN_IdentityBindOrderTicket(magic,symbol,next_generation,1,small_tag,small_ticket) ||
          !CTN_OrderMatchesPlan(small_ticket,symbol,magic,small_type,price,small_lots))
       {
          CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_RESULT_UNKNOWN);
@@ -130,6 +139,9 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
    if(g_ctn_history_access_uncertain || (g_ctn_order_inventory_ambiguous &&
                                          !g_ctn_order_intent_unresolved))
       return false;
+   if(!big_missing &&
+      !CTN_IdentityBindOrderTicket(magic,symbol,next_generation,2,big_tag,big_ticket))
+      return false;
    if(big_missing)
    {
       if(big_state!=CTN_OP_PREPARED) return false;
@@ -153,6 +165,7 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
       }
       big_ticket=trade.ResultOrder();
       if(!CTN_StoreOrderTicket(magic,symbol,big_tag,big_ticket) ||
+         !CTN_IdentityBindOrderTicket(magic,symbol,next_generation,2,big_tag,big_ticket) ||
          !CTN_OrderMatchesPlan(big_ticket,symbol,magic,big_type,price,big_lots))
       {
          CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_RESULT_UNKNOWN);

@@ -11,6 +11,7 @@ bool SaveState();
 #include "Include/CTN/CTNInstance.mqh"
 #include "Include/CTN/CTNInventory.mqh"
 #include "Include/CTN/CTNOperationJournal.mqh"
+#include "Include/CTN/CTNIdentity.mqh"
 #include "Include/CTN/CTNPointExecution.mqh"
 #include "Include/CTN/CTNPositionBook.mqh"
 #include "Include/CTN/CTNPointPlanner.mqh"
@@ -908,6 +909,13 @@ bool BuildT1()
       return false;
    }
 
+   ulong cycle_sequence=0;
+   string cycle_id="";
+   if(!CTN_IdentityBeginCycle(InstanceMagic(),_Symbol,cycle_sequence,cycle_id))
+   {
+      Print("T1 остановлена: не удалось зарезервировать устойчивый Cycle ID.");
+      return false;
+   }
    if(!CTN_OperationSessionStart(InstanceMagic(),_Symbol))
    {
       Print("T1 остановлена: не удалось сохранить маркер журнала операций.");
@@ -922,6 +930,12 @@ bool BuildT1()
       Print("T1 остановлена: начальный checkpoint не подтверждён.");
       return false;
    }
+   if(!CTN_IdentityCommitCycle(InstanceMagic(),_Symbol,cycle_sequence))
+   {
+      EnterRecovery("Cycle ID зарезервирован, но публикация после checkpoint не подтверждена");
+      return false;
+   }
+   Print("Cycle ID создан и сохранён: ",cycle_id);
    return ContinueT1Build();
 }
 
@@ -1127,8 +1141,16 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
    string small_tag=CTN_PointSmallTag(generation);
    string big_tag=CTN_PointBigTag(generation);
    ulong magic=CTN_SymbolMagic(StrategyMagic,_Symbol);
+   string cycle_id,point_id,pair_id,small_operation_id,big_operation_id;
+   if(!CTN_IdentityEnsurePair(magic,_Symbol,generation,small_tag,big_tag,
+                              cycle_id,point_id,pair_id,
+                              small_operation_id,big_operation_id))
+      return false;
    ulong small_ticket=CTN_LoadOrderTicket(magic,_Symbol,small_tag);
    ulong big_ticket=CTN_LoadOrderTicket(magic,_Symbol,big_tag);
+   if((small_ticket!=0 && !CTN_IdentityBindOrderTicket(magic,_Symbol,generation,1,small_tag,small_ticket)) ||
+      (big_ticket!=0 && !CTN_IdentityBindOrderTicket(magic,_Symbol,generation,2,big_tag,big_ticket)))
+      return false;
    if(CTN_HistoryAccessUncertain()) return false;
    if(CTN_OrderInventoryAmbiguous() && (!g_ctn_order_intent_unresolved || g_ctn_order_candidate_ambiguous))
       return false;
@@ -1725,8 +1747,17 @@ bool CTN_ValidateSavedPointPair(const int generation,
    if(generation<3 || MathAbs(to_point-from_point)<=0.0) return false;
    string small_tag=CTN_PointSmallTag(generation);
    string big_tag=CTN_PointBigTag(generation);
+   string cycle_id,point_id,pair_id,small_operation_id,big_operation_id;
+   if(!CTN_IdentityEnsurePair(InstanceMagic(),_Symbol,generation,small_tag,big_tag,
+                              cycle_id,point_id,pair_id,
+                              small_operation_id,big_operation_id))
+      return false;
    ulong small=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,small_tag);
    ulong big=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,big_tag);
+   if(small==0 || big==0 ||
+      !CTN_IdentityBindOrderTicket(InstanceMagic(),_Symbol,generation,1,small_tag,small) ||
+      !CTN_IdentityBindOrderTicket(InstanceMagic(),_Symbol,generation,2,big_tag,big))
+      return false;
    if(small==0 || big==0 || small==big ||
       !CTN_OrderIntentExists(InstanceMagic(),_Symbol,small_tag) ||
       !CTN_OrderIntentExists(InstanceMagic(),_Symbol,big_tag))
@@ -2026,6 +2057,21 @@ int OnInit()
       cycle_state=CYCLE_RECOVERY;
       g_checkpoint_loaded=false;
       Print("Checkpoint отсутствует в целостном подтверждённом виде или поколения противоречивы: RECOVERY.");
+   }
+   if(cycle_state!=CYCLE_IDLE)
+   {
+      ulong restored_cycle_sequence=0;
+      string restored_cycle_id="";
+      bool allow_legacy_migration=(cycle_state!=CYCLE_RECOVERY);
+      if(!CTN_IdentityRestoreCycle(InstanceMagic(),_Symbol,allow_legacy_migration,
+                                   restored_cycle_sequence,restored_cycle_id))
+      {
+         cycle_state=CYCLE_RECOVERY;
+         SaveState();
+         Print("Cycle ID отсутствует или повреждён; восстановление остановлено в RECOVERY.");
+      }
+      else
+         Print("Cycle ID восстановлен: ",restored_cycle_id);
    }
 
    // Незавершённая T1 сохраняет состояние BUILDING. Продолжение выполняется
