@@ -7,6 +7,25 @@ bool g_ctn_history_access_uncertain=false;
 bool g_ctn_order_inventory_ambiguous=false;
 bool g_ctn_order_intent_unresolved=false;
 bool g_ctn_order_candidate_ambiguous=false;
+
+// Единый контекст цикла для журналов операций, ticket и order-intent.
+// Контекст задаётся только после проверки checkpoint и Cycle ID.
+ulong g_ctn_cycle_sequence_context=0;
+
+bool CTN_SetCycleSequenceContext(const ulong sequence)
+{
+   if(sequence==0 || sequence>9007199254740991.0) return false;
+   if(g_ctn_cycle_sequence_context!=0 &&
+      g_ctn_cycle_sequence_context!=sequence)
+      return false;
+   g_ctn_cycle_sequence_context=sequence;
+   return true;
+}
+
+ulong CTN_GetCycleSequenceContext()
+{
+   return g_ctn_cycle_sequence_context;
+}
 void CTN_ResetHistoryAccessStatus()
 {
    g_ctn_history_access_uncertain=false;
@@ -52,6 +71,15 @@ string CTN_KeyFingerprint(const string value)
 
 string CTN_OrderTicketPrefix(const ulong magic,const string symbol,const string tag)
 {
+   ulong sequence=CTN_GetCycleSequenceContext();
+   if(sequence==0) return "";
+   string identity=CTN_KeyFingerprint(symbol+"|"+tag);
+   return StringFormat("CTN.O.%I64u.%s.%I64u.",magic,identity,sequence);
+}
+
+string CTN_LegacyScopedOrderTicketPrefix(const ulong magic,const string symbol,
+                                         const string tag)
+{
    string identity=CTN_KeyFingerprint(symbol+"|"+tag);
    return StringFormat("CTN.O.%I64u.%s.",magic,identity);
 }
@@ -63,13 +91,21 @@ string CTN_LegacyOrderTicketPrefix(const ulong magic,const string symbol,const s
 
 string CTN_OrderIntentKey(const ulong magic,const string symbol,const string tag)
 {
+   ulong sequence=CTN_GetCycleSequenceContext();
+   if(sequence==0) return "";
+   return StringFormat("CTN.I.%I64u.%s.%I64u",magic,
+                       CTN_KeyFingerprint(symbol+"|"+tag),sequence);
+}
+
+string CTN_LegacyOrderIntentKey(const ulong magic,const string symbol,const string tag)
+{
    return StringFormat("CTN.I.%I64u.%s",magic,CTN_KeyFingerprint(symbol+"|"+tag));
 }
 
 bool CTN_StoreOrderIntent(const ulong magic,const string symbol,const string tag)
 {
    string key=CTN_OrderIntentKey(magic,symbol,tag);
-   if(StringLen(key)>63 || GlobalVariableSet(key,1.0)==0) return false;
+   if(key=="" || StringLen(key)>63 || GlobalVariableSet(key,1.0)==0) return false;
    GlobalVariablesFlush();
    return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
 }
@@ -77,15 +113,30 @@ bool CTN_StoreOrderIntent(const ulong magic,const string symbol,const string tag
 bool CTN_OrderIntentExists(const ulong magic,const string symbol,const string tag)
 {
    string key=CTN_OrderIntentKey(magic,symbol,tag);
-   return (StringLen(key)<=63 && GlobalVariableCheck(key) &&
-           GlobalVariableGet(key)==1.0);
+   if(key=="" || StringLen(key)>63) return false;
+   if(GlobalVariableCheck(key)) return (GlobalVariableGet(key)==1.0);
+   // Ограниченная миграция старого журнала разрешена только Cycle #1:
+   // старые неразделённые записи не могут подтверждать последующие циклы.
+   if(CTN_GetCycleSequenceContext()==1)
+   {
+      string legacy=CTN_LegacyOrderIntentKey(magic,symbol,tag);
+      if(GlobalVariableCheck(legacy) && GlobalVariableGet(legacy)==1.0)
+      {
+         if(GlobalVariableSet(key,1.0)==0) return false;
+         GlobalVariablesFlush();
+         return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
+      }
+   }
+   return false;
 }
 
 bool CTN_StoreOrderTicket(const ulong magic,const string symbol,
                           const string tag,const ulong ticket)
 {
    if(ticket==0) return false;
-   string key=CTN_OrderTicketPrefix(magic,symbol,tag)+StringFormat("%I64u",ticket);
+   string prefix=CTN_OrderTicketPrefix(magic,symbol,tag);
+   if(prefix=="") return false;
+   string key=prefix+StringFormat("%I64u",ticket);
    if(StringLen(key)>63 || GlobalVariableSet(key,1.0)==0) return false;
    GlobalVariablesFlush();
    return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
@@ -136,10 +187,21 @@ ulong CTN_FindOrderTicketByComment(const ulong magic,const string symbol,
 
 ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag)
 {
-   string prefixes[2]={CTN_OrderTicketPrefix(magic,symbol,tag),
-                       CTN_LegacyOrderTicketPrefix(magic,symbol,tag)};
+   string current_prefix=CTN_OrderTicketPrefix(magic,symbol,tag);
+   if(current_prefix=="") return 0;
+   string prefixes[3];
+   prefixes[0]=current_prefix;
+   prefixes[1]="";
+   prefixes[2]="";
+   int prefix_count=1;
+   bool legacy_saved=false;
+   if(CTN_GetCycleSequenceContext()==1)
+   {
+      prefixes[prefix_count++]=CTN_LegacyScopedOrderTicketPrefix(magic,symbol,tag);
+      prefixes[prefix_count++]=CTN_LegacyOrderTicketPrefix(magic,symbol,tag);
+   }
    ulong saved=0;
-   for(int p=0;p<2;++p)
+   for(int p=0;p<prefix_count;++p)
    {
       int prefix_len=StringLen(prefixes[p]);
       for(int i=GlobalVariablesTotal()-1;i>=0;--i)
@@ -156,6 +218,7 @@ ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag
             return 0;
          }
          saved=ticket;
+         if(p>0) legacy_saved=true;
       }
    }
 
@@ -172,7 +235,11 @@ ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag
       {
          if(OrderGetString(ORDER_SYMBOL)==symbol &&
             (ulong)OrderGetInteger(ORDER_MAGIC)==magic)
+         {
+            if(legacy_saved && !CTN_StoreOrderTicket(magic,symbol,tag,saved))
+               return 0;
             return saved;
+         }
          g_ctn_order_inventory_ambiguous=true;
          g_ctn_order_candidate_ambiguous=true;
          return 0;
@@ -181,7 +248,11 @@ ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag
       {
          if(HistoryOrderGetString(saved,ORDER_SYMBOL)==symbol &&
             (ulong)HistoryOrderGetInteger(saved,ORDER_MAGIC)==magic)
+         {
+            if(legacy_saved && !CTN_StoreOrderTicket(magic,symbol,tag,saved))
+               return 0;
             return saved;
+         }
          g_ctn_order_inventory_ambiguous=true;
          g_ctn_order_candidate_ambiguous=true;
          return 0;
