@@ -455,12 +455,21 @@ bool CTN_OperationSessionExists(const ulong magic,const string symbol)
 
 bool CTN_OperationLegacyDataExists(const ulong magic,const string symbol)
 {
-   string prefix=StringFormat("CTN.J.%I64u.",magic);
+   string legacy_prefix=StringFormat("CTN.J.%I64u.",magic);
+   string scope=CTN_OperationScopeToken(magic,symbol);
+   string current_prefix="CTN.J"+scope+".";
+   string identity_prefix="CTN.JX"+scope+".";
+   string session_prefix="CTN.JS"+scope+".";
+   string session_identity_prefix="CTN.JY"+scope+".";
    for(int i=GlobalVariablesTotal()-1;i>=0;--i)
    {
       string name=GlobalVariableName(i);
-      if(StringFind(name,prefix)!=0) continue;
-      return true;
+      if(StringFind(name,legacy_prefix)==0 ||
+         StringFind(name,current_prefix)==0 ||
+         StringFind(name,identity_prefix)==0 ||
+         StringFind(name,session_prefix)==0 ||
+         StringFind(name,session_identity_prefix)==0)
+         return true;
    }
    return false;
 }
