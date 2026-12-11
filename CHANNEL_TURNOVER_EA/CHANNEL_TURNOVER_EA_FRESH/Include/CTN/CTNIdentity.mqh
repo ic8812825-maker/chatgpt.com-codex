@@ -290,7 +290,10 @@ bool CTN_IdentityRestoreCycle(const ulong magic,const string symbol,
       ulong pending=0;
       if(!CTN_IdentityReadInteger(pending_key,pending) ||
          pending!=checkpoint_cycle_sequence ||
-         ((double)pending!=active+1.0 && (double)pending!=active) ||
+         // При Active>0 разрешается только завершить резервирование того же
+         // самого цикла. Pending следующего номера не является восстановлением.
+         (active>0.0 && (double)pending!=active) ||
+         (active==0.0 && pending!=1) ||
          (counter!=(double)pending-1.0 && counter!=(double)pending) ||
          (active==(double)pending && counter!=(double)pending))
          return false;
