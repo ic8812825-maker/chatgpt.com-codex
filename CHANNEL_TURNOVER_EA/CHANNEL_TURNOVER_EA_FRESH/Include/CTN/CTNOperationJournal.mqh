@@ -113,10 +113,13 @@ bool CTN_OperationSetState(const ulong magic,const string symbol,
 
    int old_state=(int)current;
    bool allowed=(old_state==(int)next_state);
-   if(old_state==CTN_OP_PREPARED && next_state==CTN_OP_SENT) allowed=true;
+   // Старый T1 использует прямое подтверждение CONFIRMED; сохраняем
+   // прежний допустимый переход PREPARED/SENT -> CONFIRMED.
+   if(old_state==CTN_OP_PREPARED &&
+      (next_state==CTN_OP_SENT || next_state==CTN_OP_CONFIRMED)) allowed=true;
    if(old_state==CTN_OP_SENT &&
-      (next_state==CTN_OP_SERVER_ACCEPTED || next_state==CTN_OP_RESULT_UNKNOWN ||
-       next_state==CTN_OP_REJECTED)) allowed=true;
+      (next_state==CTN_OP_CONFIRMED || next_state==CTN_OP_SERVER_ACCEPTED ||
+       next_state==CTN_OP_RESULT_UNKNOWN || next_state==CTN_OP_REJECTED)) allowed=true;
    if(old_state==CTN_OP_RESULT_UNKNOWN &&
       (next_state==CTN_OP_SERVER_ACCEPTED || next_state==CTN_OP_PARTIALLY_EXECUTED ||
        next_state==CTN_OP_EXECUTED || next_state==CTN_OP_REJECTED ||
