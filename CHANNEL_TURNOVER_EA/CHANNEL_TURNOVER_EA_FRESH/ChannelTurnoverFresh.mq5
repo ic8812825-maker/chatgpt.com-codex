@@ -1068,6 +1068,16 @@ bool BuildT1()
    if(cycle_state!=CYCLE_IDLE) return false;
    string active_cycle_key=CTN_IdentityActiveKey(InstanceMagic(),_Symbol);
    string pending_cycle_key=CTN_IdentityPendingKey(InstanceMagic(),_Symbol);
+   string counter_cycle_key=CTN_IdentityCounterKey(InstanceMagic(),_Symbol);
+   if(GlobalVariableCheck(counter_cycle_key))
+   {
+      double counter_value=GlobalVariableGet(counter_cycle_key);
+      if(!MathIsValidNumber(counter_value) || counter_value!=0.0)
+      {
+         Print("Новая T1 запрещена: счётчик Cycle ID уже использовался или повреждён.");
+         return false;
+      }
+   }
    if(GlobalVariableCheck(pending_cycle_key))
    {
       Print("Новая T1 заблокирована: обнаружено незавершённое резервирование Cycle ID; требуется восстановление checkpoint или RECOVERY.");
@@ -2326,8 +2336,15 @@ int OnInit()
    }
    string active_cycle_key=CTN_IdentityActiveKey(InstanceMagic(),_Symbol);
    string pending_cycle_key=CTN_IdentityPendingKey(InstanceMagic(),_Symbol);
+   string counter_cycle_key=CTN_IdentityCounterKey(InstanceMagic(),_Symbol);
    bool active_key_exists=GlobalVariableCheck(active_cycle_key);
    bool pending_exists=GlobalVariableCheck(pending_cycle_key);
+   bool counter_exists=GlobalVariableCheck(counter_cycle_key);
+   double counter_cycle_value=(counter_exists ? GlobalVariableGet(counter_cycle_key) : 0.0);
+   bool counter_value_valid=(MathIsValidNumber(counter_cycle_value) &&
+                             counter_cycle_value>=0.0 &&
+                             counter_cycle_value<=9007199254740991.0 &&
+                             counter_cycle_value==MathFloor(counter_cycle_value));
    double active_cycle_value=0.0;
    bool active_value_valid=true;
    if(active_key_exists)
@@ -2370,6 +2387,8 @@ int OnInit()
       // CYCLE_IDLE допускается только при полном отсутствии старого Active,
       // pending-резервирования, торговых объектов и неразделённого журнала.
       if(!active_value_valid || active_cycle_value>0.0 || pending_exists ||
+         !counter_value_valid ||
+         (counter_exists && counter_cycle_value!=0.0) ||
          HasStrategyExposure() ||
          CTN_OperationLegacyDataExists(InstanceMagic(),_Symbol))
       {
