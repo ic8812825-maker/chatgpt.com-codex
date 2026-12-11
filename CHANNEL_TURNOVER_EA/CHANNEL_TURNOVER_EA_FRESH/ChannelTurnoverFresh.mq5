@@ -984,6 +984,45 @@ bool CTN_T1ValidateBuildingInventory()
       return false;
    return true;
 }
+
+bool CTN_T1ValidateJournalForActiveCycle()
+{
+   if(g_cycle_identity_sequence==0 ||
+      !CTN_SetCycleSequenceContext(g_cycle_identity_sequence) ||
+      !CTN_OperationSessionExists(InstanceMagic(),_Symbol))
+      return false;
+
+   string tags[6]={TAG_INITIAL_BUY,TAG_INITIAL_SELL,
+                   TAG_UP_BUY_STOP,TAG_UP_SELL_LIMIT,
+                   TAG_DN_SELL_STOP,TAG_DN_BUY_LIMIT};
+   ENUM_ORDER_TYPE types[6];
+   types[0]=ORDER_TYPE_BUY;
+   types[1]=ORDER_TYPE_SELL;
+   types[2]=ORDER_TYPE_BUY_STOP;
+   types[3]=ORDER_TYPE_SELL_LIMIT;
+   types[4]=ORDER_TYPE_SELL_STOP;
+   types[5]=ORDER_TYPE_BUY_LIMIT;
+   double lots[6];
+   lots[0]=CTN_NormalizeVolume(_Symbol,InitialBuyLots);
+   lots[1]=CTN_NormalizeVolume(_Symbol,InitialSellLots);
+   lots[2]=CTN_NormalizeVolume(_Symbol,ContinuationLots);
+   lots[3]=CTN_NormalizeVolume(_Symbol,ReversalLots);
+   lots[4]=CTN_NormalizeVolume(_Symbol,ContinuationLots);
+   lots[5]=CTN_NormalizeVolume(_Symbol,ReversalLots);
+   double prices[6]={0.0,0.0,upper_boundary,upper_boundary,
+                     lower_boundary,lower_boundary};
+   for(int i=0;i<6;i++)
+   {
+      int state=CTN_OP_ABSENT;
+      if(!CTN_OperationRecordExists(InstanceMagic(),_Symbol,tags[i]) ||
+         !CTN_OperationRead(InstanceMagic(),_Symbol,tags[i],
+                            (i<2 ? 1 : 2),types[i],lots[i],prices[i],state) ||
+         state!=CTN_OP_CONFIRMED)
+         return false;
+   }
+   return true;
+}
+
 bool ContinueT1Build()
 {
    if(!EnableTrading || cycle_state!=CYCLE_T1_BUILDING) return false;
@@ -2198,7 +2237,10 @@ bool CTN_ValidateRestoredTradingState()
    }
 
    string failure="";
-   if(cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING)
+   if(!CTN_T1ValidateJournalForActiveCycle())
+      failure="T1: Operation Journal/Session не подтверждены для текущего Cycle ID";
+   if(failure=="" &&
+      (cycle_state==CYCLE_T1_ACTIVE || cycle_state==CYCLE_T2_PROCESSING))
    {
       if(!CTN_ValidateInitialLockState() || !CTN_ValidateT1PendingPlan())
          failure="T1: сохранённые позиции и четыре заявки не подтверждены";
