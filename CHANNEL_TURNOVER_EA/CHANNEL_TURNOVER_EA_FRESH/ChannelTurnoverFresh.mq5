@@ -943,6 +943,32 @@ bool CTN_T1ValidateBuildingInventory()
    }
    if(order_count>4) return false;
 
+   // Проверяем историю, чтобы не принять старое исполнение/удаление
+   // за отсутствие операции и не отправить повторный запрос.
+   for(int i=0;i<2;i++)
+   {
+      if(has_object[i]) continue;
+      int deals=HistoryDealsTotal();
+      for(int d=0;d<deals;d++)
+      {
+         ulong deal=HistoryDealGetTicket(d);
+         if(deal==0) continue;
+         if(HistoryDealGetString(deal,DEAL_SYMBOL)==_Symbol &&
+            (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)==InstanceMagic() &&
+            HistoryDealGetString(deal,DEAL_COMMENT)==tags[i])
+            return false;
+      }
+   }
+   for(int i=2;i<6;i++)
+   {
+      if(has_object[i]) continue;
+      ulong historical_ticket=CTN_FindOrderTicketByComment(InstanceMagic(),_Symbol,tags[i]);
+      if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
+         return false;
+      if(historical_ticket!=0 && !OrderSelect(historical_ticket))
+         return false;
+   }
+
    // Запрос со статусом SENT/CONFIRMED без фактического объекта
    // неоднозначен; PREPARED без объекта можно безопасно продолжить.
    for(int i=0;i<6;i++)
