@@ -873,9 +873,12 @@ bool CTN_T1ValidateBuildingInventory()
    bool has_record[6];
    bool has_object[6];
    int states[6];
-   ArrayInitialize(has_record,false);
-   ArrayInitialize(has_object,false);
-   ArrayInitialize(states,CTN_OP_ABSENT);
+   for(int init=0;init<6;init++)
+   {
+      has_record[init]=false;
+      has_object[init]=false;
+      states[init]=CTN_OP_ABSENT;
+   }
 
    bool any_record=false;
    for(int i=0;i<6;i++)
