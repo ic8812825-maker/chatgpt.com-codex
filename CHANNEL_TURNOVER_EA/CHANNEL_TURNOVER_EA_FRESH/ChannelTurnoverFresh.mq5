@@ -1161,9 +1161,26 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
    }
    else
    {
-      // Неполный набор intent/ticket не является разрешением на новую пару.
+      // Если авария произошла при записи двух intent до checkpoint,
+      // ни одна отправка ещё не могла начаться. Завершаем только PREPARED.
       if(!small_intent || !big_intent)
-         return false;
+      {
+         if(small_ticket!=0 || big_ticket!=0)
+            return false; // Потеря intent при уже существующей заявке — RECOVERY.
+         if(!CTN_OperationPrepare(magic,_Symbol,small_tag,1,expected_small,
+                                  small_lots,expected_price,small_state) ||
+            !CTN_OperationPrepare(magic,_Symbol,big_tag,2,expected_big,
+                                  big_lots,expected_price,big_state) ||
+            small_state!=CTN_OP_PREPARED || big_state!=CTN_OP_PREPARED)
+            return false;
+         if(!small_intent && !CTN_StoreOrderIntent(magic,_Symbol,small_tag))
+            return false;
+         if(!big_intent && !CTN_StoreOrderIntent(magic,_Symbol,big_tag))
+            return false;
+         g_ctn_order_inventory_ambiguous=false;
+         g_ctn_order_intent_unresolved=false;
+         if(!SaveState()) return false;
+      }
       if(!CTN_OperationPrepare(magic,_Symbol,small_tag,1,expected_small,
                                small_lots,expected_price,small_state) ||
          !CTN_OperationPrepare(magic,_Symbol,big_tag,2,expected_big,
@@ -1344,13 +1361,13 @@ void ProcessT3()
    double big=CTN_NormalizeVolume(_Symbol,ReversalLots);
    ulong small_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointSmallTag(3));
    ulong big_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointBigTag(3));
+   bool pair_filled=CTN_NextPointPairFullyFilled(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),3,small,big);
    if(CTN_OrderIsTerminalIncomplete(small_ticket) || CTN_OrderIsTerminalIncomplete(big_ticket))
    {
       EnterRecovery("пара T3 завершилась без полного исполнения");
       return;
    }
-   if(!CTN_NextPointPairFullyFilled(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),3,small,big))
-      return;
+   if(!pair_filled) return;
    if(!CTN_CompleteT3Rotation())
    {
       EnterRecovery("на T3 не подтверждена ротация: закрытие прежних BIG/SMALL, сохранение исходной позиции и итоговая тройка");
@@ -1387,13 +1404,13 @@ void ProcessLaterPoints()
 
    ulong small_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointSmallTag(next_generation));
    ulong big_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointBigTag(next_generation));
+   bool pair_filled=CTN_NextPointPairFullyFilled(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),next_generation,small,big);
    if(CTN_OrderIsTerminalIncomplete(small_ticket) || CTN_OrderIsTerminalIncomplete(big_ticket))
    {
       EnterRecovery("пара очередной точки завершилась без полного исполнения");
       return;
    }
-   if(!CTN_NextPointPairFullyFilled(_Symbol,CTN_SymbolMagic(StrategyMagic,_Symbol),next_generation,small,big))
-      return;
+   if(!pair_filled) return;
 
    if(!CTN_ValidateSurvivorRole(cycle_generation))
    {
