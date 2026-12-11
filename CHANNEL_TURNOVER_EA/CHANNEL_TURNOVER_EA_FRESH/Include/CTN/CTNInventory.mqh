@@ -69,12 +69,79 @@ string CTN_KeyFingerprint(const string value)
    return StringFormat("%u.%u",CTN_KeyHash(value),CTN_KeyHashSecondary(value));
 }
 
+string CTN_InventoryScopeToken(const ulong magic,const string symbol)
+{
+   return StringFormat("%08X",CTN_KeyHash(StringFormat("%I64u|%s",magic,symbol)));
+}
+string CTN_InventoryTagToken(const string tag)
+{
+   return StringFormat("%08X",CTN_KeyHash(tag));
+}
+string CTN_InventoryIdentityPrefix(const ulong magic,const string symbol,
+                                   const string tag,const ulong sequence)
+{
+   return StringFormat("CTN.OX%s.%I64u.%s",
+                       CTN_InventoryScopeToken(magic,symbol),sequence,
+                       CTN_InventoryTagToken(tag));
+}
+bool CTN_InventoryWriteImmutable(const string key,const double value)
+{
+   if(StringLen(key)>63 || !MathIsValidNumber(value)) return false;
+   if(GlobalVariableCheck(key)) return (GlobalVariableGet(key)==value);
+   if(GlobalVariableSet(key,value)==0) return false;
+   return (GlobalVariableCheck(key) && GlobalVariableGet(key)==value);
+}
+bool CTN_InventoryEnsureIdentity(const ulong magic,const string symbol,
+                                 const string tag,const ulong sequence)
+{
+   if(sequence==0 || symbol=="" || tag=="" ||
+      StringLen(symbol)>31 || StringLen(tag)>31) return false;
+   string base=CTN_InventoryIdentityPrefix(magic,symbol,tag,sequence);
+   ulong high=(magic>>32),low=(magic & 0xFFFFFFFF);
+   bool sealed=(GlobalVariableCheck(base+".ok") &&
+                GlobalVariableGet(base+".ok")==1.0);
+   if(sealed)
+   {
+      if(!GlobalVariableCheck(base+".mh") || !GlobalVariableCheck(base+".ml") ||
+         !GlobalVariableCheck(base+".sl") || !GlobalVariableCheck(base+".tl") ||
+         GlobalVariableGet(base+".mh")!=(double)high ||
+         GlobalVariableGet(base+".ml")!=(double)low ||
+         GlobalVariableGet(base+".sl")!=(double)StringLen(symbol) ||
+         GlobalVariableGet(base+".tl")!=(double)StringLen(tag)) return false;
+      for(int i=0;i<StringLen(symbol);i++)
+         if(!GlobalVariableCheck(base+".s.c"+IntegerToString(i)) ||
+            GlobalVariableGet(base+".s.c"+IntegerToString(i))!=
+            (double)StringGetCharacter(symbol,i)) return false;
+      for(int i=0;i<StringLen(tag);i++)
+         if(!GlobalVariableCheck(base+".t.c"+IntegerToString(i)) ||
+            GlobalVariableGet(base+".t.c"+IntegerToString(i))!=
+            (double)StringGetCharacter(tag,i)) return false;
+      return true;
+   }
+   if(GlobalVariableCheck(base+".ok")) return false;
+   if(!CTN_InventoryWriteImmutable(base+".mh",(double)high) ||
+      !CTN_InventoryWriteImmutable(base+".ml",(double)low) ||
+      !CTN_InventoryWriteImmutable(base+".sl",(double)StringLen(symbol)) ||
+      !CTN_InventoryWriteImmutable(base+".tl",(double)StringLen(tag))) return false;
+   for(int i=0;i<StringLen(symbol);i++)
+      if(!CTN_InventoryWriteImmutable(base+".s.c"+IntegerToString(i),
+                                      (double)StringGetCharacter(symbol,i))) return false;
+   for(int i=0;i<StringLen(tag);i++)
+      if(!CTN_InventoryWriteImmutable(base+".t.c"+IntegerToString(i),
+                                      (double)StringGetCharacter(tag,i))) return false;
+   GlobalVariablesFlush();
+   if(!CTN_InventoryWriteImmutable(base+".ok",1.0)) return false;
+   GlobalVariablesFlush();
+   return (GlobalVariableCheck(base+".ok") && GlobalVariableGet(base+".ok")==1.0);
+}
+
 string CTN_OrderTicketPrefix(const ulong magic,const string symbol,const string tag)
 {
    ulong sequence=CTN_GetCycleSequenceContext();
    if(sequence==0) return "";
-   string identity=CTN_KeyFingerprint(symbol+"|"+tag);
-   return StringFormat("CTN.O.%I64u.%s.%I64u.",magic,identity,sequence);
+   return StringFormat("CTN.O%s.%I64u.%s.",
+                       CTN_InventoryScopeToken(magic,symbol),sequence,
+                       CTN_InventoryTagToken(tag));
 }
 
 string CTN_LegacyScopedOrderTicketPrefix(const ulong magic,const string symbol,
@@ -93,8 +160,9 @@ string CTN_OrderIntentKey(const ulong magic,const string symbol,const string tag
 {
    ulong sequence=CTN_GetCycleSequenceContext();
    if(sequence==0) return "";
-   return StringFormat("CTN.I.%I64u.%s.%I64u",magic,
-                       CTN_KeyFingerprint(symbol+"|"+tag),sequence);
+   return StringFormat("CTN.I%s.%I64u.%s",
+                       CTN_InventoryScopeToken(magic,symbol),sequence,
+                       CTN_InventoryTagToken(tag));
 }
 
 string CTN_LegacyOrderIntentKey(const ulong magic,const string symbol,const string tag)
@@ -105,7 +173,9 @@ string CTN_LegacyOrderIntentKey(const ulong magic,const string symbol,const stri
 bool CTN_StoreOrderIntent(const ulong magic,const string symbol,const string tag)
 {
    string key=CTN_OrderIntentKey(magic,symbol,tag);
-   if(key=="" || StringLen(key)>63 || GlobalVariableSet(key,1.0)==0) return false;
+   if(key=="" || StringLen(key)>63 ||
+      !CTN_InventoryEnsureIdentity(magic,symbol,tag,CTN_GetCycleSequenceContext()) ||
+      GlobalVariableSet(key,1.0)==0) return false;
    GlobalVariablesFlush();
    return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
 }
@@ -113,7 +183,9 @@ bool CTN_StoreOrderIntent(const ulong magic,const string symbol,const string tag
 bool CTN_OrderIntentExists(const ulong magic,const string symbol,const string tag)
 {
    string key=CTN_OrderIntentKey(magic,symbol,tag);
-   if(key=="" || StringLen(key)>63) return false;
+   if(key=="" || StringLen(key)>63 ||
+      !CTN_InventoryEnsureIdentity(magic,symbol,tag,CTN_GetCycleSequenceContext()))
+      return false;
    if(GlobalVariableCheck(key)) return (GlobalVariableGet(key)==1.0);
    // Ограниченная миграция старого журнала разрешена только Cycle #1:
    // старые неразделённые записи не могут подтверждать последующие циклы.
@@ -137,7 +209,9 @@ bool CTN_StoreOrderTicket(const ulong magic,const string symbol,
    string prefix=CTN_OrderTicketPrefix(magic,symbol,tag);
    if(prefix=="") return false;
    string key=prefix+StringFormat("%I64u",ticket);
-   if(StringLen(key)>63 || GlobalVariableSet(key,1.0)==0) return false;
+   if(StringLen(key)>63 ||
+      !CTN_InventoryEnsureIdentity(magic,symbol,tag,CTN_GetCycleSequenceContext()) ||
+      GlobalVariableSet(key,1.0)==0) return false;
    GlobalVariablesFlush();
    return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
 }
@@ -194,7 +268,9 @@ ulong CTN_FindOrderTicketByComment(const ulong magic,const string symbol,
 ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag)
 {
    string current_prefix=CTN_OrderTicketPrefix(magic,symbol,tag);
-   if(current_prefix=="") return 0;
+   if(current_prefix=="" ||
+      !CTN_InventoryEnsureIdentity(magic,symbol,tag,CTN_GetCycleSequenceContext()))
+      return 0;
    string prefixes[3];
    prefixes[0]=current_prefix;
    prefixes[1]="";
