@@ -1128,7 +1128,9 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
    string big_tag=CTN_PointBigTag(generation);
    ulong small_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,small_tag);
    ulong big_ticket=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,big_tag);
-   if(CTN_HistoryAccessUncertain() || CTN_OrderInventoryAmbiguous()) return false;
+   if(CTN_HistoryAccessUncertain()) return false;
+   if(CTN_OrderInventoryAmbiguous() && !g_ctn_order_intent_unresolved)
+      return false;
 
    double small_lots=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    double big_lots=CTN_NormalizeVolume(_Symbol,ReversalLots);
@@ -1163,21 +1165,23 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
    // без найденного ticket никогда не разрешают повторную отправку.
    int small_state=CTN_OP_ABSENT;
    int big_state=CTN_OP_ABSENT;
-   bool small_journal=CTN_OperationRead(magic,_Symbol,small_tag,1,expected_small,
-                                        small_lots,expected_price,small_state);
-   bool big_journal=CTN_OperationRead(magic,_Symbol,big_tag,2,expected_big,
-                                      big_lots,expected_price,big_state);
    bool small_intent=CTN_OrderIntentExists(magic,_Symbol,small_tag);
    bool big_intent=CTN_OrderIntentExists(magic,_Symbol,big_tag);
    if(small_intent || big_intent)
    {
-      if(!small_journal || !big_journal ||
+      if(!small_intent || !big_intent || !g_ctn_order_intent_unresolved)
+         return false;
+      // Восстановление PREPARED допускается только когда инвентаризация
+      // доступна, комментарий/история не обнаружили заявку и нет нескольких
+      // кандидатов. PREPARED создаётся идемпотентно для обеих legs.
+      if(!CTN_OperationPrepare(magic,_Symbol,small_tag,1,expected_small,
+                               small_lots,expected_price,small_state) ||
+         !CTN_OperationPrepare(magic,_Symbol,big_tag,2,expected_big,
+                               big_lots,expected_price,big_state) ||
          small_state!=CTN_OP_PREPARED || big_state!=CTN_OP_PREPARED)
          return false;
-      // История уже была проверена CTN_LoadOrderTicket выше. Сбрасываем
-      // только флаг старого intent-guard для доказанного PREPARED; новые
-      // SENT-записи всё равно будут сохранены до каждого вызова CTrade.
       g_ctn_order_inventory_ambiguous=false;
+      g_ctn_order_intent_unresolved=false;
    }
    else
    {

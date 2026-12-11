@@ -5,10 +5,12 @@
 // прочитать историю. При неопределённости восстановление ждёт повторной сверки.
 bool g_ctn_history_access_uncertain=false;
 bool g_ctn_order_inventory_ambiguous=false;
+bool g_ctn_order_intent_unresolved=false;
 void CTN_ResetHistoryAccessStatus()
 {
    g_ctn_history_access_uncertain=false;
    g_ctn_order_inventory_ambiguous=false;
+   g_ctn_order_intent_unresolved=false;
 }
 bool CTN_HistoryAccessUncertain(){ return g_ctn_history_access_uncertain; }
 bool CTN_OrderInventoryAmbiguous(){ return g_ctn_order_inventory_ambiguous; }
@@ -179,7 +181,10 @@ ulong CTN_LoadOrderTicket(const ulong magic,const string symbol,const string tag
    if(observed==0)
    {
       if(GlobalVariableCheck(CTN_OrderIntentKey(magic,symbol,tag)))
+      {
          g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_intent_unresolved=true;
+      }
       return 0;
    }
    if(saved!=0 && saved!=observed)
