@@ -154,6 +154,9 @@ bool CTN_IdentityBeginCycle(const ulong magic,const string symbol,
          (counter!=(double)pending-1.0 && counter!=(double)pending) ||
          ((double)pending==(double)active && counter!=(double)pending))
          return false;
+      if(active>0.0 &&
+         !CTN_IdentityEnsureCommittedMarker(magic,symbol,(ulong)active))
+         return false;
 
       if(counter==(double)pending-1.0)
       {
@@ -170,6 +173,9 @@ bool CTN_IdentityBeginCycle(const ulong magic,const string symbol,
    {
       if(counter!=(double)active ||
          counter>=9007199254740991.0)
+         return false;
+      if(active>0.0 &&
+         !CTN_IdentityEnsureCommittedMarker(magic,symbol,(ulong)active))
          return false;
 
       ulong candidate=(ulong)counter+1;
@@ -258,6 +264,9 @@ bool CTN_IdentityCommitCycle(const ulong magic,const string symbol,
       (counter!=(double)cycle_sequence-1.0 &&
        counter!=(double)cycle_sequence))
       return false;
+   if(active>0.0 &&
+      !CTN_IdentityEnsureCommittedMarker(magic,symbol,(ulong)active))
+      return false;
 
    if(counter==(double)cycle_sequence-1.0)
    {
@@ -330,6 +339,9 @@ bool CTN_IdentityRestoreCycle(const ulong magic,const string symbol,
           counter!=(double)cycle_sequence) ||
          (active==(double)cycle_sequence &&
           counter!=(double)cycle_sequence))
+         return false;
+      if(active>0.0 &&
+         !CTN_IdentityEnsureCommittedMarker(magic,symbol,(ulong)active))
          return false;
 
       if(counter==(double)cycle_sequence-1.0)
