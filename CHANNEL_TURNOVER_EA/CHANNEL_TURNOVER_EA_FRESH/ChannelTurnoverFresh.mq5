@@ -1120,9 +1120,10 @@ bool BuildT1()
          return false;
       }
    }
-   if(CTN_OperationLegacyDataExists(InstanceMagic(),_Symbol))
+   if(CTN_OperationLegacyDataExists(InstanceMagic(),_Symbol) ||
+      CTN_LegacyInventoryDataExists(InstanceMagic(),_Symbol))
    {
-      Print("Новая T1 заблокирована: найдены старые записи Operation Journal без подтверждённой изоляции текущего цикла.");
+      Print("Новая T1 заблокирована: найдены старые записи Operation Journal/Ticket/Intent без подтверждённой изоляции текущего цикла.");
       return false;
    }
    if(g_cycle_identity_sequence!=0 || CTN_GetCycleSequenceContext()!=0)
@@ -2416,7 +2417,8 @@ int OnInit()
          !counter_value_valid ||
          (counter_exists && counter_cycle_value!=0.0) ||
          HasStrategyExposure() ||
-         CTN_OperationLegacyDataExists(InstanceMagic(),_Symbol))
+         CTN_OperationLegacyDataExists(InstanceMagic(),_Symbol) ||
+         CTN_LegacyInventoryDataExists(InstanceMagic(),_Symbol))
       {
          if(active_value_valid && active_cycle_value>0.0)
          {
