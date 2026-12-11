@@ -243,8 +243,8 @@ bool CTN_RegistryFingerprint(double &fingerprint_a,double &fingerprint_b)
 {
    ulong magic=CTN_SymbolMagic(StrategyMagic,_Symbol);
    string prefixes[7];
-   prefixes[0]=StringFormat("CTN.O.%I64u.",magic);
-   prefixes[1]=StringFormat("CTN.I.%I64u.",magic);
+   prefixes[0]="CTN.O";
+   prefixes[1]="CTN.I";
    prefixes[2]=StringFormat("CTN.R.%I64u.",magic);
    prefixes[3]=StringFormat("CTN.T.%I64u.",magic);
    prefixes[4]=StringFormat("CTN.L.%I64u.",magic);
