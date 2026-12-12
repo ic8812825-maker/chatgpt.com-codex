@@ -281,6 +281,28 @@ bool CTN_RecoveryClearStateAfterFinancialCompletion(const bool financially_compl
    return true;
 }
 
+bool CTN_RecoveryLogHasCycleStart(const ulong cycle_id)
+{
+   if(!g_ctn_recovery_storage_ready || !FileIsExist(g_ctn_recovery_log_file,FILE_COMMON))
+      return false;
+   int handle=FileOpen(g_ctn_recovery_log_file,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(handle==INVALID_HANDLE) return false;
+   string cycle_token=StringFormat(",%I64u,",cycle_id);
+   bool found=false;
+   while(!FileIsEnding(handle))
+   {
+      string line=FileReadString(handle);
+      if(StringFind(line,"NEW_CYCLE_T1_CONFIRMED")>=0 &&
+         StringFind(line,cycle_token)>=0)
+      {
+         found=true;
+         break;
+      }
+   }
+   FileClose(handle);
+   return found;
+}
+
 bool CTN_RecoveryBeginConfirmedCycle(const ulong magic,const string symbol,
                                      const ulong cycle_id,const ulong checkpoint_sequence,
                                      const int state,const int direction,const double t1,
@@ -290,6 +312,11 @@ bool CTN_RecoveryBeginConfirmedCycle(const ulong magic,const string symbol,
    if(state!=2 || cycle_id==0 || checkpoint_sequence==0 ||
       !g_ctn_recovery_storage_ready || g_ctn_recovery_storage_corrupt)
       return false;
+
+   // Повторный вызов после рестарта идемпотентен: уже записанная отметка
+   // подтверждённого запуска не приводит к повторной очистке нового журнала.
+   if(CTN_RecoveryLogHasCycleStart(cycle_id))
+      return true;
 
    // Старый журнал и старый state очищаются только после подтверждения всех 6 заявок/позиций T1.
    if(FileIsExist(g_ctn_recovery_state_file,FILE_COMMON) &&

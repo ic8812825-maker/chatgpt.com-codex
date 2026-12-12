@@ -2585,6 +2585,21 @@ int OnInit()
    if(!CTN_ValidateRestoredTradingState() && g_restore_waiting_for_history)
       Print("EA остаётся в ожидании сверки истории; любые торговые действия заблокированы.");
 
+   // Закрывает аварийное окно между сохранением CYCLE_T1_ACTIVE и записью
+   // маркера нового журнала: повторный вызов безопасен и не очищает уже начатый лог.
+   if(cycle_state==CYCLE_T1_ACTIVE && g_checkpoint_loaded &&
+      !CTN_RecoveryLogHasCycleStart(g_cycle_identity_sequence))
+   {
+      if(!CTN_RecoveryBeginConfirmedCycle(InstanceMagic(),_Symbol,
+                                          g_cycle_identity_sequence,
+                                          (ulong)g_checkpoint_sequence,(int)cycle_state,
+                                          (int)first_boundary,cycle_t1,cycle_generation,
+                                          previous_point,latest_point,target_point))
+         EnterRecovery("не удалось восстановить отметку подтверждённого запуска T1 и новый журнал");
+   }
+
+   CTN_RecoveryLogEvent("EA_INITIALIZED",g_cycle_identity_sequence,
+                        (int)cycle_state,"EA initialization and local recovery checks completed.");
    CTN_CreateManualStartButton();
    PrintFormat("CHANNEL TURNOVER EA загружен. Символ=%s, Magic=%I64u; цикл изолирован для этого окна. Торговля разрешается только при EnableTrading=true. Новая T1 запускается только вручную.",
                _Symbol,InstanceMagic());
