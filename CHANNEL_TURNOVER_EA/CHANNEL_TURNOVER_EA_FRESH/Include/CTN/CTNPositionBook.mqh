@@ -105,6 +105,82 @@ int CTN_CountStrategyPositions(const string symbol,const ulong magic)
    return count;
 }
 
+// Читает единственный identifier для роли T1 текущего Cycle ID.
+// Несколько различных identifiers для одной роли означают неоднозначность.
+ulong CTN_LoadT1PositionRoleIdentifier(const ulong magic,const string symbol,
+                                       const string role)
+{
+   ulong sequence=CTN_GetCycleSequenceContext();
+   if(sequence==0 || role=="") return 0;
+   string identity=CTN_KeyFingerprint(StringFormat("%I64u|%s|%I64u|1|%s",
+                                                    magic,symbol,sequence,role));
+   string prefix=StringFormat("CTN.R.%s.%s.",
+                              CTN_InventoryScopeToken(magic,symbol),identity);
+   ulong found=0;
+   int prefix_len=StringLen(prefix);
+   for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+   {
+      string name=GlobalVariableName(i);
+      if(StringFind(name,prefix)!=0) continue;
+      string suffix=StringSubstr(name,prefix_len);
+      long parsed=StringToInteger(suffix);
+      if(parsed<=0) return 0;
+      ulong id=(ulong)parsed;
+      if(found!=0 && found!=id) return 0;
+      found=id;
+   }
+   return found;
+}
+
+// Сохраняет неизменяемые POSITION_IDENTIFIER двух исходных ног T1.
+// Повторная регистрация разрешена только для тех же самых identifiers;
+// конфликт или неоднозначность существующего реестра блокирует цикл.
+bool CTN_RegisterT1PositionBook(const string symbol,const ulong magic,
+                                const string buy_comment,const string sell_comment,
+                                const double expected_buy_volume,
+                                const double expected_sell_volume,
+                                const double volume_step)
+{
+   if(symbol=="" || magic==0 || buy_comment=="" || sell_comment=="" ||
+      buy_comment==sell_comment || CTN_GetCycleSequenceContext()==0 ||
+      CTN_CountStrategyPositions(symbol,magic)!=2)
+      return false;
+
+   ulong buy_ticket=CTN_FindPositionByComment(symbol,magic,buy_comment);
+   ulong sell_ticket=CTN_FindPositionByComment(symbol,magic,sell_comment);
+   if(buy_ticket==0 || sell_ticket==0 || buy_ticket==sell_ticket ||
+      !PositionSelectByTicket(buy_ticket))
+      return false;
+
+   ulong buy_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+   double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
+   if(buy_id==0 || PositionGetString(POSITION_COMMENT)!=buy_comment ||
+      (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)!=POSITION_TYPE_BUY ||
+      MathAbs(PositionGetDouble(POSITION_VOLUME)-expected_buy_volume)>tolerance ||
+      !PositionSelectByTicket(sell_ticket))
+      return false;
+
+   ulong sell_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+   if(sell_id==0 || sell_id==buy_id ||
+      PositionGetString(POSITION_COMMENT)!=sell_comment ||
+      (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)!=POSITION_TYPE_SELL ||
+      MathAbs(PositionGetDouble(POSITION_VOLUME)-expected_sell_volume)>tolerance)
+      return false;
+
+   ulong saved_buy=CTN_LoadT1PositionRoleIdentifier(magic,symbol,"T1_BUY");
+   ulong saved_sell=CTN_LoadT1PositionRoleIdentifier(magic,symbol,"T1_SELL");
+   if((saved_buy!=0 && saved_buy!=buy_id) ||
+      (saved_sell!=0 && saved_sell!=sell_id))
+      return false;
+
+   if(!CTN_StorePositionRole(magic,symbol,1,"T1_BUY",buy_id) ||
+      !CTN_StorePositionRole(magic,symbol,1,"T1_SELL",sell_id))
+      return false;
+
+   return (CTN_LoadT1PositionRoleIdentifier(magic,symbol,"T1_BUY")==buy_id &&
+           CTN_LoadT1PositionRoleIdentifier(magic,symbol,"T1_SELL")==sell_id);
+}
+
 bool CTN_RegisterT2PositionBook(const string symbol,const ulong magic,
                                const string survivor_comment,
                                const ulong selected_big_order,
