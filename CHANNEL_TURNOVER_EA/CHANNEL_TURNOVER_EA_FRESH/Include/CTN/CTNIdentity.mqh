@@ -16,6 +16,8 @@ string CTN_IdentityPendingKey(const ulong magic,const string symbol);
 string CTN_IdentityActiveKey(const ulong magic,const string symbol);
 bool CTN_IdentityReadActiveCycle(const ulong magic,const string symbol,
                                  ulong &cycle_sequence,string &cycle_id);
+bool CTN_IdentityValidateCompletedMarker(const ulong magic,const string symbol,
+                                         const ulong sequence);
 
 bool CTN_IdentityWriteValue(const string key,const double value)
 {
