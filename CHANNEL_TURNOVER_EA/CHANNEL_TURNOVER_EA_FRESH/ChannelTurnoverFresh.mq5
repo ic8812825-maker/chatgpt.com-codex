@@ -2329,6 +2329,36 @@ bool CTN_ValidateRestoredTradingState()
       Print("Восстановление ожидает доступности торговой истории/соединения; торговые действия запрещены.");
       return false;
    }
+
+   // До проверки отдельных поколений восстанавливаем полный состав позиций
+   // Cycle ID из истории открывающих сделок и сверяем его с живыми позициями.
+   CTN_FINANCIAL_STATE cycle_financial_state;
+   if(!CTN_FinancialReadState(InstanceMagic(),_Symbol,
+                              g_cycle_identity_sequence,cycle_financial_state))
+   {
+      EnterRecovery("финансовая эпоха текущего Cycle ID не читается при восстановлении книги позиций");
+      return false;
+   }
+   ulong cycle_position_ids[];
+   ulong cycle_opening_orders[];
+   int cycle_position_count=0;
+   if(!CTN_CollectCyclePositionInventory(_Symbol,InstanceMagic(),
+                                         cycle_financial_state.cycle_start,
+                                         cycle_position_ids,cycle_opening_orders,
+                                         cycle_position_count))
+   {
+      if(CTN_HistoryAccessUncertain())
+      {
+         g_restore_waiting_for_history=true;
+         Print("Восстановление полного реестра позиций ожидает доступности истории; торговые действия запрещены.");
+         return false;
+      }
+      EnterRecovery("полный реестр POSITION_IDENTIFIER цикла противоречит истории или открытым позициям");
+      return false;
+   }
+   PrintFormat("Полный реестр цикла восстановлен: %d уникальных POSITION_IDENTIFIER.",
+               cycle_position_count);
+
    if(cycle_state==CYCLE_T1_BUILDING)
    {
       if(!CTN_T1ValidateBuildingInventory())
