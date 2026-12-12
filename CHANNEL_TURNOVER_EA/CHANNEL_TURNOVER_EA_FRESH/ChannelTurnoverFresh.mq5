@@ -2532,6 +2532,32 @@ bool CTN_BackfillCyclePositionIndexFromRoles()
       if(key=="" || !GlobalVariableCheck(key) || GlobalVariableGet(key)!=1.0)
          return false;
    }
+
+   // Индекс должен в точности совпадать с множеством ID из обязательных ролей:
+   // лишняя/чужая запись CTN.PX не должна попасть в финансовую историю цикла.
+   string prefix=StringFormat("CTN.PX.%s.%I64u.",
+                              CTN_InventoryScopeToken(magic,_Symbol),
+                              CTN_GetCycleSequenceContext());
+   int indexed_count=0;
+   int prefix_len=StringLen(prefix);
+   for(int gv=GlobalVariablesTotal()-1;gv>=0;--gv)
+   {
+      string key=GlobalVariableName(gv);
+      if(StringFind(key,prefix)!=0) continue;
+      string suffix=StringSubstr(key,prefix_len);
+      long parsed=StringToInteger(suffix);
+      if(parsed<=0) return false;
+      ulong indexed_id=(ulong)parsed;
+      if(StringFormat("%I64u",indexed_id)!=suffix ||
+         GlobalVariableGet(key)!=1.0)
+         return false;
+      bool role_id_found=false;
+      for(int i=0;i<ArraySize(ids);i++)
+         if(ids[i]==indexed_id) { role_id_found=true; break; }
+      if(!role_id_found) return false;
+      indexed_count++;
+   }
+   if(indexed_count!=ArraySize(ids)) return false;
    return true;
 }
 
