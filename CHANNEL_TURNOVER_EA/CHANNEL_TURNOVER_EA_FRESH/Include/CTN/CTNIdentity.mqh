@@ -214,14 +214,21 @@ bool CTN_IdentityReleaseCompletedCycle(const ulong magic,const string symbol,
    string pending_key=CTN_IdentityPendingKey(magic,symbol);
    if(GlobalVariableCheck(pending_key) ||
       !GlobalVariableCheck(counter_key) || !GlobalVariableCheck(active_key) ||
-      GlobalVariableGet(counter_key)!=(double)sequence ||
-      GlobalVariableGet(active_key)!=(double)sequence)
+      GlobalVariableGet(counter_key)!=(double)sequence)
       return false;
-   if(!GlobalVariableSetOnCondition(active_key,0.0,(double)sequence))
+   double active=GlobalVariableGet(active_key);
+   // Идемпотентность нужна для аварийного окна после успешного release:
+   // Active уже равен нулю, но completed marker и counter остаются неизменными.
+   if(active==(double)sequence)
    {
-      if(!GlobalVariableCheck(active_key) || GlobalVariableGet(active_key)!=0.0)
-         return false;
+      if(!GlobalVariableSetOnCondition(active_key,0.0,(double)sequence))
+      {
+         if(!GlobalVariableCheck(active_key) || GlobalVariableGet(active_key)!=0.0)
+            return false;
+      }
    }
+   else if(active!=0.0)
+      return false;
    GlobalVariablesFlush();
    return GlobalVariableCheck(active_key) &&
           GlobalVariableGet(active_key)==0.0 &&
