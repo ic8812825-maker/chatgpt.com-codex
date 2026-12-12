@@ -82,9 +82,13 @@ ulong CTN_SinglePositionIdentifierForOrder(const ulong order_ticket)
       if(entry!=DEAL_ENTRY_IN) continue;
 
       ulong id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
-      if(id==0) continue;
+      if(id==0 || (found!=0 && found!=id))
+      {
+         g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
+         return 0;
+      }
       if(found==0) found=id;
-      else if(found!=id) return 0;
    }
    return found;
 }
