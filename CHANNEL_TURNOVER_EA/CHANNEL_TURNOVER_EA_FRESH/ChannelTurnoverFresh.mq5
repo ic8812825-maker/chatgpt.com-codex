@@ -3087,10 +3087,11 @@ int OnInit()
 // Read-only preflight перед финансовым close-out. Здесь доказывается,
 // что точная книга позиций и все известные поколения ордеров согласованы.
 // Торговые запросы на этом этапе намеренно не отправляются.
-bool CTN_PreflightFinancialCloseout(int &position_count,int &pending_count)
+bool CTN_PreflightFinancialCloseout(ulong &position_ids[],
+                                      ulong &pending_tickets[])
 {
-   position_count=0;
-   pending_count=0;
+   ArrayResize(position_ids,0);
+   ArrayResize(pending_tickets,0);
    if(!CTN_FinancialLedgerTargetReached(InstanceMagic(),_Symbol,
                                        g_cycle_identity_sequence))
       return false;
@@ -3101,8 +3102,8 @@ bool CTN_PreflightFinancialCloseout(int &position_count,int &pending_count)
    if(first_boundary!=BOUNDARY_UP && first_boundary!=BOUNDARY_DOWN)
       return false;
 
-   ulong position_ids[];
    ulong opening_orders[];
+   int position_count=0;
    if(!CTN_CollectCyclePositionInventoryExact(_Symbol,InstanceMagic(),
                                                position_ids,opening_orders,
                                                position_count))
@@ -3163,7 +3164,6 @@ bool CTN_PreflightFinancialCloseout(int &position_count,int &pending_count)
    if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
       return false;
 
-   // Любой активный ордер стратегии обязан быть известен по T1 или поколению.
    for(int order_index=OrdersTotal()-1;order_index>=0;--order_index)
    {
       ulong ticket=OrderGetTicket(order_index);
@@ -3175,13 +3175,214 @@ bool CTN_PreflightFinancialCloseout(int &position_count,int &pending_count)
       for(int j=0;j<ArraySize(known_tickets);j++)
          if(known_tickets[j]==ticket) { known=true; break; }
       if(!known) return false;
-      pending_count++;
+      int n=ArraySize(pending_tickets);
+      if(ArrayResize(pending_tickets,n+1)!=n+1) return false;
+      pending_tickets[n]=ticket;
    }
    if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
       return false;
 
    return CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"S",0,
                                               "STARTED",(int)cycle_state,0);
+}
+
+// Отменяет один известный pending. После INTENT повторное удаление разрешено
+// только пока ордер активен; итоговая фаза определяется исключительно историей.
+bool CTN_CloseoutCancelPending(const ulong ticket,
+                               const ulong &position_ids[])
+{
+   if(ticket==0) return false;
+   string phase="";
+   uint previous_retcode=0;
+   bool found=false;
+   if(!CTN_RecoveryCloseoutFindOperation(g_cycle_identity_sequence,"P",ticket,
+                                         phase,previous_retcode,found))
+      return false;
+
+   if(found && phase!="INTENT" && phase!="CANCELLED" &&
+      phase!="FILLED_OR_PARTIAL")
+      return false;
+
+   if(OrderSelect(ticket))
+   {
+      if(found && phase!="INTENT") return false;
+      if(!found &&
+         !CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"P",ticket,
+                                              "INTENT",(int)cycle_state,0))
+         return false;
+      // OrderDelete не открывает рискованную позицию; после любого ответа
+      // обязательна повторная проверка активного ордера и серверной истории.
+      trade.OrderDelete(ticket);
+      if(OrderSelect(ticket)) return false;
+   }
+
+   if(!HistoryOrderSelect(ticket))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
+   ENUM_ORDER_STATE order_state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(ticket,ORDER_STATE);
+   double filled=CTN_OrderFilledVolume(ticket);
+   if(g_ctn_history_access_uncertain || !MathIsValidNumber(filled) || filled<0.0)
+      return false;
+
+   string final_phase="";
+   double volume_step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
+   if(order_state==ORDER_STATE_CANCELED)
+   {
+      if(filled>tolerance)
+      {
+         ulong position_id=CTN_SinglePositionIdentifierForOrder(ticket);
+         bool indexed=false;
+         for(int i=0;i<ArraySize(position_ids);i++)
+            if(position_ids[i]==position_id && position_id!=0)
+               indexed=true;
+         if(!indexed || g_ctn_order_inventory_ambiguous) return false;
+         final_phase="FILLED_OR_PARTIAL";
+      }
+      else
+         final_phase="CANCELLED";
+   }
+   else if(order_state==ORDER_STATE_FILLED)
+   {
+      ulong position_id=CTN_SinglePositionIdentifierForOrder(ticket);
+      bool indexed=false;
+      for(int i=0;i<ArraySize(position_ids);i++)
+         if(position_ids[i]==position_id && position_id!=0)
+            indexed=true;
+      if(!indexed || g_ctn_order_inventory_ambiguous) return false;
+      final_phase="FILLED_OR_PARTIAL";
+   }
+   else
+      return false; // EXPIRED/REJECTED/неизвестное состояние не подменяем отменой.
+
+   if(found && phase==final_phase) return true;
+   if(found && phase!="INTENT") return false;
+   uint retcode=trade.ResultRetcode();
+   return CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"P",ticket,
+                                              final_phase,(int)cycle_state,retcode);
+}
+
+// Закрывает или сверяет одну позицию по полным объёмам её deal history.
+bool CTN_CloseoutClosePosition(const ulong position_id)
+{
+   if(position_id==0) return false;
+   double entry_volume=0.0,exit_volume=0.0;
+   if(!CTN_PositionIdentifierDealVolumes(_Symbol,InstanceMagic(),position_id,
+                                         entry_volume,exit_volume))
+      return false;
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   double remaining=entry_volume-exit_volume;
+   if(remaining< -tolerance) return false;
+
+   string phase="";
+   uint previous_retcode=0;
+   bool found=false;
+   if(!CTN_RecoveryCloseoutFindOperation(g_cycle_identity_sequence,"X",position_id,
+                                         phase,previous_retcode,found))
+      return false;
+   if(found && phase!="INTENT" && phase!="CLOSED" && phase!="ALREADY_CLOSED")
+      return false;
+
+   ulong ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),position_id);
+   if(ticket==0)
+   {
+      if(remaining>tolerance) return false;
+      if(found)
+         return (phase=="CLOSED" || phase=="ALREADY_CLOSED");
+      if(!CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",position_id,
+                                              "INTENT",(int)cycle_state,0))
+         return false;
+      return CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",position_id,
+                                                 "ALREADY_CLOSED",(int)cycle_state,0);
+   }
+
+   if(found && phase!="INTENT") return false;
+   if(!PositionSelectByTicket(ticket) ||
+      PositionGetString(POSITION_SYMBOL)!=_Symbol ||
+      (ulong)PositionGetInteger(POSITION_MAGIC)!=InstanceMagic() ||
+      remaining<=tolerance ||
+      MathAbs(PositionGetDouble(POSITION_VOLUME)-remaining)>tolerance)
+      return false;
+
+   if(!found &&
+      !CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",position_id,
+                                           "INTENT",(int)cycle_state,0))
+      return false;
+
+   if(!CTN_CloseIdentifier(trade,_Symbol,InstanceMagic(),position_id,
+                           cycle_generation,remaining))
+      return false;
+   if(CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),position_id)!=0)
+      return false;
+
+   if(!CTN_PositionIdentifierDealVolumes(_Symbol,InstanceMagic(),position_id,
+                                         entry_volume,exit_volume) ||
+      MathAbs(entry_volume-exit_volume)>tolerance)
+      return false;
+   return CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",position_id,
+                                              "CLOSED",(int)cycle_state,
+                                              trade.ResultRetcode());
+}
+
+// Выполняет только финансовый close-out. Очистка recovery-файлов и освобождение
+// Active Cycle ID здесь запрещены: это отдельный этап после сверки identity.
+bool CTN_ProcessFinancialCloseout()
+{
+   ulong position_ids[];
+   ulong pending_tickets[];
+   if(!CTN_PreflightFinancialCloseout(position_ids,pending_tickets))
+      return false;
+
+   for(int i=0;i<ArraySize(pending_tickets);i++)
+      if(!CTN_CloseoutCancelPending(pending_tickets[i],position_ids))
+         return false;
+
+   // После отмены заявок сверяем все идентификаторы заново: fills не должны
+   // появиться между исходной инвентаризацией и закрытием позиций.
+   ulong verified_positions[];
+   ulong verified_pending[];
+   if(!CTN_PreflightFinancialCloseout(verified_positions,verified_pending) ||
+      ArraySize(verified_pending)!=0 ||
+      ArraySize(verified_positions)!=ArraySize(position_ids))
+      return false;
+   for(int i=0;i<ArraySize(position_ids);i++)
+   {
+      bool found=false;
+      for(int j=0;j<ArraySize(verified_positions);j++)
+         if(position_ids[i]==verified_positions[j]) { found=true; break; }
+      if(!found) return false;
+   }
+
+   for(int i=0;i<ArraySize(verified_positions);i++)
+      if(!CTN_CloseoutClosePosition(verified_positions[i]))
+         return false;
+
+   if(CTN_CountStrategyPositions(_Symbol,InstanceMagic())!=0)
+      return false;
+   if(OrdersTotal()>0)
+   {
+      for(int i=OrdersTotal()-1;i>=0;--i)
+      {
+         ulong ticket=OrderGetTicket(i);
+         if(ticket!=0 && OrderGetString(ORDER_SYMBOL)==_Symbol &&
+            (ulong)OrderGetInteger(ORDER_MAGIC)==InstanceMagic())
+            return false;
+      }
+   }
+
+   double accumulated=0.0,target=0.0;
+   if(!CTN_FinancialLedgerRefresh(InstanceMagic(),_Symbol,
+                                  g_cycle_identity_sequence,accumulated,target) ||
+      accumulated<target ||
+      !CTN_FinancialLedgerTargetReached(InstanceMagic(),_Symbol,
+                                        g_cycle_identity_sequence))
+      return false;
+
+   return CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"S",0,
+                                              "TRADING_FLAT",(int)cycle_state,0);
 }
 
 void OnTick()
@@ -3233,18 +3434,15 @@ void OnTick()
       if(CTN_FinancialLedgerTargetReached(InstanceMagic(),_Symbol,
                                              g_cycle_identity_sequence))
       {
-         int closeout_positions=0;
-         int closeout_pending=0;
-         if(!CTN_PreflightFinancialCloseout(closeout_positions,closeout_pending))
+         if(!CTN_ProcessFinancialCloseout())
          {
             if(CTN_HistoryAccessUncertain())
                g_restore_waiting_for_history=true;
             else
-               EnterRecovery("предварительная инвентаризация финансового close-out не подтверждена");
+               EnterRecovery("финансовый close-out не подтверждён: отмена, закрытие или историческая сверка неоднозначны");
             return;
          }
-         PrintFormat("Финансовый close-out подготовлен: позиций=%d, активных pending=%d.",
-                     closeout_positions,closeout_pending);
+         Print("Финансовый close-out подтверждён: позиции и pending отсутствуют; Active Cycle ID и recovery-state пока сохранены.");
          return;
       }
       if(accumulated>=target)
@@ -3256,18 +3454,15 @@ void OnTick()
             EnterRecovery("достижение финансовой цели обнаружено, но его устойчивое сохранение не подтверждено");
             return;
          }
-         int closeout_positions=0;
-         int closeout_pending=0;
-         if(!CTN_PreflightFinancialCloseout(closeout_positions,closeout_pending))
+         if(!CTN_ProcessFinancialCloseout())
          {
             if(CTN_HistoryAccessUncertain())
                g_restore_waiting_for_history=true;
             else
-               EnterRecovery("предварительная инвентаризация финансового close-out не подтверждена");
+               EnterRecovery("финансовый close-out не подтверждён: отмена, закрытие или историческая сверка неоднозначны");
             return;
          }
-         PrintFormat("Финансовый close-out подготовлен: позиций=%d, активных pending=%d.",
-                     closeout_positions,closeout_pending);
+         Print("Финансовый close-out подтверждён: позиции и pending отсутствуют; Active Cycle ID и recovery-state пока сохранены.");
          return; // Не продолжаем торговую стратегию после фиксации финансовой цели.
       }
    }
