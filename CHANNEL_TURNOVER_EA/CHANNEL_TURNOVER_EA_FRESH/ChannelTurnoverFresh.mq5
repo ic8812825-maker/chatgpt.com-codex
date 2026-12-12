@@ -13,6 +13,7 @@ bool SaveState();
 #include "Include/CTN/CTNOperationJournal.mqh"
 #include "Include/CTN/CTNIdentity.mqh"
 #include "Include/CTN/CTNRecoveryManager.mqh"
+#include "Include/CTN/CTNFinancialLedger.mqh"
 #include "Include/CTN/CTNPointExecution.mqh"
 #include "Include/CTN/CTNPositionBook.mqh"
 #include "Include/CTN/CTNPointPlanner.mqh"
@@ -1291,6 +1292,13 @@ bool BuildT1()
       EnterRecovery("Cycle ID зарезервирован, но публикация после checkpoint не подтверждена");
       return false;
    }
+   // Финансовая эпоха фиксируется после Commit Cycle ID, но до первого
+   // торгового запроса. Для уже активного цикла новая эпоха не создаётся.
+   if(!CTN_FinancialLedgerBegin(InstanceMagic(),_Symbol,cycle_sequence))
+   {
+      EnterRecovery("не удалось надёжно зафиксировать начало финансового цикла до торговых запросов");
+      return false;
+   }
    // Session Start публикуется только после checkpoint и Commit того же Cycle ID.
    if(!CTN_OperationSessionStart(InstanceMagic(),_Symbol))
    {
@@ -1470,6 +1478,15 @@ void ProcessT2()
    if(MathAbs(losing_exit_volume-losing_expected)>exit_tolerance)
    {
       EnterRecovery("история не подтверждает полный выход исходного объёма убыточной позиции T2");
+      return;
+   }
+
+   // Фиксируем L по фактическим закрывающим сделкам исходной позиции.
+   // Ready-маркер ledger публикуется последним после сохранения всех полей.
+   if(!CTN_FinancialLedgerFixInitialLoss(InstanceMagic(),_Symbol,
+                                         g_cycle_identity_sequence,losing_id))
+   {
+      EnterRecovery("первоначальный реализованный убыток T2 не удалось однозначно зафиксировать в финансовом ledger");
       return;
    }
 
@@ -2586,6 +2603,17 @@ int OnInit()
       }
    }
 
+   // Для любого восстановленного активного цикла начало финансовой эпохи
+   // должно существовать заранее. Отсутствие ledger не исправляется датой запуска.
+   if(cycle_state!=CYCLE_IDLE && cycle_state!=CYCLE_RECOVERY &&
+      !CTN_FinancialLedgerValidateCycle(InstanceMagic(),_Symbol,g_cycle_identity_sequence))
+   {
+      cycle_state=CYCLE_RECOVERY;
+      Print("Финансовый ledger отсутствует или не соответствует активному Cycle ID: RECOVERY.");
+      CTN_RecoveryLogEvent("FINANCIAL_LEDGER_MISSING",g_cycle_identity_sequence,
+                           (int)cycle_state,"Active cycle has no valid persisted financial start.");
+   }
+
    // Восстановление BUILDING допускается только после совпадения sequence
    // в checkpoint и Identity; все операции далее сверяются по этому контексту.
 
@@ -2674,6 +2702,16 @@ void OnTick()
    ProcessT2();
    if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return; }
    if(CTN_OrderInventoryAmbiguous()) { EnterRecovery("неоднозначное соответствие ticket отложенного ордера"); return; }
+   if(cycle_state>=CYCLE_T2_ACTIVE && cycle_state!=CYCLE_RECOVERY)
+   {
+      double accumulated=0.0,target=0.0;
+      if(!CTN_FinancialLedgerRefresh(InstanceMagic(),_Symbol,
+                                    g_cycle_identity_sequence,accumulated,target))
+      {
+         EnterRecovery("финансовая история цикла неоднозначна или ledger не подтверждён");
+         return;
+      }
+   }
    if(cycle_state==CYCLE_T2_ACTIVE) PrepareT3();
    if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return; }
    if(CTN_OrderInventoryAmbiguous()) { EnterRecovery("неоднозначное соответствие ticket отложенного ордера"); return; }
