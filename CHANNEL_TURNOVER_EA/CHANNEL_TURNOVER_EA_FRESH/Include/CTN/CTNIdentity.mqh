@@ -476,7 +476,7 @@ bool CTN_IdentityCommitCycle(const ulong magic,const string symbol,
         (active==0.0 &&
          (counter==(double)cycle_sequence-1.0 ||
           counter==(double)cycle_sequence) &&
-         CTN_IdentityValidateCounterHistory(magic,symbol,cycle_sequence-1)))
+         CTN_IdentityValidateCounterHistory(magic,symbol,cycle_sequence-1))))
       return false;
    if(active>0.0 &&
       !CTN_IdentityEnsureCommittedMarker(magic,symbol,(ulong)active))
