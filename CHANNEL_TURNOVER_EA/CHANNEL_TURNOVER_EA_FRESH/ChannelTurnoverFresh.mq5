@@ -2210,9 +2210,10 @@ bool CTN_ValidateCyclePointOrderInventory(const ulong &position_ids[],
    // В истории должны присутствовать ровно два исходных T1 identifiers
    // и по два новых identifiers на каждое завершённое поколение начиная с T2.
    // Это обнаруживает orphan opening orders/positions вне ожидаемых ролей.
+   // Базовый исторический состав: две исходные позиции T1 и по две
+   // подтверждённые позиции на каждое завершённое поколение. Частичные fills
+   // следующей пары добавят identifiers ниже, по одному на каждый ордер.
    int expected_position_count=2*completed_generation;
-   if(position_count!=expected_position_count)
-      return false;
 
    // T1 остаётся частью истории всего цикла: выбранная пара обязана быть
    // полностью исполнена, противоположная — подтверждённо отменена без fills.
@@ -2298,6 +2299,8 @@ bool CTN_ValidateCyclePointOrderInventory(const ulong &position_ids[],
 
          if(filled>tolerance)
          {
+            if(generation>completed_generation)
+               expected_position_count++;
             if(position_id==0) return false;
             int inventory_index=-1;
             for(int k=0;k<position_count;k++)
@@ -2320,6 +2323,10 @@ bool CTN_ValidateCyclePointOrderInventory(const ulong &position_ids[],
             return false;
       }
    }
+   // Следующая незавершённая пара может иметь 0, 1 или 2 исполненных ордера.
+   // Исторический список identifiers должен точно отражать эти fills.
+   if(position_count!=expected_position_count)
+      return false;
    return true;
 }
 
