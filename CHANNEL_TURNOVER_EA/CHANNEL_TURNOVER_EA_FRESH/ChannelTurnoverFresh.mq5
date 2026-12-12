@@ -2917,12 +2917,27 @@ int OnInit()
                                    (identity_active==0.0 || identity_active==identity_counter) &&
                                    !GlobalVariableCheck(identity_pending_key));
       ulong completion_sequence=(ulong)(identity_active>0.0 ? identity_active : identity_counter);
+      bool completion_history_valid=false;
+      if(identity_numbers_valid)
+      {
+         ulong history_through=(ulong)(identity_active>0.0 ? identity_active-1.0 : identity_counter);
+         completion_history_valid=CTN_IdentityValidateCounterHistory(
+                                      InstanceMagic(),_Symbol,history_through);
+         // При уже опубликованном marker проверяем также текущий sequence.
+         // Если Active ещё занят, отсутствие только текущего marker является
+         // допустимым аварийным окном после FINANCIAL_CYCLE_COMPLETED.
+         if(completion_history_valid &&
+            (identity_active==0.0 ||
+             CTN_IdentityValidateCompletedMarker(InstanceMagic(),_Symbol,
+                                                  completion_sequence)))
+            completion_history_valid=CTN_IdentityValidateCounterHistory(
+                                         InstanceMagic(),_Symbol,
+                                         (ulong)identity_counter);
+      }
       bool snapshot_sequence_matches=(!g_ctn_recovery_snapshot.present ||
                                       (g_ctn_recovery_snapshot.valid &&
                                        g_ctn_recovery_snapshot.cycle_id==completion_sequence));
-      if(identity_numbers_valid &&
-         CTN_IdentityValidateCounterHistory(InstanceMagic(),_Symbol,
-                                            (ulong)identity_counter) &&
+      if(identity_numbers_valid && completion_history_valid &&
          completion_sequence>0 && snapshot_sequence_matches &&
          CTN_IdentityValidateCommittedMarker(InstanceMagic(),_Symbol,completion_sequence) &&
          CTN_FinancialLedgerTargetReached(InstanceMagic(),_Symbol,completion_sequence) &&
