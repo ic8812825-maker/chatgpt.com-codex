@@ -2660,7 +2660,10 @@ bool CTN_ValidateRestoredTradingState()
    // Во время незавершённого T1/T2 часть fills ещё не получила role-binding.
    // Эти два переходных состояния сверяются по истории и журналу операций;
    // после подтверждения полного набора ролей используется только CTN.PX.
-   if(cycle_state==CYCLE_T1_BUILDING || cycle_state==CYCLE_T2_PROCESSING)
+   bool t2_roles_committed=(cycle_state==CYCLE_T2_PROCESSING &&
+                                CTN_PositionRoleRegistryPresent(InstanceMagic(),_Symbol,2));
+   if(cycle_state==CYCLE_T1_BUILDING ||
+      (cycle_state==CYCLE_T2_PROCESSING && !t2_roles_committed))
       cycle_inventory_valid=CTN_CollectCyclePositionInventory(_Symbol,InstanceMagic(),
                                                               cycle_financial_state.cycle_start,
                                                               cycle_position_ids,cycle_opening_orders,
