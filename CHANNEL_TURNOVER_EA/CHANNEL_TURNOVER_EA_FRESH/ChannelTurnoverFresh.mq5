@@ -2468,6 +2468,36 @@ int OnInit()
       g_checkpoint_loaded=false;
       Print("Checkpoint отсутствует в целостном подтверждённом виде или поколения противоречивы: RECOVERY.");
    }
+
+   // Если терминальный checkpoint отсутствует, но независимый файл состояния
+   // целостен и привязан к этому счёту/символу/Magic, восстанавливаем из него
+   // high-level состояние. Далее обязательна полная сверка Identity, журнала,
+   // позиций, ордеров и истории; до неё торговые действия запрещены.
+   if(recovery_storage_loaded && g_ctn_recovery_snapshot.present &&
+      g_ctn_recovery_snapshot.valid && !g_checkpoint_corrupt &&
+      g_checkpoint_sequence==0)
+   {
+      cycle_state=(ENUM_CYCLE_STATE)g_ctn_recovery_snapshot.state;
+      first_boundary=(ENUM_FIRST_BOUNDARY)g_ctn_recovery_snapshot.direction;
+      cycle_t1=g_ctn_recovery_snapshot.t1;
+      cycle_generation=g_ctn_recovery_snapshot.generation;
+      previous_point=g_ctn_recovery_snapshot.previous_point;
+      latest_point=g_ctn_recovery_snapshot.latest_point;
+      target_point=g_ctn_recovery_snapshot.target_point;
+      g_cycle_identity_sequence=g_ctn_recovery_snapshot.cycle_id;
+      g_checkpoint_sequence=g_ctn_recovery_snapshot.checkpoint_sequence;
+      g_checkpoint_active_slot=-1;
+      g_checkpoint_loaded=true;
+      g_checkpoint_registry_unsealed=true;
+      g_checkpoint_registry_mismatch=true;
+      if(cycle_t1>0.0 && ChannelStep>0.0)
+      {
+         upper_boundary=CTN_NormalizePrice(_Symbol,cycle_t1+ChannelStep);
+         lower_boundary=CTN_NormalizePrice(_Symbol,cycle_t1-ChannelStep);
+      }
+      Print("High-level состояние цикла восстановлено из CTN_Recovery_State; требуется полная сверка брокерских реестров.");
+   }
+
    if(!recovery_storage_loaded)
    {
       cycle_state=CYCLE_RECOVERY;
