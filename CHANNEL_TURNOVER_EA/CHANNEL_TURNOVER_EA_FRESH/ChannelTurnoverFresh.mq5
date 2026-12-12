@@ -244,21 +244,29 @@ string CheckpointSlotKey(const int slot,const string field)
 bool CTN_RegistryFingerprint(double &fingerprint_a,double &fingerprint_b)
 {
    ulong magic=CTN_SymbolMagic(StrategyMagic,_Symbol);
-   string prefixes[7];
+   ulong cycle_sequence=CTN_GetCycleSequenceContext();
+   string prefixes[8];
    prefixes[0]="CTN.O";
    prefixes[1]="CTN.I";
    prefixes[2]=StringFormat("CTN.R.%I64u.",magic);
-   prefixes[3]=StringFormat("CTN.T.%I64u.",magic);
+   prefixes[3]=StringFormat("CTN.T.%I64u.",magic); // Исторический ключ Cycle #1.
    prefixes[4]=StringFormat("CTN.L.%I64u.",magic);
    prefixes[5]=StringFormat("CTN.X.%I64u.",magic);
    prefixes[6]=StringFormat("CTN.%I64u.",magic);
+   prefixes[7]="";
+   if(cycle_sequence>1)
+   {
+      uint scope=CTN_KeyHash(StringFormat("%I64u|%s|%I64u",
+                                          magic,_Symbol,cycle_sequence));
+      prefixes[7]=StringFormat("CTN.T.%08X.%I64u.",scope,cycle_sequence);
+   }
 
    uint hash_a=0,hash_b=0,count=0;
    for(int i=0;i<GlobalVariablesTotal();i++)
    {
       string name=GlobalVariableName(i);
       bool belongs=false;
-      for(int p=0;p<7;p++)
+      for(int p=0;p<8;p++)
       {
          if(StringFind(name,prefixes[p])==0) { belongs=true; break; }
       }
