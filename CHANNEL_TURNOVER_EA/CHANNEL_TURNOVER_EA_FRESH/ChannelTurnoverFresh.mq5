@@ -2459,6 +2459,79 @@ bool CTN_ValidatePersistedStateFields()
 // Сверяет все уже зафиксированные логические роли завершённых поколений
 // с историческим реестром текущего Cycle ID. Не требует ролей поколения,
 // которое ещё строится и может иметь частичные fills.
+// Идемпотентный backfill перечислимого индекса для активных циклов,
+// созданных до появления CTN.PX. Источник — подтверждённые role-bindings.
+// Временная граница cycle_start сохраняется до отдельной проверки exact collector.
+bool CTN_BackfillCyclePositionIndexFromRoles()
+{
+   if(cycle_state==CYCLE_IDLE || cycle_state==CYCLE_RECOVERY ||
+      cycle_state==CYCLE_T1_BUILDING)
+      return false;
+
+   ulong magic=InstanceMagic();
+   ulong t1_buy=CTN_LoadT1PositionRoleIdentifier(magic,_Symbol,"T1_BUY");
+   ulong t1_sell=CTN_LoadT1PositionRoleIdentifier(magic,_Symbol,"T1_SELL");
+   if(t1_buy==0 || t1_sell==0 || t1_buy==t1_sell)
+      return false;
+
+   ulong ids[];
+   if(ArrayResize(ids,2)!=2) return false;
+   ids[0]=t1_buy;
+   ids[1]=t1_sell;
+
+   int completed_generation=0;
+   if(cycle_state==CYCLE_T2_ACTIVE || cycle_state==CYCLE_T3_WAITING)
+      completed_generation=2;
+   else if(cycle_state==CYCLE_POINTS_WAITING)
+      completed_generation=cycle_generation;
+
+   for(int generation=2;generation<=completed_generation;generation++)
+   {
+      ulong survivor=CTN_LoadPositionRoleIdentifier(magic,_Symbol,generation,"INITIAL_SURVIVOR");
+      ulong big=CTN_LoadPositionRoleIdentifier(magic,_Symbol,generation,"BIG");
+      ulong small=CTN_LoadPositionRoleIdentifier(magic,_Symbol,generation,"SMALL");
+      if(survivor==0 || big==0 || small==0 ||
+         survivor==big || survivor==small || big==small)
+         return false;
+      if(generation==2 &&
+         survivor!=(first_boundary==BOUNDARY_UP ? t1_buy : t1_sell))
+         return false;
+      if(generation>2)
+      {
+         ulong previous_survivor=CTN_LoadPositionRoleIdentifier(magic,_Symbol,
+                                                                generation-1,"INITIAL_SURVIVOR");
+         if(previous_survivor==0 || survivor!=previous_survivor)
+            return false;
+      }
+
+      ulong generation_ids[3]={survivor,big,small};
+      for(int role_index=0;role_index<3;role_index++)
+      {
+         bool already_listed=false;
+         for(int j=0;j<ArraySize(ids);j++)
+            if(ids[j]==generation_ids[role_index]) { already_listed=true; break; }
+         if(!already_listed)
+         {
+            int old_size=ArraySize(ids);
+            if(ArrayResize(ids,old_size+1)!=old_size+1) return false;
+            ids[old_size]=generation_ids[role_index];
+         }
+      }
+   }
+
+   // Сначала собран и проверен весь набор обязательных ролей. Запись
+   // выполняется идемпотентно: повторный запуск дополняет частичный backfill.
+   for(int i=0;i<ArraySize(ids);i++)
+   {
+      if(!CTN_StoreCyclePositionIndex(magic,_Symbol,ids[i]))
+         return false;
+      string key=CTN_CyclePositionIndexKey(magic,_Symbol,ids[i]);
+      if(key=="" || !GlobalVariableCheck(key) || GlobalVariableGet(key)!=1.0)
+         return false;
+   }
+   return true;
+}
+
 bool CTN_PositionIdInCycleHistory(const ulong position_id,
                                   const ulong &position_ids[],
                                   const int position_count)
@@ -2540,6 +2613,14 @@ bool CTN_ValidateRestoredTradingState()
       EnterRecovery("финансовая эпоха текущего Cycle ID не читается при восстановлении книги позиций");
       return false;
    }
+   // Восстанавливаем CTN.PX для ранее начатых циклов до сверки инвентаризации.
+   // При неполных/противоречивых ролях остаёмся в RECOVERY.
+   if(!CTN_BackfillCyclePositionIndexFromRoles())
+   {
+      EnterRecovery("не удалось однозначно восстановить индекс POSITION_IDENTIFIER из ролей Cycle ID");
+      return false;
+   }
+
    ulong cycle_position_ids[];
    ulong cycle_opening_orders[];
    int cycle_position_count=0;
