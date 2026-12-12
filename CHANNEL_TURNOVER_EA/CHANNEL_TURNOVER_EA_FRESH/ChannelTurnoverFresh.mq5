@@ -2214,6 +2214,33 @@ bool CTN_ValidateCyclePointOrderInventory(const ulong &position_ids[],
    if(position_count!=expected_position_count)
       return false;
 
+   // T1 остаётся частью истории всего цикла: выбранная пара обязана быть
+   // полностью исполнена, противоположная — подтверждённо отменена без fills.
+   string t1_tags[4]={TAG_UP_BUY_STOP,TAG_UP_SELL_LIMIT,
+                      TAG_DN_SELL_STOP,TAG_DN_BUY_LIMIT};
+   double t1_volumes[4]={small_expected,big_expected,small_expected,big_expected};
+   ulong t1_tickets[4];
+   for(int i=0;i<4;i++)
+   {
+      t1_tickets[i]=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,t1_tags[i]);
+      if(t1_tickets[i]==0 || !CTN_OrderBelongsToStrategy(t1_tickets[i],_Symbol,InstanceMagic()))
+         return false;
+      for(int j=0;j<i;j++)
+         if(t1_tickets[i]==t1_tickets[j]) return false;
+      double filled=CTN_OrderFilledVolume(t1_tickets[i]);
+      if(g_ctn_history_access_uncertain ||
+         g_ctn_order_inventory_ambiguous)
+         return false;
+      bool selected=(first_boundary==BOUNDARY_UP ? (i<2) : (i>=2));
+      if(selected)
+      {
+         if(!CTN_OrderIsFullyFilled(t1_tickets[i],t1_volumes[i],_Symbol))
+            return false;
+      }
+      else if(filled>tolerance || !CTN_OrderIsAlreadyCancelled(t1_tickets[i]))
+         return false;
+   }
+
    for(int generation=3;generation<=last_generation;generation++)
    {
       string small_tag=CTN_PointSmallTag(generation);
