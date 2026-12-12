@@ -2920,16 +2920,17 @@ int OnInit()
       bool completion_history_valid=false;
       if(identity_numbers_valid)
       {
-         ulong history_through=(ulong)(identity_active>0.0 ? identity_active-1.0 : identity_counter);
-         completion_history_valid=CTN_IdentityValidateCounterHistory(
-                                      InstanceMagic(),_Symbol,history_through);
-         // При уже опубликованном marker проверяем также текущий sequence.
-         // Если Active ещё занят, отсутствие только текущего marker является
-         // допустимым аварийным окном после FINANCIAL_CYCLE_COMPLETED.
-         if(completion_history_valid &&
-            (identity_active==0.0 ||
-             CTN_IdentityValidateCompletedMarker(InstanceMagic(),_Symbol,
-                                                  completion_sequence)))
+         if(identity_active>0.0 &&
+            !CTN_IdentityValidateCompletedMarker(InstanceMagic(),_Symbol,
+                                                  completion_sequence))
+         {
+            // Active ещё удерживается: допускаем отсутствие marker только
+            // для текущего sequence после уже записанного completion event.
+            completion_history_valid=CTN_IdentityValidateCounterHistory(
+                                         InstanceMagic(),_Symbol,
+                                         (ulong)(identity_active-1.0));
+         }
+         else
             completion_history_valid=CTN_IdentityValidateCounterHistory(
                                          InstanceMagic(),_Symbol,
                                          (ulong)identity_counter);
