@@ -2510,6 +2510,20 @@ bool CTN_ValidateRestoredTradingState()
    PrintFormat("Полный реестр цикла восстановлен: %d уникальных POSITION_IDENTIFIER.",
                cycle_position_count);
 
+   if(!CTN_ValidateCyclePointOrderInventory(cycle_position_ids,
+                                             cycle_opening_orders,
+                                             cycle_position_count))
+   {
+      if(CTN_HistoryAccessUncertain())
+      {
+         g_restore_waiting_for_history=true;
+         Print("Восстановление полного реестра заявок ожидает доступности истории; торговые действия запрещены.");
+         return false;
+      }
+      EnterRecovery("cycle-wide реестр заявок T3–Tn не совпадает с fills, поколениями или POSITION_IDENTIFIER");
+      return false;
+   }
+
    if(!CTN_ValidateCyclePositionRoleBindings(cycle_position_ids,cycle_position_count))
    {
       EnterRecovery("сохранённые логические роли завершённых поколений не совпадают с историческим реестром Cycle ID");
