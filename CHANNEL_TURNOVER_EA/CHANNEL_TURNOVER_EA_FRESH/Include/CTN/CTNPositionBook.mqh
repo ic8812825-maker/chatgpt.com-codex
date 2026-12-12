@@ -17,15 +17,47 @@ string CTN_RoleBindingKey(const ulong magic,const string symbol,
                        CTN_InventoryScopeToken(magic,symbol),identity,position_id);
 }
 
+// Явный индекс POSITION_IDENTIFIER текущего Cycle ID. В отличие от
+// role-binding с хешированным поколением/ролью, этот индекс перечислим
+// напрямую и пригоден как основа точной инвентаризации без cycle_start.
+string CTN_CyclePositionIndexKey(const ulong magic,const string symbol,
+                                const ulong position_id)
+{
+   ulong sequence=CTN_GetCycleSequenceContext();
+   if(sequence==0 || magic==0 || symbol=="" || position_id==0)
+      return "";
+   return StringFormat("CTN.PX.%s.%I64u.%I64u",
+                       CTN_InventoryScopeToken(magic,symbol),
+                       sequence,position_id);
+}
+
+bool CTN_StoreCyclePositionIndex(const ulong magic,const string symbol,
+                                 const ulong position_id)
+{
+   string key=CTN_CyclePositionIndexKey(magic,symbol,position_id);
+   if(key=="" || StringLen(key)>63) return false;
+   if(GlobalVariableCheck(key))
+      return (GlobalVariableGet(key)==1.0);
+   if(GlobalVariableSet(key,1.0)==0) return false;
+   GlobalVariablesFlush();
+   return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
+}
+
 bool CTN_StorePositionRole(const ulong magic,const string symbol,
                            const int generation,const string role,
                            const ulong position_id)
 {
    if(position_id==0 || role=="") return false;
    string key=CTN_RoleBindingKey(magic,symbol,generation,role,position_id);
-   if(key=="" || StringLen(key)>63 || GlobalVariableSet(key,1.0)==0) return false;
+   if(key=="" || StringLen(key)>63 || GlobalVariableSet(key,1.0)==0)
+      return false;
    GlobalVariablesFlush();
-   return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
+   if(!GlobalVariableCheck(key) || GlobalVariableGet(key)!=1.0)
+      return false;
+   // Публикуем индекс только после подтверждения исходной role-binding.
+   // Если индекс не записался, регистрация роли считается неуспешной:
+   // вызывающий код обязан заблокировать переход/восстановление.
+   return CTN_StoreCyclePositionIndex(magic,symbol,position_id);
 }
 
 ulong CTN_FindPositionTicketByIdentifier(const string symbol,const ulong magic,
