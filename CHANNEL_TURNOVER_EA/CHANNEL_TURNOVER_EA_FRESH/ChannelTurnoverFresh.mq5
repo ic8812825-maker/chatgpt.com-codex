@@ -3084,6 +3084,106 @@ int OnInit()
    return INIT_SUCCEEDED;
 }
 
+// Read-only preflight перед финансовым close-out. Здесь доказывается,
+// что точная книга позиций и все известные поколения ордеров согласованы.
+// Торговые запросы на этом этапе намеренно не отправляются.
+bool CTN_PreflightFinancialCloseout(int &position_count,int &pending_count)
+{
+   position_count=0;
+   pending_count=0;
+   if(!CTN_FinancialLedgerTargetReached(InstanceMagic(),_Symbol,
+                                       g_cycle_identity_sequence))
+      return false;
+   if(cycle_state!=CYCLE_T2_ACTIVE &&
+      cycle_state!=CYCLE_T3_WAITING &&
+      cycle_state!=CYCLE_POINTS_WAITING)
+      return false;
+   if(first_boundary!=BOUNDARY_UP && first_boundary!=BOUNDARY_DOWN)
+      return false;
+
+   ulong position_ids[];
+   ulong opening_orders[];
+   if(!CTN_CollectCyclePositionInventoryExact(_Symbol,InstanceMagic(),
+                                               position_ids,opening_orders,
+                                               position_count))
+      return false;
+   if(position_count<=0 ||
+      !CTN_ValidateCyclePositionRoleBindings(position_ids,position_count))
+      return false;
+
+   string t1_tags[4]={TAG_UP_BUY_STOP,TAG_UP_SELL_LIMIT,
+                      TAG_DN_SELL_STOP,TAG_DN_BUY_LIMIT};
+   ulong known_tickets[];
+   for(int i=0;i<4;i++)
+   {
+      ulong ticket=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,t1_tags[i]);
+      if(ticket==0 || !CTN_OrderBelongsToStrategy(ticket,_Symbol,InstanceMagic()))
+         return false;
+      for(int j=0;j<ArraySize(known_tickets);j++)
+         if(known_tickets[j]==ticket) return false;
+      int n=ArraySize(known_tickets);
+      if(ArrayResize(known_tickets,n+1)!=n+1) return false;
+      known_tickets[n]=ticket;
+
+      bool selected=(first_boundary==BOUNDARY_UP ? i<2 : i>=2);
+      double expected=(i==0 || i==2 ?
+                       CTN_NormalizeVolume(_Symbol,ContinuationLots) :
+                       CTN_NormalizeVolume(_Symbol,ReversalLots));
+      if(selected)
+      {
+         if(!CTN_OrderIsFullyFilled(ticket,expected,_Symbol)) return false;
+      }
+      else if(CTN_OrderFilledVolume(ticket)>0.0 ||
+              !CTN_OrderIsAlreadyCancelled(ticket))
+         return false;
+   }
+
+   int last_generation=2;
+   if(cycle_state==CYCLE_T3_WAITING) last_generation=3;
+   else if(cycle_state==CYCLE_POINTS_WAITING) last_generation=cycle_generation+1;
+   for(int generation=3;generation<=last_generation;generation++)
+   {
+      string tags[2]={CTN_PointSmallTag(generation),CTN_PointBigTag(generation)};
+      for(int leg=0;leg<2;leg++)
+      {
+         ulong ticket=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,tags[leg]);
+         if(ticket==0 || !CTN_OrderBelongsToStrategy(ticket,_Symbol,InstanceMagic()))
+            return false;
+         for(int j=0;j<ArraySize(known_tickets);j++)
+            if(known_tickets[j]==ticket) return false;
+         int n=ArraySize(known_tickets);
+         if(ArrayResize(known_tickets,n+1)!=n+1) return false;
+         known_tickets[n]=ticket;
+      }
+   }
+
+   if(!CTN_ValidateCyclePointOrderInventory(position_ids,opening_orders,
+                                              position_count))
+      return false;
+   if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
+      return false;
+
+   // Любой активный ордер стратегии обязан быть известен по T1 или поколению.
+   for(int order_index=OrdersTotal()-1;order_index>=0;--order_index)
+   {
+      ulong ticket=OrderGetTicket(order_index);
+      if(ticket==0) continue;
+      if(OrderGetString(ORDER_SYMBOL)!=_Symbol ||
+         (ulong)OrderGetInteger(ORDER_MAGIC)!=InstanceMagic())
+         continue;
+      bool known=false;
+      for(int j=0;j<ArraySize(known_tickets);j++)
+         if(known_tickets[j]==ticket) { known=true; break; }
+      if(!known) return false;
+      pending_count++;
+   }
+   if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
+      return false;
+
+   return CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"S",0,
+                                              "STARTED",(int)cycle_state,0);
+}
+
 void OnTick()
 {
    if(!g_instance_lock_owned) return;
@@ -3132,7 +3232,21 @@ void OnTick()
       }
       if(CTN_FinancialLedgerTargetReached(InstanceMagic(),_Symbol,
                                              g_cycle_identity_sequence))
-         return; // Финансовая цель уже достигнута: новые переходы/ордера запрещены до close-out.
+      {
+         int closeout_positions=0;
+         int closeout_pending=0;
+         if(!CTN_PreflightFinancialCloseout(closeout_positions,closeout_pending))
+         {
+            if(CTN_HistoryAccessUncertain())
+               g_restore_waiting_for_history=true;
+            else
+               EnterRecovery("предварительная инвентаризация финансового close-out не подтверждена");
+            return;
+         }
+         PrintFormat("Финансовый close-out подготовлен: позиций=%d, активных pending=%d.",
+                     closeout_positions,closeout_pending);
+         return;
+      }
       if(accumulated>=target)
       {
          if(!CTN_FinancialLedgerMarkTargetReached(InstanceMagic(),_Symbol,
@@ -3142,6 +3256,18 @@ void OnTick()
             EnterRecovery("достижение финансовой цели обнаружено, но его устойчивое сохранение не подтверждено");
             return;
          }
+         int closeout_positions=0;
+         int closeout_pending=0;
+         if(!CTN_PreflightFinancialCloseout(closeout_positions,closeout_pending))
+         {
+            if(CTN_HistoryAccessUncertain())
+               g_restore_waiting_for_history=true;
+            else
+               EnterRecovery("предварительная инвентаризация финансового close-out не подтверждена");
+            return;
+         }
+         PrintFormat("Финансовый close-out подготовлен: позиций=%d, активных pending=%d.",
+                     closeout_positions,closeout_pending);
          return; // Не продолжаем торговую стратегию после фиксации финансовой цели.
       }
    }
