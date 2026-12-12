@@ -3216,12 +3216,14 @@ bool CTN_CloseoutCancelPending(const ulong ticket,
                                            "INTENT",(int)cycle_state,0))
       return false;
 
+   uint operation_retcode=0;
    if(OrderSelect(ticket))
    {
       if(found && phase!="INTENT") return false;
       // OrderDelete не открывает рискованную позицию; после любого ответа
       // обязательна повторная проверка активного ордера и серверной истории.
       trade.OrderDelete(ticket);
+      operation_retcode=trade.ResultRetcode();
       if(OrderSelect(ticket)) return false;
    }
 
@@ -3268,9 +3270,9 @@ bool CTN_CloseoutCancelPending(const ulong ticket,
 
    if(found && phase==final_phase) return true;
    if(found && phase!="INTENT") return false;
-   uint retcode=trade.ResultRetcode();
    return CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"P",ticket,
-                                              final_phase,(int)cycle_state,retcode);
+                                              final_phase,(int)cycle_state,
+                                              operation_retcode);
 }
 
 // Закрывает или сверяет одну позицию по полным объёмам её deal history.
