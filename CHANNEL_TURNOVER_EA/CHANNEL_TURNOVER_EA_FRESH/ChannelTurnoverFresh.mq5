@@ -2627,10 +2627,9 @@ bool CTN_ValidateRestoredTradingState()
    ulong cycle_position_ids[];
    ulong cycle_opening_orders[];
    int cycle_position_count=0;
-   if(!CTN_CollectCyclePositionInventory(_Symbol,InstanceMagic(),
-                                         cycle_financial_state.cycle_start,
-                                         cycle_position_ids,cycle_opening_orders,
-                                         cycle_position_count))
+   if(!CTN_CollectCyclePositionInventoryExact(_Symbol,InstanceMagic(),
+                                              cycle_position_ids,cycle_opening_orders,
+                                              cycle_position_count))
    {
       if(CTN_HistoryAccessUncertain())
       {
