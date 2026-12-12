@@ -283,6 +283,8 @@ bool CTN_RegistryFingerprint(double &fingerprint_a,double &fingerprint_b)
       bool belongs=false;
       for(int p=0;p<10;p++)
       {
+         // Пустой элемент не является префиксом реестра и должен игнорироваться.
+         if(prefixes[p]=="") continue;
          if(StringFind(name,prefixes[p])==0) { belongs=true; break; }
       }
       if(!belongs) continue;
