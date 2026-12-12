@@ -179,11 +179,13 @@ bool CTN_RecoveryCloseoutFindOperation(const ulong cycle_id,
          continue;
       }
       if(fields[7]!="FINANCIAL_CLOSEOUT_OP") continue;
+      // FILE_COMMON может содержать записи того же symbol/Magic с другого
+      // счёта или сервера. Они не относятся к текущему recovery scope.
       if(fields[1]!=StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN)) ||
          fields[2]!=AccountInfoString(ACCOUNT_SERVER) ||
          fields[3]!=g_ctn_recovery_symbol ||
          fields[4]!=StringFormat("%I64u",g_ctn_recovery_magic))
-      { ok=false; break; }
+         continue;
       if(fields[5]!=StringFormat("%I64u",cycle_id)) continue;
       string parts[];
       if(StringSplit(fields[9],StringGetCharacter("|",0),parts)!=3)
