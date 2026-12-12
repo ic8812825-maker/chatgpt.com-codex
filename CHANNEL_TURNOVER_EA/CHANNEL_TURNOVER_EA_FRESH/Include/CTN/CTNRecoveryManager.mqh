@@ -396,6 +396,86 @@ bool CTN_RecoverySnapshotMatches(const bool checkpoint_loaded,
           MathAbs(g_ctn_recovery_snapshot.target_point-target_point)<=tolerance;
 }
 
+// Проверяет устойчивую запись финансового завершения в постоянном журнале.
+// Событие идемпотентно: повторный вызов не добавляет дубликат.
+bool CTN_RecoveryFinancialCompletionRecorded(const ulong cycle_id)
+{
+   if(cycle_id==0 || !g_ctn_recovery_storage_ready ||
+      g_ctn_recovery_log_failed ||
+      !FileIsExist(g_ctn_recovery_log_file,FILE_COMMON))
+      return false;
+
+   int handle=FileOpen(g_ctn_recovery_log_file,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(handle==INVALID_HANDLE) return false;
+   bool found=false;
+   bool valid=true;
+   while(!FileIsEnding(handle))
+   {
+      string line=FileReadString(handle);
+      if(line==\"\") continue;
+      StringReplace(line,\"\\r\",\"\");
+      string fields[];
+      int count=StringSplit(line,StringGetCharacter(\"\\t\",0),fields);
+      if(count<10)
+      {
+         if(StringFind(line,\"FINANCIAL_CYCLE_COMPLETED\")>=0)
+            valid=false;
+         if(!valid) break;
+         continue;
+      }
+      if(fields[7]!=\"FINANCIAL_CYCLE_COMPLETED\") continue;
+      if(fields[1]!=StringFormat(\"%I64d\",AccountInfoInteger(ACCOUNT_LOGIN)) ||
+         fields[2]!=AccountInfoString(ACCOUNT_SERVER) ||
+         fields[3]!=g_ctn_recovery_symbol ||
+         fields[4]!=StringFormat(\"%I64u\",g_ctn_recovery_magic))
+      { valid=false; break; }
+      if(fields[5]==StringFormat(\"%I64u\",cycle_id))
+         found=true;
+   }
+   FileClose(handle);
+   return (valid && found);
+}
+
+bool CTN_RecoveryEnsureFinancialCompletionRecorded(const ulong cycle_id,
+                                                    const int state)
+{
+   if(cycle_id==0 || !g_ctn_recovery_storage_ready ||
+      g_ctn_recovery_storage_corrupt || g_ctn_recovery_log_failed)
+      return false;
+
+   string phase=\"\";
+   uint retcode=0;
+   bool found=false;
+   if(!CTN_RecoveryCloseoutFindOperation(cycle_id,\"S\",0,
+                                         phase,retcode,found) ||
+      !found || phase!=\"TRADING_FLAT\")
+      return false;
+
+   // Независимая повторная проверка фактической пустоты перед публикацией.
+   for(int i=PositionsTotal()-1;i>=0;--i)
+   {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0) continue;
+      if(PositionGetString(POSITION_SYMBOL)==g_ctn_recovery_symbol &&
+         (ulong)PositionGetInteger(POSITION_MAGIC)==g_ctn_recovery_magic)
+         return false;
+   }
+   for(int i=OrdersTotal()-1;i>=0;--i)
+   {
+      ulong ticket=OrderGetTicket(i);
+      if(ticket==0) continue;
+      if(OrderGetString(ORDER_SYMBOL)==g_ctn_recovery_symbol &&
+         (ulong)OrderGetInteger(ORDER_MAGIC)==g_ctn_recovery_magic)
+         return false;
+   }
+
+   if(!CTN_RecoveryFinancialCompletionRecorded(cycle_id) &&
+      !CTN_RecoveryLogEvent(\"FINANCIAL_CYCLE_COMPLETED\",cycle_id,state,
+                           \"Financial completion confirmed; identity release may proceed.\"))
+      return false;
+   return CTN_RecoveryFinancialCompletionRecorded(cycle_id);
+}
+
 bool CTN_RecoveryClearStateAfterFinancialCompletion(const bool financially_completed,
                                                       const ulong cycle_id,
                                                       const int state)
@@ -434,8 +514,9 @@ bool CTN_RecoveryClearStateAfterFinancialCompletion(const bool financially_compl
          return false;
    }
 
-   if(!CTN_RecoveryLogEvent("FINANCIAL_CYCLE_COMPLETED",cycle_id,state,
-                           "Financial completion confirmed; active state will be cleared."))
+   // State удаляется только после отдельного подтверждения completed-маркера
+   // Identity вызывающей стороной и устойчивой записи события в журнал.
+   if(!CTN_RecoveryFinancialCompletionRecorded(cycle_id))
       return false;
    if(!FileDelete(g_ctn_recovery_state_file,FILE_COMMON) ||
       FileIsExist(g_ctn_recovery_state_file,FILE_COMMON))
