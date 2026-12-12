@@ -518,7 +518,9 @@ bool CTN_RecoveryClearStateAfterFinancialCompletion(const bool financially_compl
 
    // State удаляется только после отдельного подтверждения completed-маркера
    // Identity вызывающей стороной и устойчивой записи события в журнал.
-   if(!CTN_RecoveryFinancialCompletionRecorded(cycle_id))
+   if(!CTN_RecoveryFinancialCompletionRecorded(cycle_id) ||
+      !CTN_IdentityValidateCompletedMarker(g_ctn_recovery_magic,
+                                           g_ctn_recovery_symbol,cycle_id))
       return false;
    if(!FileDelete(g_ctn_recovery_state_file,FILE_COMMON) ||
       FileIsExist(g_ctn_recovery_state_file,FILE_COMMON))
