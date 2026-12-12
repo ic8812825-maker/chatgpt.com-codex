@@ -632,4 +632,64 @@ double CTN_PositionIdentifierExitVolume(const ulong position_id)
 }
 
 
+// Сверяет полный объём входов и выходов одной позиции по её неизменяемому ID.
+// Для close-out все сделки должны принадлежать тому же symbol/magic; INOUT,
+// чужие сделки и неполная история запрещают автоматическое закрытие.
+bool CTN_PositionIdentifierDealVolumes(const string symbol,const ulong magic,
+                                       const ulong position_id,
+                                       double &entry_volume,double &exit_volume)
+{
+   entry_volume=0.0;
+   exit_volume=0.0;
+   if(symbol=="" || magic==0 || position_id==0)
+      return false;
+   if(!HistorySelectByPosition(position_id))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
+
+   int entry_count=0;
+   for(int i=0;i<HistoryDealsTotal();i++)
+   {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0)
+      {
+         g_ctn_history_access_uncertain=true;
+         return false;
+      }
+      if((ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID)!=position_id ||
+         HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol ||
+         (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic)
+         return false;
+
+      ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      if(entry==DEAL_ENTRY_INOUT)
+      {
+         g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
+         return false;
+      }
+      if(entry==DEAL_ENTRY_IN)
+      {
+         entry_volume+=HistoryDealGetDouble(deal,DEAL_VOLUME);
+         entry_count++;
+      }
+      else if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY)
+         exit_volume+=HistoryDealGetDouble(deal,DEAL_VOLUME);
+   }
+   if(entry_count<=0 || entry_volume<=0.0 ||
+      !MathIsValidNumber(entry_volume) || !MathIsValidNumber(exit_volume) ||
+      exit_volume>entry_volume+1.0e-8)
+      return false;
+
+   if(!HistorySelect(0,TimeCurrent()))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
+   return true;
+}
+
+
 #endif
