@@ -2485,6 +2485,9 @@ bool CTN_BackfillCyclePositionIndexFromRoles()
    int completed_generation=0;
    if(cycle_state==CYCLE_T2_ACTIVE || cycle_state==CYCLE_T3_WAITING)
       completed_generation=2;
+   else if(cycle_state==CYCLE_T2_PROCESSING &&
+           CTN_PositionRoleRegistryPresent(magic,_Symbol,2))
+      completed_generation=2; // Восстановление после частичной фиксации T2.
    else if(cycle_state==CYCLE_POINTS_WAITING)
       completed_generation=cycle_generation;
 
