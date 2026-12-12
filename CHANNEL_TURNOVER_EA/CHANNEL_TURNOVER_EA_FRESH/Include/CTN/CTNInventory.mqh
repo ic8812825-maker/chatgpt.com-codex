@@ -607,7 +607,9 @@ bool CTN_OrderIsAlreadyCancelled(const ulong order_ticket)
       return false;
    }
    ENUM_ORDER_STATE state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(order_ticket,ORDER_STATE);
-   return (state==ORDER_STATE_CANCELED || state==ORDER_STATE_EXPIRED);
+   // Истечение срока не подтверждает отмену противоположной заявки.
+   // Для этого результата принимается только явное состояние CANCELED.
+   return (state==ORDER_STATE_CANCELED);
 }
 
 // Находит самое раннее фактическое исполнение одной из четырёх заявок T1.
