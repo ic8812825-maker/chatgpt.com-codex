@@ -105,6 +105,90 @@ int CTN_CountStrategyPositions(const string symbol,const ulong magic)
    return count;
 }
 
+// Восстанавливает полный набор POSITION_IDENTIFIER, открытых в текущем
+// финансовом цикле. История является источником истины: это включает уже
+// закрытые позиции, а не только три позиции последнего поколения.
+// В hedging-режиме один открывающий order должен однозначно вести к одному
+// POSITION_IDENTIFIER; неоднозначное соответствие блокирует восстановление.
+bool CTN_CollectCyclePositionInventory(const string symbol,const ulong magic,
+                                       const datetime cycle_start,
+                                       ulong &position_ids[],
+                                       ulong &opening_orders[],
+                                       int &position_count)
+{
+   ArrayResize(position_ids,0);
+   ArrayResize(opening_orders,0);
+   position_count=0;
+   if(symbol=="" || magic==0 || cycle_start<=0)
+      return false;
+   if(!HistorySelect(cycle_start,TimeCurrent()))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
+
+   long start_msc=(long)cycle_start*1000;
+   for(int i=0;i<HistoryDealsTotal();++i)
+   {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0) continue;
+      if(HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol ||
+         (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic)
+         continue;
+
+      ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      if(entry==DEAL_ENTRY_INOUT) return false;
+      if(entry!=DEAL_ENTRY_IN) continue;
+      if((long)HistoryDealGetInteger(deal,DEAL_TIME_MSC)<start_msc)
+         continue;
+
+      ulong order_ticket=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
+      ulong position_id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
+      if(order_ticket==0 || position_id==0) return false;
+
+      int order_index=-1;
+      int position_index=-1;
+      for(int j=0;j<position_count;++j)
+      {
+         if(opening_orders[j]==order_ticket) order_index=j;
+         if(position_ids[j]==position_id) position_index=j;
+      }
+      // Один ордер не может породить несколько разных позиций; также
+      // один identifier не должен быть приписан двум независимым ордерам.
+      if((order_index>=0 && position_ids[order_index]!=position_id) ||
+         (position_index>=0 && opening_orders[position_index]!=order_ticket))
+         return false;
+      if(order_index>=0) continue;
+      if(position_index>=0) return false;
+
+      int next=position_count+1;
+      if(ArrayResize(position_ids,next)!=next ||
+         ArrayResize(opening_orders,next)!=next)
+         return false;
+      position_ids[position_count]=position_id;
+      opening_orders[position_count]=order_ticket;
+      position_count=next;
+   }
+
+   // Ни одна открытая позиция данного экземпляра не может существовать
+   // вне восстановленного набора сделок текущего Cycle ID.
+   for(int i=PositionsTotal()-1;i>=0;--i)
+   {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0) continue;
+      if(PositionGetString(POSITION_SYMBOL)!=symbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC)!=magic)
+         continue;
+      ulong live_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+      if(live_id==0) return false;
+      bool found=false;
+      for(int j=0;j<position_count;++j)
+         if(position_ids[j]==live_id) { found=true; break; }
+      if(!found) return false;
+   }
+   return true;
+}
+
 // Читает единственный identifier для роли T1 текущего Cycle ID.
 // Несколько различных identifiers для одной роли означают неоднозначность.
 ulong CTN_LoadT1PositionRoleIdentifier(const ulong magic,const string symbol,
