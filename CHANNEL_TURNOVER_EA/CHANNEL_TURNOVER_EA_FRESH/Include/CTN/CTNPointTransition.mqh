@@ -7,9 +7,22 @@
 string CTN_PointTransitionKey(const ulong magic,const string symbol,
                               const int generation)
 {
-   // Короткий fingerprint сохраняет уникальность символа и гарантирует
-   // ограничение имени Global Variable в 63 символа.
-   return StringFormat("CTN.T.%I64u.%s.%d",magic,CTN_KeyFingerprint(symbol),generation);
+   // Маркер перехода обязан принадлежать конкретному Cycle ID. Без sequence
+   // старый marker поколения мог блокировать/подменять переход такого же
+   // поколения следующего цикла на том же Symbol/Magic.
+   ulong sequence=CTN_GetCycleSequenceContext();
+   if(sequence==0 || magic==0 || symbol=="" || generation<2)
+      return "";
+
+   // Для уже существующего первого цикла сохраняем историческое имя ключа,
+   // чтобы не потерять подтверждённые переходы после обновления EA.
+   if(sequence==1)
+      return StringFormat("CTN.T.%I64u.%s.%d",
+                          magic,CTN_KeyFingerprint(symbol),generation);
+
+   uint scope=CTN_KeyHash(StringFormat("%I64u|%s|%I64u",
+                                       magic,symbol,sequence));
+   return StringFormat("CTN.T.%08X.%I64u.%d",scope,sequence,generation);
 }
 
 // Маркер завершения перехода записывается только с проверкой результата
