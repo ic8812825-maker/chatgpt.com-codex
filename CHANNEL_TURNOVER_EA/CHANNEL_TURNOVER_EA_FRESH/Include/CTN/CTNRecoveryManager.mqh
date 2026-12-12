@@ -414,24 +414,24 @@ bool CTN_RecoveryFinancialCompletionRecorded(const ulong cycle_id)
    while(!FileIsEnding(handle))
    {
       string line=FileReadString(handle);
-      if(line==\"\") continue;
-      StringReplace(line,\"\\r\",\"\");
+      if(line=="") continue;
+      StringReplace(line,"\r","");
       string fields[];
-      int count=StringSplit(line,StringGetCharacter(\"\\t\",0),fields);
+      int count=StringSplit(line,StringGetCharacter("\t",0),fields);
       if(count<10)
       {
-         if(StringFind(line,\"FINANCIAL_CYCLE_COMPLETED\")>=0)
+         if(StringFind(line,"FINANCIAL_CYCLE_COMPLETED")>=0)
             valid=false;
          if(!valid) break;
          continue;
       }
-      if(fields[7]!=\"FINANCIAL_CYCLE_COMPLETED\") continue;
-      if(fields[1]!=StringFormat(\"%I64d\",AccountInfoInteger(ACCOUNT_LOGIN)) ||
+      if(fields[7]!="FINANCIAL_CYCLE_COMPLETED") continue;
+      if(fields[1]!=StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN)) ||
          fields[2]!=AccountInfoString(ACCOUNT_SERVER) ||
          fields[3]!=g_ctn_recovery_symbol ||
-         fields[4]!=StringFormat(\"%I64u\",g_ctn_recovery_magic))
-      { valid=false; break; }
-      if(fields[5]==StringFormat(\"%I64u\",cycle_id))
+         fields[4]!=StringFormat("%I64u",g_ctn_recovery_magic))
+         continue;
+      if(fields[5]==StringFormat("%I64u",cycle_id))
          found=true;
    }
    FileClose(handle);
@@ -445,12 +445,12 @@ bool CTN_RecoveryEnsureFinancialCompletionRecorded(const ulong cycle_id,
       g_ctn_recovery_storage_corrupt || g_ctn_recovery_log_failed)
       return false;
 
-   string phase=\"\";
+   string phase="";
    uint retcode=0;
    bool found=false;
-   if(!CTN_RecoveryCloseoutFindOperation(cycle_id,\"S\",0,
+   if(!CTN_RecoveryCloseoutFindOperation(cycle_id,"S",0,
                                          phase,retcode,found) ||
-      !found || phase!=\"TRADING_FLAT\")
+      !found || phase!="TRADING_FLAT")
       return false;
 
    // Независимая повторная проверка фактической пустоты перед публикацией.
@@ -472,8 +472,8 @@ bool CTN_RecoveryEnsureFinancialCompletionRecorded(const ulong cycle_id,
    }
 
    if(!CTN_RecoveryFinancialCompletionRecorded(cycle_id) &&
-      !CTN_RecoveryLogEvent(\"FINANCIAL_CYCLE_COMPLETED\",cycle_id,state,
-                           \"Financial completion confirmed; identity release may proceed.\"))
+      !CTN_RecoveryLogEvent("FINANCIAL_CYCLE_COMPLETED",cycle_id,state,
+                           "Financial completion confirmed; identity release may proceed."))
       return false;
    return CTN_RecoveryFinancialCompletionRecorded(cycle_id);
 }
