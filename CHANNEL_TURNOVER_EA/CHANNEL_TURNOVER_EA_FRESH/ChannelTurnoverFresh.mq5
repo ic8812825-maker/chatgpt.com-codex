@@ -2627,9 +2627,20 @@ bool CTN_ValidateRestoredTradingState()
    ulong cycle_position_ids[];
    ulong cycle_opening_orders[];
    int cycle_position_count=0;
-   if(!CTN_CollectCyclePositionInventoryExact(_Symbol,InstanceMagic(),
-                                              cycle_position_ids,cycle_opening_orders,
-                                              cycle_position_count))
+   bool cycle_inventory_valid=false;
+   // Во время незавершённого T1/T2 часть fills ещё не получила role-binding.
+   // Эти два переходных состояния сверяются по истории и журналу операций;
+   // после подтверждения полного набора ролей используется только CTN.PX.
+   if(cycle_state==CYCLE_T1_BUILDING || cycle_state==CYCLE_T2_PROCESSING)
+      cycle_inventory_valid=CTN_CollectCyclePositionInventory(_Symbol,InstanceMagic(),
+                                                              cycle_financial_state.cycle_start,
+                                                              cycle_position_ids,cycle_opening_orders,
+                                                              cycle_position_count);
+   else
+      cycle_inventory_valid=CTN_CollectCyclePositionInventoryExact(_Symbol,InstanceMagic(),
+                                                                   cycle_position_ids,cycle_opening_orders,
+                                                                   cycle_position_count);
+   if(!cycle_inventory_valid)
    {
       if(CTN_HistoryAccessUncertain())
       {
