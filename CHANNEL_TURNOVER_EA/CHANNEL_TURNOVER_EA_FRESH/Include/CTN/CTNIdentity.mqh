@@ -170,7 +170,8 @@ bool CTN_IdentityValidateCompletedMarker(const ulong magic,const string symbol,
                                          const ulong sequence)
 {
    if(sequence==0 || sequence>9007199254740991.0 ||
-      !CTN_IdentityEnsureScope(magic,symbol))
+      !CTN_IdentityEnsureScope(magic,symbol) ||
+      !CTN_IdentityValidateCommittedMarker(magic,symbol,sequence))
       return false;
    string key=CTN_IdentityCompletedKey(magic,symbol,sequence);
    string identity=CTN_IdentityCompletedIdentityPrefix(magic,symbol,sequence);
