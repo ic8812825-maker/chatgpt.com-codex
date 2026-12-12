@@ -342,6 +342,12 @@ bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magi
          if(position_ids[j]==live_id) { indexed=true; break; }
       if(!indexed) return false;
    }
+   // Восстанавливаем общий набор истории для последующих проверок main/ledger.
+   if(!HistorySelect(0,TimeCurrent()))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
    return true;
 }
 
