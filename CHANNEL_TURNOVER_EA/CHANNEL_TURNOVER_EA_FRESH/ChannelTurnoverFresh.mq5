@@ -2216,14 +2216,23 @@ bool CTN_ValidateCyclePointOrderInventory(const ulong &position_ids[],
 
    // T1 остаётся частью истории всего цикла: выбранная пара обязана быть
    // полностью исполнена, противоположная — подтверждённо отменена без fills.
+   if(first_boundary!=BOUNDARY_UP && first_boundary!=BOUNDARY_DOWN)
+      return false;
    string t1_tags[4]={TAG_UP_BUY_STOP,TAG_UP_SELL_LIMIT,
                       TAG_DN_SELL_STOP,TAG_DN_BUY_LIMIT};
    double t1_volumes[4]={small_expected,big_expected,small_expected,big_expected};
+   ENUM_ORDER_TYPE t1_types[4]={ORDER_TYPE_BUY_STOP,ORDER_TYPE_SELL_LIMIT,
+                                ORDER_TYPE_SELL_STOP,ORDER_TYPE_BUY_LIMIT};
+   double t1_prices[4]={upper_boundary,upper_boundary,lower_boundary,lower_boundary};
    ulong t1_tickets[4];
    for(int i=0;i<4;i++)
    {
       t1_tickets[i]=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,t1_tags[i]);
-      if(t1_tickets[i]==0 || !CTN_OrderBelongsToStrategy(t1_tickets[i],_Symbol,InstanceMagic()))
+      if(t1_tickets[i]==0 ||
+         !CTN_OrderBelongsToStrategy(t1_tickets[i],_Symbol,InstanceMagic()) ||
+         !CTN_OrderMatchesPlan(t1_tickets[i],_Symbol,InstanceMagic(),
+                               t1_types[i],CTN_NormalizePrice(_Symbol,t1_prices[i]),
+                               t1_volumes[i]))
          return false;
       for(int j=0;j<i;j++)
          if(t1_tickets[i]==t1_tickets[j]) return false;
