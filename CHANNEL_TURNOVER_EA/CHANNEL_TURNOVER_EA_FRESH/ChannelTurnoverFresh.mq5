@@ -12,6 +12,7 @@ bool SaveState();
 #include "Include/CTN/CTNInventory.mqh"
 #include "Include/CTN/CTNOperationJournal.mqh"
 #include "Include/CTN/CTNIdentity.mqh"
+#include "Include/CTN/CTNRecoveryManager.mqh"
 #include "Include/CTN/CTNPointExecution.mqh"
 #include "Include/CTN/CTNPositionBook.mqh"
 #include "Include/CTN/CTNPointPlanner.mqh"
@@ -510,6 +511,11 @@ bool SaveState()
                g_checkpoint_registry_mismatch=false;
                g_checkpoint_commit_uncertain=false;
                g_checkpoint_save_result=CTN_SAVE_CONFIRMED;
+               if(!CTN_RecoveryWriteSnapshot(InstanceMagic(),_Symbol,g_cycle_identity_sequence,
+                                             (ulong)g_checkpoint_sequence,(int)cycle_state,
+                                             (int)first_boundary,cycle_t1,cycle_generation,
+                                             previous_point,latest_point,target_point))
+                  return false;
                return true;
             }
             g_checkpoint_commit_uncertain=true;
@@ -627,6 +633,18 @@ bool SaveState()
    g_checkpoint_registry_mismatch=false;
    g_checkpoint_commit_uncertain=false;
    g_checkpoint_save_result=CTN_SAVE_CONFIRMED;
+   if(!CTN_RecoveryWriteSnapshot(InstanceMagic(),_Symbol,g_cycle_identity_sequence,
+                                 (ulong)g_checkpoint_sequence,(int)cycle_state,
+                                 (int)first_boundary,cycle_t1,cycle_generation,
+                                 previous_point,latest_point,target_point))
+   {
+      Print("RECOVERY STORAGE: checkpoint сохранён, но файл состояния цикла не подтверждён.");
+      CTN_RecoveryLogEvent("STATE_SNAPSHOT_WRITE_FAILED",g_cycle_identity_sequence,
+                           (int)cycle_state,"Failed to persist verified checkpoint snapshot.");
+      return false;
+   }
+   CTN_RecoveryLogEvent("CHECKPOINT_SAVED",g_cycle_identity_sequence,
+                        (int)cycle_state,"Verified checkpoint and recovery snapshot saved.");
    return true;
 }
 bool HasStrategyExposure()
@@ -665,6 +683,8 @@ void EnterRecovery(const string reason)
    }
    else if(!SaveState())
       Print("RECOVERY: состояние не удалось полностью сохранить; требуется ручная сверка.");
+   CTN_RecoveryLogEvent("RECOVERY_ENTERED",g_cycle_identity_sequence,
+                        (int)cycle_state,reason);
    Print("CHANNEL TURNOVER: RECOVERY: ",reason,
          ". Автоматическое продолжение цикла остановлено.");
 }
@@ -1140,6 +1160,15 @@ bool ContinueT1Build()
    if(!SaveState())
    {
       EnterRecovery("не удалось сохранить подтверждённую конструкцию T1");
+      return false;
+   }
+   if(!CTN_RecoveryBeginConfirmedCycle(InstanceMagic(),_Symbol,
+                                       g_cycle_identity_sequence,
+                                       (ulong)g_checkpoint_sequence,(int)cycle_state,
+                                       (int)first_boundary,cycle_t1,cycle_generation,
+                                       previous_point,latest_point,target_point))
+   {
+      EnterRecovery("T1 подтверждена, но очистка/инициализация журнала нового цикла не подтверждена");
       return false;
    }
    PrintFormat("T1 ACTIVE восстановлена/построена: BUY %.2f + SELL %.2f; четыре pending.",
@@ -2424,11 +2453,36 @@ int OnInit()
    trade.SetTypeFillingBySymbol(_Symbol);
    trade.SetAsyncMode(false);
 
+   bool recovery_storage_loaded=CTN_RecoveryInit(InstanceMagic(),_Symbol);
+   if(!recovery_storage_loaded)
+   {
+      cycle_state=CYCLE_RECOVERY;
+      g_checkpoint_loaded=false;
+      Print("Файл восстановления отсутствует в целостном виде или повреждён: RECOVERY; автоматическая перезапись запрещена.");
+   }
+
    if(!LoadState())
    {
       cycle_state=CYCLE_RECOVERY;
       g_checkpoint_loaded=false;
       Print("Checkpoint отсутствует в целостном подтверждённом виде или поколения противоречивы: RECOVERY.");
+   }
+   if(!recovery_storage_loaded)
+   {
+      cycle_state=CYCLE_RECOVERY;
+      g_checkpoint_loaded=false;
+      CTN_RecoveryLogEvent("RECOVERY_FILE_INVALID",0,(int)cycle_state,
+                           "Recovery state file could not be validated.");
+   }
+   else if(!CTN_RecoverySnapshotMatches(g_checkpoint_loaded,g_cycle_identity_sequence,
+                                        (ulong)g_checkpoint_sequence,(int)cycle_state,
+                                        (int)first_boundary,cycle_t1,cycle_generation,
+                                        previous_point,latest_point,target_point))
+   {
+      cycle_state=CYCLE_RECOVERY;
+      Print("Файл состояния восстановления не совпадает с checkpoint или отсутствует для активного цикла: RECOVERY.");
+      CTN_RecoveryLogEvent("RECOVERY_SNAPSHOT_MISMATCH",g_cycle_identity_sequence,
+                           (int)cycle_state,"State file and terminal checkpoint disagree.");
    }
    string active_cycle_key=CTN_IdentityActiveKey(InstanceMagic(),_Symbol);
    string pending_cycle_key=CTN_IdentityPendingKey(InstanceMagic(),_Symbol);
@@ -2620,6 +2674,13 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    // чтобы сделки противоположных границ с одинаковым DEAL_TIME_MSC
    // не зависели от порядка доставки OnTradeTransaction.
 
+   CTN_RecoveryLogEvent("TRADE_DEAL",g_cycle_identity_sequence,
+                        (int)cycle_state,
+                        StringFormat("deal=%I64u order=%I64u entry=%d volume=%.2f price=%.*f",
+                                     trans.deal,order_ticket,
+                                     (int)HistoryDealGetInteger(trans.deal,DEAL_ENTRY),
+                                     HistoryDealGetDouble(trans.deal,DEAL_VOLUME),
+                                     _Digits,HistoryDealGetDouble(trans.deal,DEAL_PRICE)));
    PrintFormat("Событие сделки: deal=%I64u order=%I64u entry=%d volume=%.2f price=%.*f",
                trans.deal,order_ticket,
                (int)HistoryDealGetInteger(trans.deal,DEAL_ENTRY),
@@ -2629,6 +2690,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
 
 void OnDeinit(const int reason)
 {
+   CTN_RecoveryLogEvent("EA_DEINITIALIZED",g_cycle_identity_sequence,
+                        (int)cycle_state,StringFormat("reason=%d",reason));
    ObjectDelete(0,CTN_ManualStartButtonName());
    ReleaseInstanceLock();
 }

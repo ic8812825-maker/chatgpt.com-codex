@@ -1,0 +1,325 @@
+#ifndef CTN_RECOVERY_MANAGER_MQH
+#define CTN_RECOVERY_MANAGER_MQH
+
+// Локальное устойчивое хранилище восстановления и append-only журнал.
+// Файлы находятся в FILE_COMMON и разделены по счёту/серверу/символу/Magic.
+// Никакие торговые действия этот модуль самостоятельно не выполняет.
+
+struct CTN_RECOVERY_SNAPSHOT
+{
+   bool   present;
+   bool   valid;
+   long   login;
+   string server;
+   string symbol;
+   ulong  magic;
+   ulong  cycle_id;
+   ulong  checkpoint_sequence;
+   int    state;
+   int    direction;
+   double t1;
+   int    generation;
+   double previous_point;
+   double latest_point;
+   double target_point;
+};
+
+CTN_RECOVERY_SNAPSHOT g_ctn_recovery_snapshot;
+string g_ctn_recovery_state_file="";
+string g_ctn_recovery_state_temp="";
+string g_ctn_recovery_log_file="";
+string g_ctn_recovery_symbol="";
+ulong  g_ctn_recovery_magic=0;
+bool g_ctn_recovery_storage_ready=false;
+bool g_ctn_recovery_storage_corrupt=false;
+
+uint CTN_RecoveryHash(const string value)
+{
+   uint hash=2166136261;
+   for(int i=0;i<StringLen(value);i++)
+      hash=(hash^(uint)StringGetCharacter(value,i))*16777619;
+   return hash;
+}
+
+string CTN_RecoveryIdentityText(const ulong magic,const string symbol)
+{
+   return StringFormat("%I64d|%s|%s|%I64u",
+                       AccountInfoInteger(ACCOUNT_LOGIN),
+                       AccountInfoString(ACCOUNT_SERVER),symbol,magic);
+}
+
+string CTN_RecoveryField(const string &body,const string key)
+{
+   string lines[];
+   int count=StringSplit(body,StringGetCharacter("\n",0),lines);
+   string prefix=key+"=";
+   for(int i=0;i<count;i++)
+      if(StringFind(lines[i],prefix)==0)
+         return StringSubstr(lines[i],StringLen(prefix));
+   return "";
+}
+
+bool CTN_RecoveryWriteSnapshot(const ulong magic,const string symbol,
+                               const ulong cycle_id,const ulong checkpoint_sequence,
+                               const int state,const int direction,const double t1,
+                               const int generation,const double previous_point,
+                               const double latest_point,const double target_point)
+{
+   if(!g_ctn_recovery_storage_ready || g_ctn_recovery_storage_corrupt ||
+      g_ctn_recovery_state_file=="" || cycle_id==0 || checkpoint_sequence==0)
+      return false;
+
+   string body="CTN_RECOVERY_STATE_V1\n";
+   body+="login="+StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN))+"\n";
+   body+="server="+AccountInfoString(ACCOUNT_SERVER)+"\n";
+   body+="symbol="+symbol+"\n";
+   body+="magic="+StringFormat("%I64u",magic)+"\n";
+   body+="cycle_id="+StringFormat("%I64u",cycle_id)+"\n";
+   body+="checkpoint_sequence="+StringFormat("%I64u",checkpoint_sequence)+"\n";
+   body+="state="+IntegerToString(state)+"\n";
+   body+="direction="+IntegerToString(direction)+"\n";
+   body+="t1="+DoubleToString(t1,16)+"\n";
+   body+="generation="+IntegerToString(generation)+"\n";
+   body+="previous="+DoubleToString(previous_point,16)+"\n";
+   body+="latest="+DoubleToString(latest_point,16)+"\n";
+   body+="target="+DoubleToString(target_point,16)+"\n";
+   body+="saved_at="+TimeToString(TimeLocal(),TIME_DATE|TIME_SECONDS)+"\n";
+   string complete=body+"checksum="+StringFormat("%u",CTN_RecoveryHash(body))+"\n";
+
+   FileDelete(g_ctn_recovery_state_temp,FILE_COMMON);
+   int handle=FileOpen(g_ctn_recovery_state_temp,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(handle==INVALID_HANDLE) return false;
+   uint written=FileWriteString(handle,complete);
+   FileFlush(handle);
+   ulong size=FileSize(handle);
+   FileClose(handle);
+   if(written==0 || size==0 || size<(ulong)StringLen(complete))
+   {
+      FileDelete(g_ctn_recovery_state_temp,FILE_COMMON);
+      return false;
+   }
+   if(!FileMove(g_ctn_recovery_state_temp,FILE_COMMON,
+                g_ctn_recovery_state_file,FILE_COMMON|FILE_REWRITE))
+   {
+      FileDelete(g_ctn_recovery_state_temp,FILE_COMMON);
+      return false;
+   }
+   return FileIsExist(g_ctn_recovery_state_file,FILE_COMMON);
+}
+
+bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
+                          const int state,const string details,
+                          const uint retcode=0)
+{
+   if(!g_ctn_recovery_storage_ready || g_ctn_recovery_log_file=="")
+      return false;
+   int handle=FileOpen(g_ctn_recovery_log_file,
+                       FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_COMMON);
+   if(handle==INVALID_HANDLE) return false;
+   FileSeek(handle,0,SEEK_END);
+   FileWrite(handle,
+             TimeToString(TimeLocal(),TIME_DATE|TIME_SECONDS),
+             StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN)),
+             AccountInfoString(ACCOUNT_SERVER),
+             g_ctn_recovery_symbol,
+             StringFormat("%I64u",g_ctn_recovery_magic),
+             StringFormat("%I64u",cycle_id),
+             IntegerToString(state),
+             event_name,
+             IntegerToString((int)retcode),
+             details);
+   FileFlush(handle);
+   bool ok=(FileSize(handle)>0);
+   FileClose(handle);
+   return ok;
+}
+
+bool CTN_RecoveryInit(const ulong magic,const string symbol)
+{
+   g_ctn_recovery_storage_ready=false;
+   g_ctn_recovery_storage_corrupt=false;
+   g_ctn_recovery_snapshot.present=false;
+   g_ctn_recovery_snapshot.valid=false;
+   g_ctn_recovery_snapshot.login=0;
+   g_ctn_recovery_snapshot.server="";
+   g_ctn_recovery_snapshot.symbol="";
+   g_ctn_recovery_snapshot.magic=0;
+   g_ctn_recovery_snapshot.cycle_id=0;
+   g_ctn_recovery_snapshot.checkpoint_sequence=0;
+   g_ctn_recovery_snapshot.state=0;
+   g_ctn_recovery_snapshot.direction=0;
+   g_ctn_recovery_snapshot.t1=0.0;
+   g_ctn_recovery_snapshot.generation=0;
+   g_ctn_recovery_snapshot.previous_point=0.0;
+   g_ctn_recovery_snapshot.latest_point=0.0;
+   g_ctn_recovery_snapshot.target_point=0.0;
+   g_ctn_recovery_symbol=symbol;
+   g_ctn_recovery_magic=magic;
+
+   string suffix=StringFormat("%u",CTN_RecoveryHash(CTN_RecoveryIdentityText(magic,symbol)));
+   g_ctn_recovery_state_file="CTN_Recovery_State_"+suffix+".dat";
+   g_ctn_recovery_state_temp="CTN_Recovery_State_"+suffix+".tmp";
+   g_ctn_recovery_log_file="CTN_Recovery_Log_"+suffix+".csv";
+   g_ctn_recovery_storage_ready=true;
+
+   if(!FileIsExist(g_ctn_recovery_state_file,FILE_COMMON))
+      return true;
+
+   g_ctn_recovery_snapshot.present=true;
+   int handle=FileOpen(g_ctn_recovery_state_file,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(handle==INVALID_HANDLE)
+   {
+      g_ctn_recovery_storage_corrupt=true;
+      return false;
+   }
+   string content="";
+   while(!FileIsEnding(handle))
+   {
+      content+=FileReadString(handle);
+      if(!FileIsEnding(handle)) content+="\n";
+   }
+   FileClose(handle);
+
+   int checksum_pos=StringFind(content,"checksum=");
+   if(checksum_pos<=0)
+   {
+      g_ctn_recovery_storage_corrupt=true;
+      return false;
+   }
+   string body=StringSubstr(content,0,checksum_pos);
+   string checksum_line=StringSubstr(content,checksum_pos+9);
+   StringReplace(checksum_line,"\r","");
+   StringReplace(checksum_line,"\n","");
+   if(StringToInteger(checksum_line)!=(long)CTN_RecoveryHash(body))
+   {
+      g_ctn_recovery_storage_corrupt=true;
+      return false;
+   }
+
+   string header_lines[];
+   int header_count=StringSplit(body,StringGetCharacter("\n",0),header_lines);
+   if(header_count<2 || header_lines[0]!="CTN_RECOVERY_STATE_V1")
+   {
+      g_ctn_recovery_storage_corrupt=true;
+      return false;
+   }
+
+   g_ctn_recovery_snapshot.login=(long)StringToInteger(CTN_RecoveryField(body,"login"));
+   g_ctn_recovery_snapshot.server=CTN_RecoveryField(body,"server");
+   g_ctn_recovery_snapshot.symbol=CTN_RecoveryField(body,"symbol");
+   g_ctn_recovery_snapshot.magic=(ulong)StringToInteger(CTN_RecoveryField(body,"magic"));
+   g_ctn_recovery_snapshot.cycle_id=(ulong)StringToInteger(CTN_RecoveryField(body,"cycle_id"));
+   g_ctn_recovery_snapshot.checkpoint_sequence=(ulong)StringToInteger(CTN_RecoveryField(body,"checkpoint_sequence"));
+   g_ctn_recovery_snapshot.state=(int)StringToInteger(CTN_RecoveryField(body,"state"));
+   g_ctn_recovery_snapshot.direction=(int)StringToInteger(CTN_RecoveryField(body,"direction"));
+   g_ctn_recovery_snapshot.t1=StringToDouble(CTN_RecoveryField(body,"t1"));
+   g_ctn_recovery_snapshot.generation=(int)StringToInteger(CTN_RecoveryField(body,"generation"));
+   g_ctn_recovery_snapshot.previous_point=StringToDouble(CTN_RecoveryField(body,"previous"));
+   g_ctn_recovery_snapshot.latest_point=StringToDouble(CTN_RecoveryField(body,"latest"));
+   g_ctn_recovery_snapshot.target_point=StringToDouble(CTN_RecoveryField(body,"target"));
+
+   g_ctn_recovery_snapshot.valid=
+      g_ctn_recovery_snapshot.login==AccountInfoInteger(ACCOUNT_LOGIN) &&
+      g_ctn_recovery_snapshot.server==AccountInfoString(ACCOUNT_SERVER) &&
+      g_ctn_recovery_snapshot.symbol==symbol &&
+      g_ctn_recovery_snapshot.magic==magic &&
+      g_ctn_recovery_snapshot.cycle_id>0 &&
+      g_ctn_recovery_snapshot.checkpoint_sequence>0 &&
+      g_ctn_recovery_snapshot.state>=1 &&
+      g_ctn_recovery_snapshot.generation>=2 &&
+      MathIsValidNumber(g_ctn_recovery_snapshot.t1) &&
+      MathIsValidNumber(g_ctn_recovery_snapshot.previous_point) &&
+      MathIsValidNumber(g_ctn_recovery_snapshot.latest_point) &&
+      MathIsValidNumber(g_ctn_recovery_snapshot.target_point);
+   if(!g_ctn_recovery_snapshot.valid)
+   {
+      g_ctn_recovery_storage_corrupt=true;
+      return false;
+   }
+   return true;
+}
+
+bool CTN_RecoverySnapshotMatches(const bool checkpoint_loaded,
+                                 const ulong cycle_id,const ulong checkpoint_sequence,
+                                 const int state,const int direction,const double t1,
+                                 const int generation,const double previous_point,
+                                 const double latest_point,const double target_point)
+{
+   if(g_ctn_recovery_storage_corrupt) return false;
+   if(state==0 && !g_ctn_recovery_snapshot.present) return true;
+   if(!checkpoint_loaded || !g_ctn_recovery_snapshot.present ||
+      !g_ctn_recovery_snapshot.valid) return false;
+   double tolerance=1.0e-10;
+   return g_ctn_recovery_snapshot.cycle_id==cycle_id &&
+          g_ctn_recovery_snapshot.checkpoint_sequence==checkpoint_sequence &&
+          g_ctn_recovery_snapshot.state==state &&
+          g_ctn_recovery_snapshot.direction==direction &&
+          MathAbs(g_ctn_recovery_snapshot.t1-t1)<=tolerance &&
+          g_ctn_recovery_snapshot.generation==generation &&
+          MathAbs(g_ctn_recovery_snapshot.previous_point-previous_point)<=tolerance &&
+          MathAbs(g_ctn_recovery_snapshot.latest_point-latest_point)<=tolerance &&
+          MathAbs(g_ctn_recovery_snapshot.target_point-target_point)<=tolerance;
+}
+
+bool CTN_RecoveryClearStateAfterFinancialCompletion(const bool financially_completed,
+                                                      const ulong cycle_id,
+                                                      const int state)
+{
+   if(!financially_completed || !g_ctn_recovery_storage_ready ||
+      g_ctn_recovery_storage_corrupt || !g_ctn_recovery_snapshot.present ||
+      !g_ctn_recovery_snapshot.valid ||
+      g_ctn_recovery_snapshot.cycle_id!=cycle_id)
+      return false;
+   if(!CTN_RecoveryLogEvent("FINANCIAL_CYCLE_COMPLETED",cycle_id,state,
+                           "Financial completion confirmed; active state will be cleared."))
+      return false;
+   if(!FileDelete(g_ctn_recovery_state_file,FILE_COMMON) ||
+      FileIsExist(g_ctn_recovery_state_file,FILE_COMMON))
+      return false;
+   g_ctn_recovery_snapshot.present=false;
+   g_ctn_recovery_snapshot.valid=false;
+   return true;
+}
+
+bool CTN_RecoveryBeginConfirmedCycle(const ulong magic,const string symbol,
+                                     const ulong cycle_id,const ulong checkpoint_sequence,
+                                     const int state,const int direction,const double t1,
+                                     const int generation,const double previous_point,
+                                     const double latest_point,const double target_point)
+{
+   if(state!=2 || cycle_id==0 || checkpoint_sequence==0 ||
+      !g_ctn_recovery_storage_ready || g_ctn_recovery_storage_corrupt)
+      return false;
+
+   // Старый журнал и старый state очищаются только после подтверждения всех 6 заявок/позиций T1.
+   if(FileIsExist(g_ctn_recovery_state_file,FILE_COMMON) &&
+      !FileDelete(g_ctn_recovery_state_file,FILE_COMMON))
+      return false;
+   if(FileIsExist(g_ctn_recovery_log_file,FILE_COMMON) &&
+      !FileDelete(g_ctn_recovery_log_file,FILE_COMMON))
+      return false;
+   if(!CTN_RecoveryWriteSnapshot(magic,symbol,cycle_id,checkpoint_sequence,
+                                state,direction,t1,generation,
+                                previous_point,latest_point,target_point))
+      return false;
+
+   g_ctn_recovery_snapshot.present=true;
+   g_ctn_recovery_snapshot.valid=true;
+   g_ctn_recovery_snapshot.login=AccountInfoInteger(ACCOUNT_LOGIN);
+   g_ctn_recovery_snapshot.server=AccountInfoString(ACCOUNT_SERVER);
+   g_ctn_recovery_snapshot.symbol=symbol;
+   g_ctn_recovery_snapshot.magic=magic;
+   g_ctn_recovery_snapshot.cycle_id=cycle_id;
+   g_ctn_recovery_snapshot.checkpoint_sequence=checkpoint_sequence;
+   g_ctn_recovery_snapshot.state=state;
+   g_ctn_recovery_snapshot.direction=direction;
+   g_ctn_recovery_snapshot.t1=t1;
+   g_ctn_recovery_snapshot.generation=generation;
+   g_ctn_recovery_snapshot.previous_point=previous_point;
+   g_ctn_recovery_snapshot.latest_point=latest_point;
+   g_ctn_recovery_snapshot.target_point=target_point;
+   return CTN_RecoveryLogEvent("NEW_CYCLE_T1_CONFIRMED",cycle_id,state,
+                              "T1 confirmed: 2 market positions and 4 pending orders.");
+}
+
+#endif // CTN_RECOVERY_MANAGER_MQH
