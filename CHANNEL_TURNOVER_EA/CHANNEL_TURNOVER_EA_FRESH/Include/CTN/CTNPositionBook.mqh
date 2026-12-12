@@ -147,7 +147,16 @@ bool CTN_CollectCyclePositionInventory(const string symbol,const ulong magic,
          continue;
 
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
-      if(entry==DEAL_ENTRY_INOUT) return false;
+      if(entry==DEAL_ENTRY_INOUT)
+      {
+         // INOUT не является обычным входом в hedging-модели. Его наличие
+         // внутри текущего цикла делает связь order/position неоднозначной;
+         // выставляем общие флаги, чтобы все вызывающие уровни блокировали
+         // переходы и восстановление одинаковым fail-closed способом.
+         g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
+         return false;
+      }
       if(entry!=DEAL_ENTRY_IN) continue;
       if((long)HistoryDealGetInteger(deal,DEAL_TIME_MSC)<start_msc)
          continue;
