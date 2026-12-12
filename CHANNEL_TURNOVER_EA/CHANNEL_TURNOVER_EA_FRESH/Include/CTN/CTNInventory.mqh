@@ -435,7 +435,15 @@ double CTN_OrderFilledVolume(const ulong order_ticket)
       if((ulong)HistoryDealGetInteger(deal,DEAL_ORDER)!=order_ticket) continue;
 
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
-      if(entry==DEAL_ENTRY_IN || entry==DEAL_ENTRY_INOUT)
+      // INOUT меняет направление/идентичность позиции и не может быть
+      // засчитан как обычный входящий fill в hedging-инвентаризации.
+      if(entry==DEAL_ENTRY_INOUT)
+      {
+         g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
+         return 0.0;
+      }
+      if(entry==DEAL_ENTRY_IN)
          volume+=HistoryDealGetDouble(deal,DEAL_VOLUME);
    }
    return volume;
