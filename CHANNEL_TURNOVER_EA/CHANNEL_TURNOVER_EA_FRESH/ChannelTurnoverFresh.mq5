@@ -2207,6 +2207,13 @@ bool CTN_ValidateCyclePointOrderInventory(const ulong &position_ids[],
    double small_expected=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    double big_expected=CTN_NormalizeVolume(_Symbol,ReversalLots);
 
+   // В истории должны присутствовать ровно два исходных T1 identifiers
+   // и по два новых identifiers на каждое завершённое поколение начиная с T2.
+   // Это обнаруживает orphan opening orders/positions вне ожидаемых ролей.
+   int expected_position_count=2*completed_generation;
+   if(position_count!=expected_position_count)
+      return false;
+
    for(int generation=3;generation<=last_generation;generation++)
    {
       string small_tag=CTN_PointSmallTag(generation);
