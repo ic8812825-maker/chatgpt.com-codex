@@ -2314,6 +2314,65 @@ bool CTN_ValidatePersistedStateFields()
    return true;
 }
 
+// Сверяет все уже зафиксированные логические роли завершённых поколений
+// с историческим реестром текущего Cycle ID. Не требует ролей поколения,
+// которое ещё строится и может иметь частичные fills.
+bool CTN_PositionIdInCycleHistory(const ulong position_id,
+                                  const ulong &position_ids[],
+                                  const int position_count)
+{
+   if(position_id==0 || position_count<0) return false;
+   for(int i=0;i<position_count;i++)
+      if(position_ids[i]==position_id) return true;
+   return false;
+}
+
+bool CTN_ValidateCyclePositionRoleBindings(const ulong &position_ids[],
+                                           const int position_count)
+{
+   if(cycle_state==CYCLE_IDLE || cycle_state==CYCLE_RECOVERY ||
+      cycle_state==CYCLE_T1_BUILDING) return true;
+
+   ulong t1_buy=CTN_LoadT1PositionRoleIdentifier(InstanceMagic(),_Symbol,"T1_BUY");
+   ulong t1_sell=CTN_LoadT1PositionRoleIdentifier(InstanceMagic(),_Symbol,"T1_SELL");
+   if(t1_buy==0 || t1_sell==0 || t1_buy==t1_sell ||
+      !CTN_PositionIdInCycleHistory(t1_buy,position_ids,position_count) ||
+      !CTN_PositionIdInCycleHistory(t1_sell,position_ids,position_count))
+      return false;
+
+   int completed_generation=0;
+   if(cycle_state==CYCLE_T2_ACTIVE || cycle_state==CYCLE_T3_WAITING)
+      completed_generation=2;
+   else if(cycle_state==CYCLE_POINTS_WAITING)
+      completed_generation=cycle_generation;
+
+   for(int generation=2;generation<=completed_generation;generation++)
+   {
+      ulong survivor=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,
+                                                     generation,"INITIAL_SURVIVOR");
+      ulong big=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,
+                                                generation,"BIG");
+      ulong small=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,
+                                                  generation,"SMALL");
+      if(survivor==0 || big==0 || small==0 ||
+         survivor==big || survivor==small || big==small ||
+         !CTN_PositionIdInCycleHistory(survivor,position_ids,position_count) ||
+         !CTN_PositionIdInCycleHistory(big,position_ids,position_count) ||
+         !CTN_PositionIdInCycleHistory(small,position_ids,position_count))
+         return false;
+      if(generation==2 && survivor!=(first_boundary==BOUNDARY_UP ? t1_buy : t1_sell))
+         return false;
+      if(generation>2)
+      {
+         ulong previous_survivor=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,
+                                                                 generation-1,"INITIAL_SURVIVOR");
+         if(previous_survivor==0 || survivor!=previous_survivor)
+            return false;
+      }
+   }
+   return true;
+}
+
 bool CTN_ValidateRestoredTradingState()
 {
    if(cycle_state==CYCLE_IDLE || cycle_state==CYCLE_RECOVERY)
@@ -2358,6 +2417,12 @@ bool CTN_ValidateRestoredTradingState()
    }
    PrintFormat("Полный реестр цикла восстановлен: %d уникальных POSITION_IDENTIFIER.",
                cycle_position_count);
+
+   if(!CTN_ValidateCyclePositionRoleBindings(cycle_position_ids,cycle_position_count))
+   {
+      EnterRecovery("сохранённые логические роли завершённых поколений не совпадают с историческим реестром Cycle ID");
+      return false;
+   }
 
    if(cycle_state==CYCLE_T1_BUILDING)
    {
