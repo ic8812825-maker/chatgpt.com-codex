@@ -240,6 +240,111 @@ bool CTN_CollectCyclePositionInventory(const string symbol,const ulong magic,
    return true;
 }
 
+// Точная инвентаризация Cycle ID по перечислимому индексу POSITION_IDENTIFIER.
+// Для каждого ID история выбирается отдельно: открывающие сделки обязаны
+// принадлежать этому symbol/magic и вести к одному opening order. Partial fills
+// одного order допускаются; несколько разных opening orders для одного ID — нет.
+bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magic,
+                                            ulong &position_ids[],
+                                            ulong &opening_orders[],
+                                            int &position_count)
+{
+   ArrayResize(position_ids,0);
+   ArrayResize(opening_orders,0);
+   position_count=0;
+   ulong sequence=CTN_GetCycleSequenceContext();
+   if(symbol=="" || magic==0 || sequence==0) return false;
+
+   string prefix=StringFormat("CTN.PX.%s.%I64u.",
+                             CTN_InventoryScopeToken(magic,symbol),sequence);
+   int prefix_len=StringLen(prefix);
+   for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+   {
+      string key=GlobalVariableName(i);
+      if(StringFind(key,prefix)!=0) continue;
+      string suffix=StringSubstr(key,prefix_len);
+      long parsed=StringToInteger(suffix);
+      if(parsed<=0) return false;
+      ulong position_id=(ulong)parsed;
+      if(StringFormat("%I64u",position_id)!=suffix ||
+         GlobalVariableGet(key)!=1.0)
+         return false;
+
+      // Индекс не должен содержать дубликатов, даже если его состояние
+      // было повреждено внешним изменением терминальных Global Variables.
+      for(int j=0;j<position_count;j++)
+         if(position_ids[j]==position_id) return false;
+
+      if(!HistorySelectByPosition(position_id))
+      {
+         g_ctn_history_access_uncertain=true;
+         return false;
+      }
+
+      ulong opening_order=0;
+      bool opening_found=false;
+      for(int deal_index=0;deal_index<HistoryDealsTotal();deal_index++)
+      {
+         ulong deal=HistoryDealGetTicket(deal_index);
+         if(deal==0) return false;
+         if((ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID)!=position_id)
+            return false;
+         if(HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol)
+            return false;
+
+         ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+         if(entry==DEAL_ENTRY_INOUT)
+         {
+            g_ctn_order_inventory_ambiguous=true;
+            g_ctn_order_candidate_ambiguous=true;
+            return false;
+         }
+         if(entry!=DEAL_ENTRY_IN) continue;
+
+         if((ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic)
+            return false;
+         ulong order_ticket=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
+         if(order_ticket==0 || (opening_found && opening_order!=order_ticket))
+         {
+            g_ctn_order_inventory_ambiguous=true;
+            g_ctn_order_candidate_ambiguous=true;
+            return false;
+         }
+         opening_order=order_ticket;
+         opening_found=true;
+      }
+      if(!opening_found || opening_order==0) return false;
+
+      int next=position_count+1;
+      if(ArrayResize(position_ids,next)!=next ||
+         ArrayResize(opening_orders,next)!=next)
+         return false;
+      position_ids[position_count]=position_id;
+      opening_orders[position_count]=opening_order;
+      position_count=next;
+   }
+
+   if(position_count<=0) return false;
+
+   // Любая открытая позиция этого экземпляра должна иметь индекс текущего
+   // Cycle ID. Незарегистрированный fill блокирует торговлю.
+   for(int position_index=PositionsTotal()-1;position_index>=0;--position_index)
+   {
+      ulong ticket=PositionGetTicket(position_index);
+      if(ticket==0) continue;
+      if(PositionGetString(POSITION_SYMBOL)!=symbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC)!=magic)
+         continue;
+      ulong live_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+      bool indexed=false;
+      if(live_id==0) return false;
+      for(int j=0;j<position_count;j++)
+         if(position_ids[j]==live_id) { indexed=true; break; }
+      if(!indexed) return false;
+   }
+   return true;
+}
+
 // Читает единственный identifier для роли T1 текущего Cycle ID.
 // Несколько различных identifiers для одной роли означают неоднозначность.
 ulong CTN_LoadT1PositionRoleIdentifier(const ulong magic,const string symbol,
