@@ -28,6 +28,7 @@ CTN_RECOVERY_SNAPSHOT g_ctn_recovery_snapshot;
 string g_ctn_recovery_state_file="";
 string g_ctn_recovery_state_temp="";
 string g_ctn_recovery_log_file="";
+string g_ctn_recovery_log_temp="";
 string g_ctn_recovery_symbol="";
 ulong  g_ctn_recovery_magic=0;
 bool g_ctn_recovery_storage_ready=false;
@@ -293,6 +294,7 @@ bool CTN_RecoveryInit(const ulong magic,const string symbol)
    g_ctn_recovery_state_file="CTN_Recovery_State_"+suffix+".dat";
    g_ctn_recovery_state_temp="CTN_Recovery_State_"+suffix+".tmp";
    g_ctn_recovery_log_file="CTN_Recovery_Log_"+suffix+".csv";
+   g_ctn_recovery_log_temp="CTN_Recovery_Log_"+suffix+".new";
    g_ctn_recovery_storage_ready=true;
 
    if(!FileIsExist(g_ctn_recovery_state_file,FILE_COMMON))
@@ -414,19 +416,24 @@ bool CTN_RecoveryClearStateAfterFinancialCompletion(const bool financially_compl
    return true;
 }
 
-bool CTN_RecoveryLogHasCycleStart(const ulong cycle_id)
+bool CTN_RecoveryLogFileHasCycleStart(const string file_name,const ulong cycle_id)
 {
-   if(!g_ctn_recovery_storage_ready || !FileIsExist(g_ctn_recovery_log_file,FILE_COMMON))
+   if(file_name=="" || cycle_id==0 || !FileIsExist(file_name,FILE_COMMON))
       return false;
-   int handle=FileOpen(g_ctn_recovery_log_file,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   int handle=FileOpen(file_name,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
    if(handle==INVALID_HANDLE) return false;
-   string cycle_token=StringFormat("\t%I64u\t",cycle_id);
    bool found=false;
    while(!FileIsEnding(handle))
    {
       string line=FileReadString(handle);
-      if(StringFind(line,"\tNEW_CYCLE_T1_CONFIRMED\t")>=0 &&
-         StringFind(line,cycle_token)>=0)
+      string fields[];
+      if(StringSplit(line,StringGetCharacter("\t",0),fields)<10) continue;
+      if(fields[1]==StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN)) &&
+         fields[2]==AccountInfoString(ACCOUNT_SERVER) &&
+         fields[3]==g_ctn_recovery_symbol &&
+         fields[4]==StringFormat("%I64u",g_ctn_recovery_magic) &&
+         fields[5]==StringFormat("%I64u",cycle_id) &&
+         fields[7]=="NEW_CYCLE_T1_CONFIRMED")
       {
          found=true;
          break;
@@ -434,6 +441,50 @@ bool CTN_RecoveryLogHasCycleStart(const ulong cycle_id)
    }
    FileClose(handle);
    return found;
+}
+
+bool CTN_RecoveryLogHasCycleStart(const ulong cycle_id)
+{
+   return CTN_RecoveryLogFileHasCycleStart(g_ctn_recovery_log_file,cycle_id);
+}
+
+// Новый журнал сначала полностью записывается и проверяется под временным
+// именем. Старый журнал заменяется только после подтверждения snapshot T1.
+bool CTN_RecoveryReplaceLogWithCycleStart(const ulong cycle_id,const int state)
+{
+   if(!g_ctn_recovery_storage_ready || cycle_id==0 ||
+      g_ctn_recovery_log_temp=="")
+      return false;
+
+   FileDelete(g_ctn_recovery_log_temp,FILE_COMMON);
+   int handle=FileOpen(g_ctn_recovery_log_temp,
+                       FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_COMMON,'\t');
+   if(handle==INVALID_HANDLE) return false;
+   uint written=FileWrite(handle,
+              TimeToString(TimeLocal(),TIME_DATE|TIME_SECONDS),
+              StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN)),
+              AccountInfoString(ACCOUNT_SERVER),
+              g_ctn_recovery_symbol,
+              StringFormat("%I64u",g_ctn_recovery_magic),
+              StringFormat("%I64u",cycle_id),
+              IntegerToString(state),
+              "NEW_CYCLE_T1_CONFIRMED",
+              "0",
+              "T1 confirmed: 2 market positions and 4 pending orders.");
+   FileFlush(handle);
+   ulong size=FileSize(handle);
+   FileClose(handle);
+   if(written==0 || size==0 ||
+      !CTN_RecoveryLogFileHasCycleStart(g_ctn_recovery_log_temp,cycle_id))
+   {
+      FileDelete(g_ctn_recovery_log_temp,FILE_COMMON);
+      return false;
+   }
+
+   if(!FileMove(g_ctn_recovery_log_temp,FILE_COMMON,
+                g_ctn_recovery_log_file,FILE_COMMON|FILE_REWRITE))
+      return false;
+   return CTN_RecoveryLogHasCycleStart(cycle_id);
 }
 
 bool CTN_RecoveryBeginConfirmedCycle(const ulong magic,const string symbol,
@@ -446,40 +497,23 @@ bool CTN_RecoveryBeginConfirmedCycle(const ulong magic,const string symbol,
       !g_ctn_recovery_storage_ready || g_ctn_recovery_storage_corrupt)
       return false;
 
-   // Повторный вызов после рестарта идемпотентен: уже записанная отметка
-   // подтверждённого запуска не приводит к повторной очистке нового журнала.
+   // Перед очисткой журнала повторно читаем файл состояния с диска и
+   // подтверждаем, что в нём уже находится именно новый подтверждённый T1.
+   // Старый state не удаляется: SaveState() уже записал новый snapshot после
+   // подтверждения всех шести торговых объектов.
+   if(!CTN_RecoveryInit(magic,symbol) ||
+      !CTN_RecoverySnapshotMatches(true,cycle_id,checkpoint_sequence,state,
+                                    direction,t1,generation,previous_point,
+                                    latest_point,target_point))
+      return false;
+
+   // Повторный вызов после рестарта идемпотентен только при совпадении
+   // нового snapshot и подтверждённой записи старта в новом журнале.
    if(CTN_RecoveryLogHasCycleStart(cycle_id))
       return true;
 
-   // Старый журнал и старый state очищаются только после подтверждения всех 6 заявок/позиций T1.
-   if(FileIsExist(g_ctn_recovery_state_file,FILE_COMMON) &&
-      !FileDelete(g_ctn_recovery_state_file,FILE_COMMON))
-      return false;
-   if(FileIsExist(g_ctn_recovery_log_file,FILE_COMMON) &&
-      !FileDelete(g_ctn_recovery_log_file,FILE_COMMON))
-      return false;
-   if(!CTN_RecoveryWriteSnapshot(magic,symbol,cycle_id,checkpoint_sequence,
-                                state,direction,t1,generation,
-                                previous_point,latest_point,target_point))
-      return false;
-
-   g_ctn_recovery_snapshot.present=true;
-   g_ctn_recovery_snapshot.valid=true;
-   g_ctn_recovery_snapshot.login=AccountInfoInteger(ACCOUNT_LOGIN);
-   g_ctn_recovery_snapshot.server=AccountInfoString(ACCOUNT_SERVER);
-   g_ctn_recovery_snapshot.symbol=symbol;
-   g_ctn_recovery_snapshot.magic=magic;
-   g_ctn_recovery_snapshot.cycle_id=cycle_id;
-   g_ctn_recovery_snapshot.checkpoint_sequence=checkpoint_sequence;
-   g_ctn_recovery_snapshot.state=state;
-   g_ctn_recovery_snapshot.direction=direction;
-   g_ctn_recovery_snapshot.t1=t1;
-   g_ctn_recovery_snapshot.generation=generation;
-   g_ctn_recovery_snapshot.previous_point=previous_point;
-   g_ctn_recovery_snapshot.latest_point=latest_point;
-   g_ctn_recovery_snapshot.target_point=target_point;
-   return CTN_RecoveryLogEvent("NEW_CYCLE_T1_CONFIRMED",cycle_id,state,
-                              "T1 confirmed: 2 market positions and 4 pending orders.");
+   // Новый журнал подготовлен отдельно; старый сохраняется до его проверки.
+   return CTN_RecoveryReplaceLogWithCycleStart(cycle_id,state);
 }
 
 #endif // CTN_RECOVERY_MANAGER_MQH
