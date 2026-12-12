@@ -204,19 +204,30 @@ bool CTN_StoreOrderIntent(const ulong magic,const string symbol,const string tag
 
 bool CTN_LegacyInventoryDataExists(const ulong magic,const string symbol)
 {
+   // Старые ключи без sequence нельзя безопасно отнести к завершённому циклу.
+   string legacy_prefixes[3];
+   legacy_prefixes[0]=StringFormat("CTN.O.%I64u.",magic);
+   legacy_prefixes[1]=StringFormat("CTN.I.%I64u.",magic);
+   legacy_prefixes[2]=StringFormat("CTN.%I64u.%s.order.",magic,symbol);
    string scope=CTN_InventoryScopeToken(magic,symbol);
-   string prefixes[6];
-   prefixes[0]=StringFormat("CTN.O.%I64u.",magic);
-   prefixes[1]=StringFormat("CTN.I.%I64u.",magic);
-   prefixes[2]=StringFormat("CTN.%I64u.%s.order.",magic,symbol);
-   prefixes[3]="CTN.O"+scope+".";
-   prefixes[4]="CTN.OX"+scope+".";
-   prefixes[5]="CTN.I"+scope+".";
+   string prefixes[3];
+   prefixes[0]="CTN.O"+scope+".";
+   prefixes[1]="CTN.OX"+scope+".";
+   prefixes[2]="CTN.I"+scope+".";
    for(int i=GlobalVariablesTotal()-1;i>=0;--i)
    {
       string name=GlobalVariableName(i);
-      for(int p=0;p<6;p++)
-         if(StringFind(name,prefixes[p])==0) return true;
+      for(int p=0;p<3;p++)
+         if(StringFind(name,legacy_prefixes[p])==0) return true;
+      for(int p=0;p<3;p++)
+      {
+         if(StringFind(name,prefixes[p])!=0) continue;
+         ulong sequence=0;
+         if(!CTN_IdentityNameCycleSequence(name,prefixes[p],sequence) ||
+            !CTN_IdentityValidateCompletedMarker(magic,symbol,sequence))
+            return true;
+         break;
+      }
    }
    return false;
 }
