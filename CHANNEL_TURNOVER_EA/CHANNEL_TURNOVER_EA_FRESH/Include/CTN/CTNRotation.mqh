@@ -248,7 +248,13 @@ bool CTN_PositionExitConfirmedAfterOrders(const string symbol,const ulong magic,
       ulong order=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
       if(order!=first_order && order!=second_order) continue;
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
-      if(entry!=DEAL_ENTRY_IN && entry!=DEAL_ENTRY_INOUT) continue;
+      if(entry==DEAL_ENTRY_INOUT)
+      {
+         g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
+         return false;
+      }
+      if(entry!=DEAL_ENTRY_IN) continue;
       long time_msc=(long)HistoryDealGetInteger(deal,DEAL_TIME_MSC);
       if(time_msc>latest_fill_msc ||
          (time_msc==latest_fill_msc && deal>latest_fill_deal))
@@ -277,7 +283,13 @@ bool CTN_PositionExitConfirmedAfterOrders(const string symbol,const ulong magic,
          (ENUM_DEAL_REASON)HistoryDealGetInteger(deal,DEAL_REASON)!=DEAL_REASON_EXPERT)
          continue;
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
-      if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY && entry!=DEAL_ENTRY_INOUT)
+      if(entry==DEAL_ENTRY_INOUT)
+      {
+         g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
+         return false;
+      }
+      if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY)
          continue;
       long time_msc=(long)HistoryDealGetInteger(deal,DEAL_TIME_MSC);
       // Время сделки имеет точность до миллисекунды. При равной метке
@@ -326,7 +338,13 @@ bool CTN_PositionRemainingVolumeMatchesOrders(const string symbol,const ulong ma
       ulong order=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
       if(order!=first_order && order!=second_order) continue;
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
-      if(entry!=DEAL_ENTRY_IN && entry!=DEAL_ENTRY_INOUT) continue;
+      if(entry==DEAL_ENTRY_INOUT)
+      {
+         g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
+         return false;
+      }
+      if(entry!=DEAL_ENTRY_IN) continue;
       long time_msc=(long)HistoryDealGetInteger(deal,DEAL_TIME_MSC);
       if(time_msc>latest_fill_msc ||
          (time_msc==latest_fill_msc && deal>latest_fill_deal))
@@ -355,7 +373,13 @@ bool CTN_PositionRemainingVolumeMatchesOrders(const string symbol,const ulong ma
          (ENUM_DEAL_REASON)HistoryDealGetInteger(deal,DEAL_REASON)!=DEAL_REASON_EXPERT)
          continue;
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
-      if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY && entry!=DEAL_ENTRY_INOUT)
+      if(entry==DEAL_ENTRY_INOUT)
+      {
+         g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
+         return false;
+      }
+      if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY)
          continue;
       long time_msc=(long)HistoryDealGetInteger(deal,DEAL_TIME_MSC);
       if(time_msc>latest_fill_msc ||
