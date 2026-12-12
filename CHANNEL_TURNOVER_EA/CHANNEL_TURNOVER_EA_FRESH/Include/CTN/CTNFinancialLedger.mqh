@@ -221,9 +221,10 @@ bool CTN_FinancialLedgerFixInitialLoss(const ulong magic,const string symbol,
    state.initial_loss=MathAbs(gross);
    state.baseline_msc=latest_msc;
    if(!CTN_FinancialWriteState(state)) return false;
-   CTN_RecoveryLogEvent("INITIAL_T2_LOSS_FIXED",cycle_id,3,
-                        StringFormat("position_id=%I64u gross_loss=%.8f baseline_msc=%I64d",
-                                     loser_id,state.initial_loss,latest_msc));
+   if(!CTN_RecoveryLogEvent("INITIAL_T2_LOSS_FIXED",cycle_id,3,
+                            StringFormat("position_id=%I64u gross_loss=%.8f baseline_msc=%I64d",
+                                         loser_id,state.initial_loss,latest_msc)))
+      return false;
    return true;
 }
 
