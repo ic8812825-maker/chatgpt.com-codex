@@ -17,7 +17,7 @@ struct CTN_FINANCIAL_STATE
    bool   loss_ready;
    ulong  loser_position_id;
    double initial_loss;
-   long   baseline_msc;
+   string t2_loss_deal_tickets;
    bool   target_reached;
    bool   target_event_logged;
 };
@@ -56,7 +56,7 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
       StringFind(state.symbol,"\n")>=0)
       return false;
 
-   string body="CTN_FINANCIAL_LEDGER_V1\n";
+   string body="CTN_FINANCIAL_LEDGER_V2\n";
    body+="login="+StringFormat("%I64d",state.login)+"\n";
    body+="server="+state.server+"\n";
    body+="symbol="+state.symbol+"\n";
@@ -66,7 +66,7 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
    body+="loss_ready="+IntegerToString(state.loss_ready ? 1 : 0)+"\n";
    body+="loser_position_id="+StringFormat("%I64u",state.loser_position_id)+"\n";
    body+="initial_loss="+DoubleToString(state.initial_loss,16)+"\n";
-   body+="baseline_msc="+StringFormat("%I64d",state.baseline_msc)+"\n";
+   body+="t2_loss_deal_tickets="+state.t2_loss_deal_tickets+"\n";
    body+="target_reached="+IntegerToString(state.target_reached ? 1 : 0)+"\n";
    body+="target_event_logged="+IntegerToString(state.target_event_logged ? 1 : 0)+"\n";
    string complete=body+"checksum="+StringFormat("%u",CTN_RecoveryHash(body))+"\n";
@@ -100,7 +100,7 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
           verify.loss_ready==state.loss_ready &&
           verify.loser_position_id==state.loser_position_id &&
           verify.initial_loss==state.initial_loss &&
-          verify.baseline_msc==state.baseline_msc &&
+          verify.t2_loss_deal_tickets==state.t2_loss_deal_tickets &&
           verify.target_reached==state.target_reached &&
           verify.target_event_logged==state.target_event_logged;
 }
@@ -129,11 +129,11 @@ bool CTN_FinancialReadState(const ulong magic,const string symbol,
    if(StringToInteger(checksum)!=(long)CTN_RecoveryHash(body)) return false;
    string lines[];
    int count=StringSplit(body,StringGetCharacter("\n",0),lines);
-   if(count<2 || lines[0]!="CTN_FINANCIAL_LEDGER_V1") return false;
+   if(count<2 || lines[0]!="CTN_FINANCIAL_LEDGER_V2") return false;
 
    string required_fields[10]={"login","server","symbol","magic","cycle_id",
                                "cycle_start","loss_ready","loser_position_id",
-                               "initial_loss","baseline_msc"};
+                               "initial_loss","t2_loss_deal_tickets"};
    for(int f=0;f<10;f++)
       if(CTN_FinancialField(body,required_fields[f])=="") return false;
 
@@ -147,7 +147,7 @@ bool CTN_FinancialReadState(const ulong magic,const string symbol,
    state.loss_ready=(ready==1);
    state.loser_position_id=(ulong)StringToInteger(CTN_FinancialField(body,"loser_position_id"));
    state.initial_loss=StringToDouble(CTN_FinancialField(body,"initial_loss"));
-   state.baseline_msc=StringToInteger(CTN_FinancialField(body,"baseline_msc"));
+   state.t2_loss_deal_tickets=CTN_FinancialField(body,"t2_loss_deal_tickets");
    string target_flag=CTN_FinancialField(body,"target_reached");
    string target_log_flag=CTN_FinancialField(body,"target_event_logged");
    // Старый V1 snapshot без target flags читается как незавершённый.
@@ -167,9 +167,7 @@ bool CTN_FinancialReadState(const ulong magic,const string symbol,
           (ready==0 || ready==1) &&
           (state.loss_ready ?
              (state.loser_position_id>0 && state.initial_loss>0.0 &&
-              MathIsValidNumber(state.initial_loss) && state.baseline_msc>0) :
-             (state.loser_position_id==0 && state.initial_loss==0.0 &&
-              state.baseline_msc==0));
+              MathIsValidNumber(state.initial_loss) && StringLen(state.t2_loss_deal_tickets)>2 &&\n               StringGetCharacter(state.t2_loss_deal_tickets,0)==StringGetCharacter("|",0) &&\n               StringGetCharacter(state.t2_loss_deal_tickets,StringLen(state.t2_loss_deal_tickets)-1)==StringGetCharacter("|",0)) :\n              (state.loser_position_id==0 && state.initial_loss==0.0 &&\n               state.t2_loss_deal_tickets==""));
 }
 
 bool CTN_FinancialLedgerValidateCycle(const ulong magic,const string symbol,
@@ -197,7 +195,7 @@ bool CTN_FinancialLedgerBegin(const ulong magic,const string symbol,
    state.loss_ready=false;
    state.loser_position_id=0;
    state.initial_loss=0.0;
-   state.baseline_msc=0;
+   state.t2_loss_deal_tickets="";
    state.target_reached=false;
    state.target_event_logged=false;
    if(state.cycle_start<=0) return false;
@@ -213,11 +211,11 @@ bool CTN_FinancialLedgerFixInitialLoss(const ulong magic,const string symbol,
       return false;
    if(state.loss_ready)
       return state.loser_position_id==loser_id &&
-             state.initial_loss>0.0 && state.baseline_msc>0;
+             state.initial_loss>0.0 && StringLen(state.t2_loss_deal_tickets)>2;
 
    if(!HistorySelect(0,TimeCurrent())) return false;
    double gross=0.0,exit_volume=0.0,entry_volume=0.0;
-   long latest_msc=0;
+   string boundary_tickets="|";\n   int boundary_count=0;
    bool opening_deal_found=false;
    for(int i=0;i<HistoryDealsTotal();i++)
    {
@@ -240,25 +238,23 @@ bool CTN_FinancialLedgerFixInitialLoss(const ulong magic,const string symbol,
       // другой magic, но остаётся фактическим результатом именно этой позиции.
       gross+=HistoryDealGetDouble(deal,DEAL_PROFIT);
       exit_volume+=HistoryDealGetDouble(deal,DEAL_VOLUME);
-      long time_msc=HistoryDealGetInteger(deal,DEAL_TIME_MSC);
-      if(time_msc>latest_msc) latest_msc=time_msc;
+      boundary_tickets+=StringFormat("%I64u|",deal);\n      boundary_count++;
    }
    double volume_step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
    double volume_tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
    if(!opening_deal_found || entry_volume<=0.0 ||
       MathAbs(exit_volume-entry_volume)>volume_tolerance ||
-      gross>=0.0 || latest_msc<=0) return false;
+      gross>=0.0 || boundary_count<=0) return false;
 
    state.loss_ready=true;
    state.loser_position_id=loser_id;
    state.initial_loss=MathAbs(gross);
-   state.baseline_msc=latest_msc;
+   state.t2_loss_deal_tickets=boundary_tickets;
    state.target_reached=false;
    state.target_event_logged=false;
    if(!CTN_FinancialWriteState(state)) return false;
    if(!CTN_RecoveryLogEvent("INITIAL_T2_LOSS_FIXED",cycle_id,3,
-                            StringFormat("position_id=%I64u gross_loss=%.8f baseline_msc=%I64d",
-                                         loser_id,state.initial_loss,latest_msc)))
+                            StringFormat("position_id=%I64u gross_loss=%.8f exit_deals=%d deal_tickets=%s",\n                                          loser_id,state.initial_loss,boundary_count,boundary_tickets)))
       return false;
    return true;
 }
@@ -290,7 +286,7 @@ bool CTN_FinancialLedgerRefresh(const ulong magic,const string symbol,
       long open_msc=HistoryDealGetInteger(opening,DEAL_TIME_MSC);
       if(open_msc<(long)state.cycle_start*1000) continue;
       ulong position_id=(ulong)HistoryDealGetInteger(opening,DEAL_POSITION_ID);
-      if(position_id==0 || position_id==state.loser_position_id) return false;
+      if(position_id==0) return false;\n      if(position_id==state.loser_position_id) continue;
       bool already_added=false;
       for(int j=0;j<ArraySize(cycle_positions);j++)
          if(cycle_positions[j]==position_id) { already_added=true; break; }
@@ -302,19 +298,14 @@ bool CTN_FinancialLedgerRefresh(const ulong magic,const string symbol,
       }
    }
 
-   // Каждый deal ticket в истории уникален; повторный полный пересчёт
-   // идемпотентен и не требует mutable accumulator.
-   for(int i=0;i<HistoryDealsTotal();i++)
+   // Каждый deal ticket в истории уникален; повторный полный пересчёт\n   // идемпотентен и не требует mutable accumulator.\n   int boundary_seen=0;\n   double boundary_gross=0.0;\n   string boundary_parts[];\n   for(int i=0;i<HistoryDealsTotal();i++)
    {
       ulong deal=HistoryDealGetTicket(i);
       if(deal==0 || HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol) continue;
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
       if(entry==DEAL_ENTRY_INOUT) return false;
       if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY) continue;
-      long close_msc=HistoryDealGetInteger(deal,DEAL_TIME_MSC);
-      if(close_msc<=state.baseline_msc) continue;
-
-      ulong position_id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
+      ulong position_id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);\n      if(position_id==state.loser_position_id)\n      {\n         string exact_ticket=StringFormat("|%I64u|",deal);\n         if(StringFind(state.t2_loss_deal_tickets,exact_ticket)<0) return false;\n         boundary_seen++;\n         boundary_gross+=HistoryDealGetDouble(deal,DEAL_PROFIT);\n         continue;\n      }
       bool belongs_to_cycle=false;
       for(int j=0;j<ArraySize(cycle_positions);j++)
          if(cycle_positions[j]==position_id) { belongs_to_cycle=true; break; }
@@ -330,7 +321,7 @@ bool CTN_FinancialLedgerRefresh(const ulong magic,const string symbol,
       }
       accumulated+=HistoryDealGetDouble(deal,DEAL_PROFIT);
    }
-   target=2.0*MathAbs(state.initial_loss);
+   int stored_boundary_count=StringSplit(state.t2_loss_deal_tickets,StringGetCharacter("|",0),boundary_parts)-1;\n   if(boundary_seen<=0 || boundary_seen!=stored_boundary_count ||\n      MathAbs(MathAbs(boundary_gross)-state.initial_loss)>MathMax(0.00000001,state.initial_loss*1.0e-10))\n      return false;\n   target=2.0*MathAbs(state.initial_loss);
    return MathIsValidNumber(accumulated) && MathIsValidNumber(target) && target>0.0;
 }
 
