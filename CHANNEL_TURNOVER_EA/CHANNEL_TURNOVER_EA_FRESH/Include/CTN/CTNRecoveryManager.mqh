@@ -118,7 +118,7 @@ bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
       return false;
    }
    int handle=FileOpen(g_ctn_recovery_log_file,
-                       FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_COMMON);
+                       FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_COMMON, '\t');
    if(handle==INVALID_HANDLE)
    {
       g_ctn_recovery_log_failed=true;
@@ -141,6 +141,82 @@ bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
    FileClose(handle);
    if(!ok) g_ctn_recovery_log_failed=true;
    return ok;
+}
+
+// Долговременная запись отдельной операции финансового close-out.
+// kind: P=pending order, X=position identifier, S=начало close-out.
+// Записи добавляются в существующий FILE_COMMON журнал.
+bool CTN_RecoveryCloseoutFindOperation(const ulong cycle_id,
+                                        const string kind,const ulong object_id,
+                                        string &phase,uint &retcode,bool &found)
+{
+   phase="";
+   retcode=0;
+   found=false;
+   if(!g_ctn_recovery_storage_ready || cycle_id==0 ||
+      (kind!="P" && kind!="X" && kind!="S") ||
+      (kind!="S" && object_id==0))
+      return false;
+   if(!FileIsExist(g_ctn_recovery_log_file,FILE_COMMON)) return true;
+
+   int handle=FileOpen(g_ctn_recovery_log_file,
+                       FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(handle==INVALID_HANDLE) return false;
+   string expected_id=StringFormat("%I64u",object_id);
+   bool ok=true;
+   while(!FileIsEnding(handle))
+   {
+      string line=FileReadString(handle);
+      if(line=="") continue;
+      StringReplace(line,"\r","");
+      string fields[];
+      int count=StringSplit(line,StringGetCharacter("\t",0),fields);
+      if(count<10)
+      {
+         if(StringFind(line,"FINANCIAL_CLOSEOUT_OP")>=0) ok=false;
+         if(!ok) break;
+         continue;
+      }
+      if(fields[7]!="FINANCIAL_CLOSEOUT_OP") continue;
+      if(fields[1]!=StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN)) ||
+         fields[2]!=AccountInfoString(ACCOUNT_SERVER) ||
+         fields[3]!=g_ctn_recovery_symbol ||
+         fields[4]!=StringFormat("%I64u",g_ctn_recovery_magic))
+      { ok=false; break; }
+      if(fields[5]!=StringFormat("%I64u",cycle_id)) continue;
+      string parts[];
+      if(StringSplit(fields[9],StringGetCharacter("|",0),parts)!=3)
+      { ok=false; break; }
+      if(parts[0]!=kind || parts[1]!=expected_id) continue;
+      phase=parts[2];
+      retcode=(uint)StringToInteger(fields[8]);
+      found=true;
+   }
+   FileClose(handle);
+   return ok;
+}
+
+bool CTN_RecoveryCloseoutWriteOperation(const ulong cycle_id,
+                                         const string kind,const ulong object_id,
+                                         const string phase,const int state,
+                                         const uint retcode=0)
+{
+   if(cycle_id==0 || phase=="" || StringFind(phase,"|")>=0 ||
+      StringFind(phase,"\t")>=0 ||
+      (kind!="P" && kind!="X" && kind!="S") ||
+      (kind!="S" && object_id==0))
+      return false;
+   string details=kind+"|"+StringFormat("%I64u",object_id)+"|"+phase;
+   if(!CTN_RecoveryLogEvent("FINANCIAL_CLOSEOUT_OP",cycle_id,state,
+                            details,retcode))
+      return false;
+   string saved_phase="";
+   uint saved_retcode=0;
+   bool found=false;
+   if(!CTN_RecoveryCloseoutFindOperation(cycle_id,kind,object_id,
+                                         saved_phase,saved_retcode,found))
+      return false;
+   return (found && saved_phase==phase && saved_retcode==retcode);
 }
 
 bool CTN_RecoveryInit(const ulong magic,const string symbol)
@@ -297,12 +373,12 @@ bool CTN_RecoveryLogHasCycleStart(const ulong cycle_id)
       return false;
    int handle=FileOpen(g_ctn_recovery_log_file,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
    if(handle==INVALID_HANDLE) return false;
-   string cycle_token=StringFormat(",%I64u,",cycle_id);
+   string cycle_token=StringFormat("\t%I64u\t",cycle_id);
    bool found=false;
    while(!FileIsEnding(handle))
    {
       string line=FileReadString(handle);
-      if(StringFind(line,"NEW_CYCLE_T1_CONFIRMED")>=0 &&
+      if(StringFind(line,"\tNEW_CYCLE_T1_CONFIRMED\t")>=0 &&
          StringFind(line,cycle_token)>=0)
       {
          found=true;
