@@ -1,6 +1,13 @@
 #ifndef CTN_INVENTORY_MQH
 #define CTN_INVENTORY_MQH
 
+// Identity helpers are defined in CTNIdentity.mqh, included after Inventory
+// by the EA. Forward declarations keep the shared Cycle ID guards type-safe.
+bool CTN_IdentityValidateCompletedMarker(const ulong magic,const string symbol,
+                                         const ulong sequence);
+bool CTN_IdentityNameCycleSequence(const string name,const string prefix,
+                                   ulong &sequence);
+
 // Флаг различает подтверждённое отсутствие событий и временную невозможность
 // прочитать историю. При неопределённости восстановление ждёт повторной сверки.
 bool g_ctn_history_access_uncertain=false;
