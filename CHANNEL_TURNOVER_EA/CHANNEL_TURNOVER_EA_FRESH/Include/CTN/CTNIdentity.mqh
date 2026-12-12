@@ -434,7 +434,9 @@ bool CTN_IdentityCommitCycle(const ulong magic,const string symbol,
       !((active==(double)cycle_sequence-1.0 &&
          (counter==(double)cycle_sequence-1.0 ||
           counter==(double)cycle_sequence)) ||
-        (active==0.0 && counter==(double)cycle_sequence-1.0 &&
+        (active==0.0 &&
+         (counter==(double)cycle_sequence-1.0 ||
+          counter==(double)cycle_sequence) &&
          CTN_IdentityValidateCompletedMarker(magic,symbol,cycle_sequence-1)))
       return false;
    if(active>0.0 &&
