@@ -1229,9 +1229,8 @@ bool BuildT1()
       if(!MathIsValidNumber(counter_value) || counter_value<0.0 ||
          counter_value>9007199254740991.0 ||
          counter_value!=MathFloor(counter_value) ||
-         (counter_value>0.0 &&
-          !CTN_IdentityValidateCompletedMarker(InstanceMagic(),_Symbol,
-                                                (ulong)counter_value)))
+         !CTN_IdentityValidateCounterHistory(InstanceMagic(),_Symbol,
+                                               (ulong)counter_value))
       {
          EnterRecovery("счётчик Cycle ID повреждён или предыдущий цикл не имеет подтверждённого completed-маркера");
          return false;
@@ -2921,8 +2920,10 @@ int OnInit()
       bool snapshot_sequence_matches=(!g_ctn_recovery_snapshot.present ||
                                       (g_ctn_recovery_snapshot.valid &&
                                        g_ctn_recovery_snapshot.cycle_id==completion_sequence));
-      if(identity_numbers_valid && completion_sequence>0 &&
-         snapshot_sequence_matches &&
+      if(identity_numbers_valid &&
+         CTN_IdentityValidateCounterHistory(InstanceMagic(),_Symbol,
+                                            (ulong)identity_counter) &&
+         completion_sequence>0 && snapshot_sequence_matches &&
          CTN_IdentityValidateCommittedMarker(InstanceMagic(),_Symbol,completion_sequence) &&
          CTN_FinancialLedgerTargetReached(InstanceMagic(),_Symbol,completion_sequence) &&
          CTN_RecoveryEnsureFinancialCompletionRecorded(completion_sequence,
@@ -3080,9 +3081,8 @@ int OnInit()
       // CYCLE_IDLE допускается только при полном отсутствии старого Active,
       // pending-резервирования, торговых объектов и неразделённого журнала.
       bool previous_cycle_completed=(counter_value_valid &&
-                                      (counter_cycle_value==0.0 ||
-                                       CTN_IdentityValidateCompletedMarker(InstanceMagic(),_Symbol,
-                                                                            (ulong)counter_cycle_value)));
+                                      CTN_IdentityValidateCounterHistory(InstanceMagic(),_Symbol,
+                                                                         (ulong)counter_cycle_value));
       if(!active_value_valid || active_cycle_value>0.0 || pending_exists ||
          !counter_value_valid || !previous_cycle_completed ||
          HasStrategyExposure() ||
