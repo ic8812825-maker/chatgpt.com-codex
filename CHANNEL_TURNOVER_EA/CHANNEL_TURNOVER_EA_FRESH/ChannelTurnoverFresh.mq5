@@ -1226,9 +1226,14 @@ bool BuildT1()
    if(GlobalVariableCheck(counter_cycle_key))
    {
       double counter_value=GlobalVariableGet(counter_cycle_key);
-      if(!MathIsValidNumber(counter_value) || counter_value!=0.0)
+      if(!MathIsValidNumber(counter_value) || counter_value<0.0 ||
+         counter_value>9007199254740991.0 ||
+         counter_value!=MathFloor(counter_value) ||
+         (counter_value>0.0 &&
+          !CTN_IdentityValidateCompletedMarker(InstanceMagic(),_Symbol,
+                                                (ulong)counter_value)))
       {
-         EnterRecovery("счётчик Cycle ID уже использовался или повреждён; новая T1 запрещена");
+         EnterRecovery("счётчик Cycle ID повреждён или предыдущий цикл не имеет подтверждённого completed-маркера");
          return false;
       }
    }
@@ -2891,6 +2896,76 @@ int OnInit()
    trade.SetAsyncMode(false);
 
    bool recovery_storage_loaded=CTN_RecoveryInit(InstanceMagic(),_Symbol);
+   // Восстановление аварийных окон финансового завершения выполняется
+   // до сравнения checkpoint/state: state уже мог быть удалён после marker.
+   if(recovery_storage_loaded && !g_ctn_recovery_storage_corrupt)
+   {
+      string identity_active_key=CTN_IdentityActiveKey(InstanceMagic(),_Symbol);
+      string identity_counter_key=CTN_IdentityCounterKey(InstanceMagic(),_Symbol);
+      string identity_pending_key=CTN_IdentityPendingKey(InstanceMagic(),_Symbol);
+      double identity_active=(GlobalVariableCheck(identity_active_key) ?
+                              GlobalVariableGet(identity_active_key) : 0.0);
+      double identity_counter=(GlobalVariableCheck(identity_counter_key) ?
+                               GlobalVariableGet(identity_counter_key) : 0.0);
+      bool identity_numbers_valid=(MathIsValidNumber(identity_active) &&
+                                   MathIsValidNumber(identity_counter) &&
+                                   identity_active>=0.0 && identity_counter>=0.0 &&
+                                   identity_active==MathFloor(identity_active) &&
+                                   identity_counter==MathFloor(identity_counter) &&
+                                   identity_active<=9007199254740991.0 &&
+                                   identity_counter<=9007199254740991.0 &&
+                                   identity_active<=identity_counter &&
+                                   !GlobalVariableCheck(identity_pending_key));
+      ulong completion_sequence=(ulong)(identity_active>0.0 ? identity_active : identity_counter);
+      bool snapshot_sequence_matches=(!g_ctn_recovery_snapshot.present ||
+                                      (g_ctn_recovery_snapshot.valid &&
+                                       g_ctn_recovery_snapshot.cycle_id==completion_sequence));
+      if(identity_numbers_valid && completion_sequence>0 &&
+         snapshot_sequence_matches &&
+         CTN_IdentityValidateCommittedMarker(InstanceMagic(),_Symbol,completion_sequence) &&
+         CTN_FinancialLedgerTargetReached(InstanceMagic(),_Symbol,completion_sequence) &&
+         CTN_RecoveryEnsureFinancialCompletionRecorded(completion_sequence,
+                                      (g_ctn_recovery_snapshot.present ?
+                                       g_ctn_recovery_snapshot.state : (int)cycle_state)))
+      {
+         bool marker_valid=CTN_IdentityValidateCompletedMarker(InstanceMagic(),_Symbol,
+                                                               completion_sequence);
+         if(!marker_valid && identity_active==(double)completion_sequence)
+            marker_valid=CTN_IdentityMarkCycleCompleted(InstanceMagic(),_Symbol,
+                                                        completion_sequence);
+         bool state_cleared=(!g_ctn_recovery_snapshot.present ||
+                             CTN_RecoveryClearStateAfterFinancialCompletion(
+                                true,completion_sequence,
+                                (g_ctn_recovery_snapshot.present ?
+                                 g_ctn_recovery_snapshot.state : (int)cycle_state)));
+         if(marker_valid && state_cleared &&
+            CTN_IdentityReleaseCompletedCycle(InstanceMagic(),_Symbol,
+                                               completion_sequence))
+         {
+            ulong context=CTN_GetCycleSequenceContext();
+            bool context_cleared=(context==0 ||
+                                  (context==completion_sequence &&
+                                   CTN_ClearCycleSequenceContext(completion_sequence)));
+            if(context_cleared)
+            {
+               cycle_state=CYCLE_IDLE;
+               first_boundary=BOUNDARY_NONE;
+               g_cycle_identity_sequence=0;
+               g_checkpoint_loaded=true;
+               g_restore_waiting_for_history=false;
+               PrintFormat("После перезапуска завершён аварийный переход финансового цикла %I64u в CYCLE_IDLE.",completion_sequence);
+            }
+            else
+               cycle_state=CYCLE_RECOVERY;
+         }
+         else
+         {
+            cycle_state=CYCLE_RECOVERY;
+            Print("RECOVERY: финансовое завершение обнаружено, но completed marker/state/Active Cycle ID не удалось согласованно восстановить.");
+         }
+      }
+   }
+
    if(!recovery_storage_loaded)
    {
       cycle_state=CYCLE_RECOVERY;
@@ -3003,9 +3078,12 @@ int OnInit()
    {
       // CYCLE_IDLE допускается только при полном отсутствии старого Active,
       // pending-резервирования, торговых объектов и неразделённого журнала.
+      bool previous_cycle_completed=(counter_value_valid &&
+                                      (counter_cycle_value==0.0 ||
+                                       CTN_IdentityValidateCompletedMarker(InstanceMagic(),_Symbol,
+                                                                            (ulong)counter_cycle_value)));
       if(!active_value_valid || active_cycle_value>0.0 || pending_exists ||
-         !counter_value_valid ||
-         (counter_exists && counter_cycle_value!=0.0) ||
+         !counter_value_valid || !previous_cycle_completed ||
          HasStrategyExposure() ||
          CTN_OperationLegacyDataExists(InstanceMagic(),_Symbol) ||
          CTN_LegacyInventoryDataExists(InstanceMagic(),_Symbol) ||
@@ -3396,6 +3474,47 @@ bool CTN_ProcessFinancialCloseout()
                                               "TRADING_FLAT",(int)cycle_state,0);
 }
 
+// Завершает финансовый цикл только после подтверждения журнала, completed
+// marker, удаления временного state и освобождения Active Cycle ID.
+bool CTN_FinalizeFinancialCycle()
+{
+   ulong sequence=g_cycle_identity_sequence;
+   int completed_state=(int)cycle_state;
+   if(sequence==0 ||
+      !CTN_RecoveryEnsureFinancialCompletionRecorded(sequence,completed_state))
+      return false;
+
+   if(!CTN_IdentityValidateCompletedMarker(InstanceMagic(),_Symbol,sequence) &&
+      !CTN_IdentityMarkCycleCompleted(InstanceMagic(),_Symbol,sequence))
+      return false;
+
+   if(g_ctn_recovery_snapshot.present &&
+      !CTN_RecoveryClearStateAfterFinancialCompletion(true,sequence,completed_state))
+      return false;
+
+   if(!CTN_IdentityReleaseCompletedCycle(InstanceMagic(),_Symbol,sequence))
+      return false;
+   ulong context=CTN_GetCycleSequenceContext();
+   if(context==sequence && !CTN_ClearCycleSequenceContext(sequence))
+      return false;
+   if(context!=0 && context!=sequence)
+      return false;
+
+   g_cycle_identity_sequence=0;
+   cycle_state=CYCLE_IDLE;
+   first_boundary=BOUNDARY_NONE;
+   cycle_generation=2;
+   cycle_t1=0.0;
+   upper_boundary=0.0;
+   lower_boundary=0.0;
+   previous_point=0.0;
+   latest_point=0.0;
+   target_point=0.0;
+   g_restore_waiting_for_history=false;
+   PrintFormat("Финансовый цикл %I64u завершён: журнал и completed-маркер подтверждены, state очищен, Active Cycle ID освобождён. Следующая T1 доступна только вручную.",sequence);
+   return true;
+}
+
 void OnTick()
 {
    if(!g_instance_lock_owned) return;
@@ -3453,7 +3572,11 @@ void OnTick()
                EnterRecovery("финансовый close-out не подтверждён: отмена, закрытие или историческая сверка неоднозначны");
             return;
          }
-         Print("Финансовый close-out подтверждён: позиции и pending отсутствуют; Active Cycle ID и recovery-state пока сохранены.");
+         if(!CTN_FinalizeFinancialCycle())
+         {
+            EnterRecovery("торговая пустота подтверждена, но финансовое завершение/освобождение Cycle ID не завершено");
+            return;
+         }
          return;
       }
       if(accumulated>=target)
@@ -3473,7 +3596,11 @@ void OnTick()
                EnterRecovery("финансовый close-out не подтверждён: отмена, закрытие или историческая сверка неоднозначны");
             return;
          }
-         Print("Финансовый close-out подтверждён: позиции и pending отсутствуют; Active Cycle ID и recovery-state пока сохранены.");
+         if(!CTN_FinalizeFinancialCycle())
+         {
+            EnterRecovery("торговая пустота подтверждена, но финансовое завершение/освобождение Cycle ID не завершено");
+            return;
+         }
          return; // Не продолжаем торговую стратегию после фиксации финансовой цели.
       }
    }
