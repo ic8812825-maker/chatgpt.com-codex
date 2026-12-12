@@ -9,8 +9,12 @@ string CTN_RoleBindingKey(const ulong magic,const string symbol,
                           const int generation,const string role,
                           const ulong position_id)
 {
-   string identity=CTN_KeyFingerprint(symbol+"|"+IntegerToString(generation)+"|"+role);
-   return StringFormat("CTN.R.%I64u.%s.%I64u",magic,identity,position_id);
+   ulong sequence=CTN_GetCycleSequenceContext();
+   if(sequence==0) return "";
+   string identity=CTN_KeyFingerprint(StringFormat("%I64u|%s|%I64u|%d|%s",
+                                                    magic,symbol,sequence,generation,role));
+   return StringFormat("CTN.R.%s.%s.%I64u",
+                       CTN_InventoryScopeToken(magic,symbol),identity,position_id);
 }
 
 bool CTN_StorePositionRole(const ulong magic,const string symbol,
@@ -19,7 +23,7 @@ bool CTN_StorePositionRole(const ulong magic,const string symbol,
 {
    if(position_id==0 || role=="") return false;
    string key=CTN_RoleBindingKey(magic,symbol,generation,role,position_id);
-   if(StringLen(key)>63 || GlobalVariableSet(key,1.0)==0) return false;
+   if(key=="" || StringLen(key)>63 || GlobalVariableSet(key,1.0)==0) return false;
    GlobalVariablesFlush();
    return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
 }
@@ -184,8 +188,11 @@ bool CTN_RegisterT2PositionBookValidated(const string symbol,const ulong magic,
 
 string CTN_T2LosingIdentifierPrefix(const ulong magic,const string symbol)
 {
-   string identity=CTN_KeyFingerprint(symbol+"|T2_LOSER");
-   return StringFormat("CTN.L.%I64u.%s.",magic,identity);
+   ulong sequence=CTN_GetCycleSequenceContext();
+   if(sequence==0) return "";
+   string identity=CTN_KeyFingerprint(StringFormat("%I64u|%s|%I64u|T2_LOSER",
+                                                    magic,symbol,sequence));
+   return StringFormat("CTN.L.%s.%s.",CTN_InventoryScopeToken(magic,symbol),identity);
 }
 
 string CTN_LegacyT2LosingIdentifierPrefix(const ulong magic,const string symbol)
@@ -199,7 +206,9 @@ bool CTN_StoreT2LosingIdentifier(const ulong magic,const string symbol,
                                  const ulong position_id)
 {
    if(position_id==0) return false;
-   string key=CTN_T2LosingIdentifierPrefix(magic,symbol)+StringFormat("%I64u",position_id);
+   string prefix=CTN_T2LosingIdentifierPrefix(magic,symbol);
+   if(prefix=="") return false;
+   string key=prefix+StringFormat("%I64u",position_id);
    if(StringLen(key)>63 || GlobalVariableSet(key,1.0)==0) return false;
    GlobalVariablesFlush();
    return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
@@ -207,11 +216,15 @@ bool CTN_StoreT2LosingIdentifier(const ulong magic,const string symbol,
 
 ulong CTN_LoadT2LosingIdentifier(const ulong magic,const string symbol)
 {
-   string prefixes[2]={CTN_T2LosingIdentifierPrefix(magic,symbol),
-                       CTN_LegacyT2LosingIdentifierPrefix(magic,symbol)};
+   ulong sequence=CTN_GetCycleSequenceContext();
+   string current=CTN_T2LosingIdentifierPrefix(magic,symbol);
+   if(sequence==0 || current=="") return 0;
+   string prefixes[2]={current,
+                       (sequence==1 ? CTN_LegacyT2LosingIdentifierPrefix(magic,symbol) : "")};
    ulong found=0;
    for(int p=0;p<2;++p)
    {
+      if(prefixes[p]=="") continue;
       int prefix_len=StringLen(prefixes[p]);
       for(int i=GlobalVariablesTotal()-1;i>=0;--i)
       {

@@ -9,8 +9,11 @@
 string CTN_RolePrefix(const ulong magic,const string symbol,
                       const int generation,const string role)
 {
-   string identity=CTN_KeyFingerprint(symbol+"|"+IntegerToString(generation)+"|"+role);
-   return StringFormat("CTN.R.%I64u.%s.",magic,identity);
+   ulong sequence=CTN_GetCycleSequenceContext();
+   if(sequence==0) return "";
+   string identity=CTN_KeyFingerprint(StringFormat("%I64u|%s|%I64u|%d|%s",
+                                                    magic,symbol,sequence,generation,role));
+   return StringFormat("CTN.R.%s.%s.",CTN_InventoryScopeToken(magic,symbol),identity);
 }
 
 string CTN_LegacyRolePrefix(const ulong magic,const string symbol,
@@ -23,15 +26,18 @@ string CTN_LegacyRolePrefix(const ulong magic,const string symbol,
 bool CTN_PositionRoleRegistryPresent(const ulong magic,const string symbol,
                                            const int generation)
 {
+   ulong sequence=CTN_GetCycleSequenceContext();
+   if(sequence==0) return false;
    string roles[3]={"INITIAL_SURVIVOR","BIG","SMALL"};
    string prefixes[6];
    for(int r=0;r<3;r++)
    {
       prefixes[r]=CTN_RolePrefix(magic,symbol,generation,roles[r]);
-      prefixes[r+3]=CTN_LegacyRolePrefix(magic,symbol,generation,roles[r]);
+      prefixes[r+3]=(sequence==1 ? CTN_LegacyRolePrefix(magic,symbol,generation,roles[r]) : "");
    }
    for(int p=0;p<6;p++)
    {
+      if(prefixes[p]=="") continue;
       for(int i=GlobalVariablesTotal()-1;i>=0;--i)
          if(StringFind(GlobalVariableName(i),prefixes[p])==0) return true;
    }
@@ -41,11 +47,14 @@ bool CTN_PositionRoleRegistryPresent(const ulong magic,const string symbol,
 ulong CTN_LoadPositionRoleIdentifier(const ulong magic,const string symbol,
                                      const int generation,const string role)
 {
+   ulong sequence=CTN_GetCycleSequenceContext();
+   if(sequence==0) return 0;
    string prefixes[2]={CTN_RolePrefix(magic,symbol,generation,role),
-                       CTN_LegacyRolePrefix(magic,symbol,generation,role)};
+                       (sequence==1 ? CTN_LegacyRolePrefix(magic,symbol,generation,role) : "")};
    ulong found=0;
    for(int p=0;p<2;++p)
    {
+      if(prefixes[p]=="") continue;
       int prefix_len=StringLen(prefixes[p]);
       for(int i=GlobalVariablesTotal()-1;i>=0;--i)
       {
@@ -67,20 +76,29 @@ string CTN_CloseIntentKey(const ulong magic,const string symbol,
 {
    // Одна операция закрытия на POSITION_IDENTIFIER. Полный 64-битный ID
    // остаётся строковым суффиксом; метаданные операции хранятся отдельными GV.
-   return StringFormat("CTN.X.%I64u.%u.%I64u",
-                       magic,CTN_KeyHash(symbol),position_id);
+   ulong sequence=CTN_GetCycleSequenceContext();
+   if(sequence==0) return "";
+   // Для первого цикла сохраняем старый ключ: ранее записанный intent
+   // должен блокировать повторную отправку запроса после обновления EA.
+   if(sequence==1)
+      return StringFormat("CTN.X.%I64u.%u.%I64u",
+                          magic,CTN_KeyHash(symbol),position_id);
+   uint scope=CTN_KeyHash(StringFormat("%I64u|%s|%I64u",magic,symbol,sequence));
+   return StringFormat("CTN.X.%08X.%I64u.%I64u",scope,sequence,position_id);
 }
 
 string CTN_CloseIntentGenerationKey(const ulong magic,const string symbol,
                                     const ulong position_id)
 {
-   return CTN_CloseIntentKey(magic,symbol,position_id)+".g";
+   string key=CTN_CloseIntentKey(magic,symbol,position_id);
+   return (key=="" ? "" : key+".g");
 }
 
 string CTN_CloseIntentVolumeKey(const ulong magic,const string symbol,
                                 const ulong position_id)
 {
-   return CTN_CloseIntentKey(magic,symbol,position_id)+".v";
+   string key=CTN_CloseIntentKey(magic,symbol,position_id);
+   return (key=="" ? "" : key+".v");
 }
 
 bool CTN_StoreCloseIntent(const ulong magic,const string symbol,
@@ -91,7 +109,8 @@ bool CTN_StoreCloseIntent(const ulong magic,const string symbol,
    string key=CTN_CloseIntentKey(magic,symbol,position_id);
    string generation_key=CTN_CloseIntentGenerationKey(magic,symbol,position_id);
    string volume_key=CTN_CloseIntentVolumeKey(magic,symbol,position_id);
-   if(StringLen(volume_key)>63 || GlobalVariableCheck(key) ||
+   if(key=="" || generation_key=="" || volume_key=="" ||
+      StringLen(volume_key)>63 || GlobalVariableCheck(key) ||
       GlobalVariableCheck(generation_key) || GlobalVariableCheck(volume_key))
       return false;
 
