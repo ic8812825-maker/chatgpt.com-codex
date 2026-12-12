@@ -245,20 +245,35 @@ bool CTN_RegistryFingerprint(double &fingerprint_a,double &fingerprint_b)
 {
    ulong magic=CTN_SymbolMagic(StrategyMagic,_Symbol);
    ulong cycle_sequence=CTN_GetCycleSequenceContext();
-   string prefixes[8];
-   prefixes[0]="CTN.O";
-   prefixes[1]="CTN.I";
-   prefixes[2]=StringFormat("CTN.R.%I64u.",magic);
-   prefixes[3]=StringFormat("CTN.T.%I64u.",magic); // Исторический ключ Cycle #1.
-   prefixes[4]=StringFormat("CTN.L.%I64u.",magic);
-   prefixes[5]=StringFormat("CTN.X.%I64u.",magic);
-   prefixes[6]=StringFormat("CTN.%I64u.",magic);
+   uint instance_scope_hash=CTN_KeyHash(StringFormat("%I64u|%s",magic,_Symbol));
+   string instance_scope=StringFormat("%08X",instance_scope_hash);
+   string prefixes[10];
+   prefixes[0]=StringFormat("CTN.O%s.",instance_scope);
+   prefixes[1]=StringFormat("CTN.OX%s.",instance_scope);
+   prefixes[2]=StringFormat("CTN.I%s.",instance_scope);
+   prefixes[3]=StringFormat("CTN.R.%s.",instance_scope);
+   prefixes[4]=StringFormat("CTN.L.%s.",instance_scope);
+   prefixes[5]=StringFormat("CTN.%I64u.%s.",magic,_Symbol);
+   prefixes[6]="";
    prefixes[7]="";
-   if(cycle_sequence>1)
+   prefixes[8]="";
+   prefixes[9]="";
+
+   if(cycle_sequence==1)
    {
-      uint scope=CTN_KeyHash(StringFormat("%I64u|%s|%I64u",
-                                          magic,_Symbol,cycle_sequence));
-      prefixes[7]=StringFormat("CTN.T.%08X.%I64u.",scope,cycle_sequence);
+      // Совместимость с историческими ключами первого цикла.
+      prefixes[6]=StringFormat("CTN.T.%I64u.%s.",
+                               magic,CTN_KeyFingerprint(_Symbol));
+      prefixes[7]=StringFormat("CTN.X.%I64u.%u.",magic,CTN_KeyHash(_Symbol));
+   }
+   else if(cycle_sequence>1)
+   {
+      uint cycle_scope_hash=CTN_KeyHash(StringFormat("%I64u|%s|%I64u",
+                                                     magic,_Symbol,cycle_sequence));
+      prefixes[8]=StringFormat("CTN.T.%08X.%I64u.",
+                               cycle_scope_hash,cycle_sequence);
+      prefixes[9]=StringFormat("CTN.X.%08X.%I64u.",
+                               cycle_scope_hash,cycle_sequence);
    }
 
    uint hash_a=0,hash_b=0,count=0;
@@ -266,7 +281,7 @@ bool CTN_RegistryFingerprint(double &fingerprint_a,double &fingerprint_b)
    {
       string name=GlobalVariableName(i);
       bool belongs=false;
-      for(int p=0;p<8;p++)
+      for(int p=0;p<10;p++)
       {
          if(StringFind(name,prefixes[p])==0) { belongs=true; break; }
       }
