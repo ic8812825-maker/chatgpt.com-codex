@@ -196,6 +196,40 @@ bool CTN_RecoveryCloseoutFindOperation(const ulong cycle_id,
    return ok;
 }
 
+// Разрешённые переходы close-out заданы явно. Неизвестные фазы и
+// повторный запрос после INTENT не могут быть опубликованы как новый этап.
+bool CTN_RecoveryCloseoutTransitionAllowed(const string kind,
+                                            const bool found,
+                                            const string previous_phase,
+                                            const uint previous_retcode,
+                                            const string next_phase,
+                                            const uint next_retcode)
+{
+   if(found && previous_phase==next_phase)
+      return previous_retcode==next_retcode; // идемпотентный readback
+
+   if(kind=="S")
+   {
+      if(!found) return next_phase=="STARTED";
+      return (previous_phase=="STARTED" && next_phase=="TRADING_FLAT");
+   }
+   if(kind=="P")
+   {
+      if(!found) return next_phase=="INTENT";
+      if(previous_phase!="INTENT") return false;
+      return (next_phase=="CANCELLED" ||
+              next_phase=="FILLED_OR_PARTIAL" ||
+              next_phase=="ALREADY_GONE");
+   }
+   if(kind=="X")
+   {
+      if(!found) return next_phase=="INTENT";
+      if(previous_phase!="INTENT") return false;
+      return (next_phase=="CLOSED" || next_phase=="ALREADY_CLOSED");
+   }
+   return false;
+}
+
 bool CTN_RecoveryCloseoutWriteOperation(const ulong cycle_id,
                                          const string kind,const ulong object_id,
                                          const string phase,const int state,
@@ -206,17 +240,30 @@ bool CTN_RecoveryCloseoutWriteOperation(const ulong cycle_id,
       (kind!="P" && kind!="X" && kind!="S") ||
       (kind!="S" && object_id==0))
       return false;
+
+   string previous_phase="";
+   uint previous_retcode=0;
+   bool found=false;
+   if(!CTN_RecoveryCloseoutFindOperation(cycle_id,kind,object_id,
+                                         previous_phase,previous_retcode,found))
+      return false;
+   if(!CTN_RecoveryCloseoutTransitionAllowed(kind,found,previous_phase,
+                                              previous_retcode,phase,retcode))
+      return false;
+   if(found && previous_phase==phase && previous_retcode==retcode)
+      return true;
+
    string details=kind+"|"+StringFormat("%I64u",object_id)+"|"+phase;
    if(!CTN_RecoveryLogEvent("FINANCIAL_CLOSEOUT_OP",cycle_id,state,
                             details,retcode))
       return false;
    string saved_phase="";
    uint saved_retcode=0;
-   bool found=false;
+   bool saved_found=false;
    if(!CTN_RecoveryCloseoutFindOperation(cycle_id,kind,object_id,
-                                         saved_phase,saved_retcode,found))
+                                         saved_phase,saved_retcode,saved_found))
       return false;
-   return (found && saved_phase==phase && saved_retcode==retcode);
+   return (saved_found && saved_phase==phase && saved_retcode==retcode);
 }
 
 bool CTN_RecoveryInit(const ulong magic,const string symbol)
