@@ -1,12 +1,11 @@
 #ifndef CTN_FINANCIAL_LEDGER_MQH
 #define CTN_FINANCIAL_LEDGER_MQH
 
-// Общий сборщик PositionBook объявлен здесь, поскольку ledger подключается раньше PositionBook.
-bool CTN_CollectCyclePositionInventory(const string symbol,const ulong magic,
-                                       const datetime cycle_start,
-                                       ulong &position_ids[],
-                                       ulong &opening_orders[],
-                                       int &position_count);
+// Точный сборщик PositionBook объявлен здесь, поскольку ledger подключается раньше PositionBook.
+bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magic,
+                                            ulong &position_ids[],
+                                            ulong &opening_orders[],
+                                            int &position_count);
 
 // Финансовый ledger хранится в FILE_COMMON, а не только в Terminal Global
 // Variables: последние могут автоматически удаляться после длительного
@@ -282,19 +281,21 @@ bool CTN_FinancialLedgerRefresh(const ulong magic,const string symbol,
    CTN_FINANCIAL_STATE state;
    if(!CTN_FinancialReadState(magic,symbol,cycle_id,state) || !state.loss_ready)
       return false;
-   if(!HistorySelect(state.cycle_start,TimeCurrent())) return false;
-
    // PositionBook является единственным источником состава позиций цикла.
    // Здесь исключается только отдельно зафиксированная убыточная нога T2;
    // все остальные закрывающие сделки сопоставляются по POSITION_IDENTIFIER.
    ulong registered_positions[];
    ulong registered_opening_orders[];
    int registered_count=0;
-   if(!CTN_CollectCyclePositionInventory(symbol,magic,state.cycle_start,
-                                         registered_positions,
-                                         registered_opening_orders,
-                                         registered_count))
+   if(!CTN_CollectCyclePositionInventoryExact(symbol,magic,
+                                              registered_positions,
+                                              registered_opening_orders,
+                                              registered_count))
       return false;
+   // HistorySelectByPosition внутри точного сборщика меняет выбранный набор
+   // сделок. Для финансового пересчёта заново выбираем всю историю; членство
+   // в цикле далее определяется только POSITION_IDENTIFIER, не датой.
+   if(!HistorySelect(0,TimeCurrent())) return false;
 
    ulong cycle_positions[];
    for(int i=0;i<registered_count;i++)
