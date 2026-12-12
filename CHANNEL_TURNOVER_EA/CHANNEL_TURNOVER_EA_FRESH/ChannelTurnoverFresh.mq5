@@ -2915,6 +2915,7 @@ int OnInit()
                                    identity_active<=9007199254740991.0 &&
                                    identity_counter<=9007199254740991.0 &&
                                    identity_active<=identity_counter &&
+                                   (identity_active==0.0 || identity_active==identity_counter) &&
                                    !GlobalVariableCheck(identity_pending_key));
       ulong completion_sequence=(ulong)(identity_active>0.0 ? identity_active : identity_counter);
       bool snapshot_sequence_matches=(!g_ctn_recovery_snapshot.present ||
