@@ -137,6 +137,33 @@ string CTN_IdentityCompletedIdentityPrefix(const ulong magic,const string symbol
                        CTN_IdentityScopeHash(magic,symbol),sequence);
 }
 
+bool CTN_IdentityValidateCounterHistory(const ulong magic,const string symbol,
+                                          const ulong counter)
+{
+   if(counter>9007199254740991.0 || !CTN_IdentityEnsureScope(magic,symbol))
+      return false;
+   string prefix=StringFormat("CTN.ID.D.%08X.",CTN_IdentityScopeHash(magic,symbol));
+   ulong marker_count=0;
+   for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+   {
+      string name=GlobalVariableName(i);
+      if(StringFind(name,prefix)!=0) continue;
+      string token=StringSubstr(name,StringLen(prefix));
+      long parsed=StringToInteger(token);
+      if(parsed<=0 || (double)parsed>9007199254740991.0 ||
+         StringFormat("%I64d",parsed)!=token ||
+         (ulong)parsed>counter ||
+         !CTN_IdentityValidateCompletedMarker(magic,symbol,(ulong)parsed))
+         return false;
+      marker_count++;
+   }
+   // Counter монотонен: каждый уже использованный номер обязан иметь ровно
+   // один подтверждённый completed marker; пропуск означает RECOVERY.
+   if(marker_count!=counter) return false;
+   return (counter==0 ||
+           CTN_IdentityValidateCompletedMarker(magic,symbol,counter));
+}
+
 bool CTN_IdentityValidateCompletedMarker(const ulong magic,const string symbol,
                                          const ulong sequence)
 {
@@ -349,8 +376,7 @@ bool CTN_IdentityBeginCycle(const ulong magic,const string symbol,
       counter<0.0 || counter>9007199254740991.0 ||
       counter!=MathFloor(counter) || active!=0.0)
       return false;
-   if(counter>0.0 &&
-      !CTN_IdentityValidateCompletedMarker(magic,symbol,(ulong)counter))
+   if(!CTN_IdentityValidateCounterHistory(magic,symbol,(ulong)counter))
       return false;
 
    // Следующий номер допускается только после отдельного completed-маркера
