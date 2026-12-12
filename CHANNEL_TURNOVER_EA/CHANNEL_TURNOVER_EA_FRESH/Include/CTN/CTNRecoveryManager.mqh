@@ -403,8 +403,37 @@ bool CTN_RecoveryClearStateAfterFinancialCompletion(const bool financially_compl
    if(!financially_completed || !g_ctn_recovery_storage_ready ||
       g_ctn_recovery_storage_corrupt || !g_ctn_recovery_snapshot.present ||
       !g_ctn_recovery_snapshot.valid ||
-      g_ctn_recovery_snapshot.cycle_id!=cycle_id)
+      g_ctn_recovery_snapshot.cycle_id!=cycle_id ||
+      cycle_id==0 || g_ctn_recovery_symbol=="" || g_ctn_recovery_magic==0)
       return false;
+
+   // Очистка временного state разрешена только после устойчивого TRADING_FLAT
+   // в постоянном журнале и независимой проверки фактической пустоты.
+   string closeout_phase="";
+   uint closeout_retcode=0;
+   bool closeout_found=false;
+   if(!CTN_RecoveryCloseoutFindOperation(cycle_id,"S",0,
+                                         closeout_phase,closeout_retcode,
+                                         closeout_found) ||
+      !closeout_found || closeout_phase!="TRADING_FLAT")
+      return false;
+   for(int i=PositionsTotal()-1;i>=0;--i)
+   {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0) continue;
+      if(PositionGetString(POSITION_SYMBOL)==g_ctn_recovery_symbol &&
+         (ulong)PositionGetInteger(POSITION_MAGIC)==g_ctn_recovery_magic)
+         return false;
+   }
+   for(int i=OrdersTotal()-1;i>=0;--i)
+   {
+      ulong ticket=OrderGetTicket(i);
+      if(ticket==0) continue;
+      if(OrderGetString(ORDER_SYMBOL)==g_ctn_recovery_symbol &&
+         (ulong)OrderGetInteger(ORDER_MAGIC)==g_ctn_recovery_magic)
+         return false;
+   }
+
    if(!CTN_RecoveryLogEvent("FINANCIAL_CYCLE_COMPLETED",cycle_id,state,
                            "Financial completion confirmed; active state will be cleared."))
       return false;
