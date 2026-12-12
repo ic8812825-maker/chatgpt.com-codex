@@ -455,21 +455,27 @@ bool CTN_OperationSessionExists(const ulong magic,const string symbol)
 
 bool CTN_OperationLegacyDataExists(const ulong magic,const string symbol)
 {
+   // Неразделённые старые ключи не содержат Cycle ID и остаются fail-closed.
    string legacy_prefix=StringFormat("CTN.J.%I64u.",magic);
    string scope=CTN_OperationScopeToken(magic,symbol);
-   string current_prefix="CTN.J"+scope+".";
-   string identity_prefix="CTN.JX"+scope+".";
-   string session_prefix="CTN.JS"+scope+".";
-   string session_identity_prefix="CTN.JY"+scope+".";
+   string prefixes[4];
+   prefixes[0]="CTN.J"+scope+".";
+   prefixes[1]="CTN.JX"+scope+".";
+   prefixes[2]="CTN.JS"+scope+".";
+   prefixes[3]="CTN.JY"+scope+".";
    for(int i=GlobalVariablesTotal()-1;i>=0;--i)
    {
       string name=GlobalVariableName(i);
-      if(StringFind(name,legacy_prefix)==0 ||
-         StringFind(name,current_prefix)==0 ||
-         StringFind(name,identity_prefix)==0 ||
-         StringFind(name,session_prefix)==0 ||
-         StringFind(name,session_identity_prefix)==0)
-         return true;
+      if(StringFind(name,legacy_prefix)==0) return true;
+      for(int p=0;p<4;p++)
+      {
+         if(StringFind(name,prefixes[p])!=0) continue;
+         ulong sequence=0;
+         if(!CTN_IdentityNameCycleSequence(name,prefixes[p],sequence) ||
+            !CTN_IdentityValidateCompletedMarker(magic,symbol,sequence))
+            return true;
+         break;
+      }
    }
    return false;
 }
