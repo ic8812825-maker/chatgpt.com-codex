@@ -2188,6 +2188,98 @@ bool CTN_ValidateSavedPointPair(const int generation,
                                 CTN_NormalizeVolume(_Symbol,ReversalLots)));
 }
 
+// Проверяет все пары от T3 до следующей незавершённой точки, а не только
+// ближайшую пару. Каждый ticket должен принадлежать этому экземпляру,
+// иметь неизменяемую привязку поколения и вести максимум к одному POSITION_IDENTIFIER.
+bool CTN_ValidateCyclePointOrderInventory(const ulong &position_ids[],
+                                           const ulong &opening_orders[],
+                                           const int position_count)
+{
+   if(cycle_state!=CYCLE_T3_WAITING && cycle_state!=CYCLE_POINTS_WAITING)
+      return true;
+
+   int completed_generation=(cycle_state==CYCLE_T3_WAITING ? 2 : cycle_generation);
+   int last_generation=completed_generation+1;
+   ulong seen_tickets[];
+   int seen_count=0;
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   double small_expected=CTN_NormalizeVolume(_Symbol,ContinuationLots);
+   double big_expected=CTN_NormalizeVolume(_Symbol,ReversalLots);
+
+   for(int generation=3;generation<=last_generation;generation++)
+   {
+      string small_tag=CTN_PointSmallTag(generation);
+      string big_tag=CTN_PointBigTag(generation);
+      ulong small=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,small_tag);
+      ulong big=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,big_tag);
+      if(small==0 || big==0 || small==big)
+         return false;
+
+      string cycle_id,point_id,pair_id,small_operation_id,big_operation_id;
+      if(!CTN_IdentityEnsurePair(InstanceMagic(),_Symbol,generation,
+                                 small_tag,big_tag,cycle_id,point_id,pair_id,
+                                 small_operation_id,big_operation_id) ||
+         !CTN_IdentityBindOrderTicket(InstanceMagic(),_Symbol,generation,1,
+                                      small_tag,small) ||
+         !CTN_IdentityBindOrderTicket(InstanceMagic(),_Symbol,generation,2,
+                                      big_tag,big))
+         return false;
+
+      ulong pair_tickets[2]={small,big};
+      double expected_volumes[2]={small_expected,big_expected};
+      for(int leg=0;leg<2;leg++)
+      {
+         ulong ticket=pair_tickets[leg];
+         for(int prior=0;prior<seen_count;prior++)
+            if(seen_tickets[prior]==ticket) return false;
+
+         int next=seen_count+1;
+         if(ArrayResize(seen_tickets,next)!=next) return false;
+         seen_tickets[seen_count]=ticket;
+         seen_count=next;
+
+         if(!CTN_OrderBelongsToStrategy(ticket,_Symbol,InstanceMagic()))
+            return false;
+
+         double filled=CTN_OrderFilledVolume(ticket);
+         if(g_ctn_history_access_uncertain ||
+            g_ctn_order_inventory_ambiguous ||
+            filled>expected_volumes[leg]+tolerance)
+            return false;
+
+         ulong position_id=CTN_SinglePositionIdentifierForOrder(ticket);
+         if(g_ctn_history_access_uncertain ||
+            g_ctn_order_inventory_ambiguous)
+            return false;
+
+         if(filled>tolerance)
+         {
+            if(position_id==0) return false;
+            int inventory_index=-1;
+            for(int k=0;k<position_count;k++)
+               if(opening_orders[k]==ticket)
+               {
+                  if(inventory_index>=0) return false;
+                  inventory_index=k;
+               }
+            if(inventory_index<0 || position_ids[inventory_index]!=position_id)
+               return false;
+         }
+         else if(position_id!=0)
+            return false;
+
+         if(generation<=completed_generation &&
+            !CTN_OrderIsFullyFilled(ticket,expected_volumes[leg],_Symbol))
+            return false;
+         if(g_ctn_history_access_uncertain ||
+            g_ctn_order_inventory_ambiguous)
+            return false;
+      }
+   }
+   return true;
+}
+
 bool CTN_ValidateInitialLockState()
 {
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
