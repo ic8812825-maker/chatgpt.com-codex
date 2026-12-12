@@ -10,6 +10,7 @@ string CTN_IdentityScopePrefix(const ulong magic,const string symbol)
 }
 
 bool CTN_IdentityEnsureScope(const ulong magic,const string symbol);
+uint CTN_IdentityScopeHash(const ulong magic,const string symbol);
 string CTN_IdentityCounterKey(const ulong magic,const string symbol);
 string CTN_IdentityPendingKey(const ulong magic,const string symbol);
 string CTN_IdentityActiveKey(const ulong magic,const string symbol);
