@@ -202,7 +202,8 @@ bool CTN_IdentityMarkCycleCompleted(const ulong magic,const string symbol,
                                     const ulong sequence)
 {
    if(sequence==0 || sequence>9007199254740991.0 ||
-      !CTN_IdentityEnsureScope(magic,symbol))
+      !CTN_IdentityEnsureScope(magic,symbol) ||
+      !CTN_IdentityValidateCounterHistory(magic,symbol,sequence-1))
       return false;
    string counter_key=CTN_IdentityCounterKey(magic,symbol);
    string active_key=CTN_IdentityActiveKey(magic,symbol);
@@ -237,7 +238,8 @@ bool CTN_IdentityMarkCycleCompleted(const ulong magic,const string symbol,
 bool CTN_IdentityReleaseCompletedCycle(const ulong magic,const string symbol,
                                        const ulong sequence)
 {
-   if(!CTN_IdentityValidateCompletedMarker(magic,symbol,sequence))
+   if(!CTN_IdentityValidateCompletedMarker(magic,symbol,sequence) ||
+      !CTN_IdentityValidateCounterHistory(magic,symbol,sequence))
       return false;
    string counter_key=CTN_IdentityCounterKey(magic,symbol);
    string active_key=CTN_IdentityActiveKey(magic,symbol);
