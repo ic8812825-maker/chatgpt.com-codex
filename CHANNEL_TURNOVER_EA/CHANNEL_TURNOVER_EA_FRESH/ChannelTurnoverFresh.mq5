@@ -3182,6 +3182,15 @@ bool CTN_PreflightFinancialCloseout(ulong &position_ids[],
    if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
       return false;
 
+   string closeout_phase="";
+   uint closeout_retcode=0;
+   bool closeout_found=false;
+   if(!CTN_RecoveryCloseoutFindOperation(g_cycle_identity_sequence,"S",0,
+                                         closeout_phase,closeout_retcode,
+                                         closeout_found))
+      return false;
+   if(closeout_found)
+      return (closeout_phase=="STARTED" || closeout_phase=="TRADING_FLAT");
    return CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"S",0,
                                               "STARTED",(int)cycle_state,0);
 }
@@ -3202,14 +3211,14 @@ bool CTN_CloseoutCancelPending(const ulong ticket,
    if(found && phase!="INTENT" && phase!="CANCELLED" &&
       phase!="FILLED_OR_PARTIAL")
       return false;
+   if(!found &&
+      !CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"P",ticket,
+                                           "INTENT",(int)cycle_state,0))
+      return false;
 
    if(OrderSelect(ticket))
    {
       if(found && phase!="INTENT") return false;
-      if(!found &&
-         !CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"P",ticket,
-                                              "INTENT",(int)cycle_state,0))
-         return false;
       // OrderDelete не открывает рискованную позицию; после любого ответа
       // обязательна повторная проверка активного ордера и серверной истории.
       trade.OrderDelete(ticket);
