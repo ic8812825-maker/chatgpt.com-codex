@@ -26,6 +26,15 @@ ulong CTN_GetCycleSequenceContext()
 {
    return g_ctn_cycle_sequence_context;
 }
+bool CTN_ClearCycleSequenceContext(const ulong expected_sequence)
+{
+   if(expected_sequence==0 ||
+      g_ctn_cycle_sequence_context!=expected_sequence)
+      return false;
+   g_ctn_cycle_sequence_context=0;
+   return (g_ctn_cycle_sequence_context==0);
+}
+
 void CTN_ResetHistoryAccessStatus()
 {
    g_ctn_history_access_uncertain=false;
