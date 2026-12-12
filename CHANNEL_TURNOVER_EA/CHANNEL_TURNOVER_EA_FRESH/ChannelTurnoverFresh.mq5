@@ -643,8 +643,9 @@ bool SaveState()
                            (int)cycle_state,"Failed to persist verified checkpoint snapshot.");
       return false;
    }
-   CTN_RecoveryLogEvent("CHECKPOINT_SAVED",g_cycle_identity_sequence,
-                        (int)cycle_state,"Verified checkpoint and recovery snapshot saved.");
+   if(!CTN_RecoveryLogEvent("CHECKPOINT_SAVED",g_cycle_identity_sequence,
+                           (int)cycle_state,"Verified checkpoint and recovery snapshot saved."))
+      return false;
    return true;
 }
 bool HasStrategyExposure()
@@ -2618,6 +2619,12 @@ void OnTick()
       return;
    }
    if(g_restore_waiting_for_history && !CTN_ValidateRestoredTradingState()) return;
+   if(g_ctn_recovery_log_failed)
+   {
+      if(cycle_state!=CYCLE_RECOVERY)
+         EnterRecovery("постоянный журнал событий недоступен; торговые действия заблокированы");
+      return;
+   }
    if(!EnableTrading) return;
 
    CTN_ResetHistoryAccessStatus();
@@ -2660,6 +2667,11 @@ void OnChartEvent(const int id,const long &lparam,
    if(!g_instance_lock_owned)
    {
       Print("Ручной запуск T1 отклонён: экземпляр не владеет блокировкой символа.");
+      return;
+   }
+   if(g_ctn_recovery_log_failed)
+   {
+      Print("Ручной запуск T1 отклонён: постоянный журнал событий недоступен.");
       return;
    }
    if(!EnableTrading)

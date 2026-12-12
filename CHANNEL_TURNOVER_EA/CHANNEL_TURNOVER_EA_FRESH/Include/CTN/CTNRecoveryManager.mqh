@@ -32,6 +32,7 @@ string g_ctn_recovery_symbol="";
 ulong  g_ctn_recovery_magic=0;
 bool g_ctn_recovery_storage_ready=false;
 bool g_ctn_recovery_storage_corrupt=false;
+bool g_ctn_recovery_log_failed=false;
 
 uint CTN_RecoveryHash(const string value)
 {
@@ -112,12 +113,19 @@ bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
                           const uint retcode=0)
 {
    if(!g_ctn_recovery_storage_ready || g_ctn_recovery_log_file=="")
+   {
+      g_ctn_recovery_log_failed=true;
       return false;
+   }
    int handle=FileOpen(g_ctn_recovery_log_file,
                        FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_COMMON);
-   if(handle==INVALID_HANDLE) return false;
+   if(handle==INVALID_HANDLE)
+   {
+      g_ctn_recovery_log_failed=true;
+      return false;
+   }
    FileSeek(handle,0,SEEK_END);
-   FileWrite(handle,
+   uint written=FileWrite(handle,
              TimeToString(TimeLocal(),TIME_DATE|TIME_SECONDS),
              StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN)),
              AccountInfoString(ACCOUNT_SERVER),
@@ -129,8 +137,9 @@ bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
              IntegerToString((int)retcode),
              details);
    FileFlush(handle);
-   bool ok=(FileSize(handle)>0);
+   bool ok=(written>0 && FileSize(handle)>0);
    FileClose(handle);
+   if(!ok) g_ctn_recovery_log_failed=true;
    return ok;
 }
 
@@ -138,6 +147,7 @@ bool CTN_RecoveryInit(const ulong magic,const string symbol)
 {
    g_ctn_recovery_storage_ready=false;
    g_ctn_recovery_storage_corrupt=false;
+   g_ctn_recovery_log_failed=false;
    g_ctn_recovery_snapshot.present=false;
    g_ctn_recovery_snapshot.valid=false;
    g_ctn_recovery_snapshot.login=0;
