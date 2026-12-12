@@ -315,9 +315,23 @@ bool CTN_FinancialLedgerRefresh(const ulong magic,const string symbol,
       ulong deal=HistoryDealGetTicket(i);
       if(deal==0 || HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol) continue;
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
-      if(entry==DEAL_ENTRY_INOUT) return false;
-      if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY) continue;
       ulong position_id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
+      bool belongs_to_cycle=false;
+      for(int j=0;j<ArraySize(cycle_positions);j++)
+         if(cycle_positions[j]==position_id) { belongs_to_cycle=true; break; }
+
+      bool has_strategy_magic=
+         ((ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)==magic);
+      if(entry==DEAL_ENTRY_INOUT)
+      {
+         // Встречное исполнение блокирует ledger только если оно относится
+         // к позиции текущего цикла или помечено Magic этой стратегии.
+         if(position_id==state.loser_position_id || belongs_to_cycle ||
+            has_strategy_magic)
+            return false;
+         continue;
+      }
+      if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY) continue;
       if(position_id==state.loser_position_id)
       {
          string exact_ticket=StringFormat("|%I64u|",deal);
@@ -326,12 +340,6 @@ bool CTN_FinancialLedgerRefresh(const ulong magic,const string symbol,
          boundary_gross+=HistoryDealGetDouble(deal,DEAL_PROFIT);
          continue;
       }
-      bool belongs_to_cycle=false;
-      for(int j=0;j<ArraySize(cycle_positions);j++)
-         if(cycle_positions[j]==position_id) { belongs_to_cycle=true; break; }
-
-      bool has_strategy_magic=
-         ((ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)==magic);
       if(!belongs_to_cycle)
       {
          // Закрывающая сделка с Magic стратегии, которую нельзя связать с
