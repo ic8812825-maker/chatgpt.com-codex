@@ -2711,6 +2711,20 @@ void OnTick()
          EnterRecovery("финансовая история цикла неоднозначна или ledger не подтверждён");
          return;
       }
+      if(CTN_FinancialLedgerTargetReached(InstanceMagic(),_Symbol,
+                                             g_cycle_identity_sequence))
+         return; // Финансовая цель уже достигнута: новые переходы/ордера запрещены до close-out.
+      if(accumulated>=target)
+      {
+         if(!CTN_FinancialLedgerMarkTargetReached(InstanceMagic(),_Symbol,
+                                                  g_cycle_identity_sequence,
+                                                  accumulated,target))
+         {
+            EnterRecovery("достижение финансовой цели обнаружено, но его устойчивое сохранение не подтверждено");
+            return;
+         }
+         return; // Не продолжаем торговую стратегию после фиксации финансовой цели.
+      }
    }
    if(cycle_state==CYCLE_T2_ACTIVE) PrepareT3();
    if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return; }
