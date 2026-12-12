@@ -314,6 +314,17 @@ bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magi
          opening_found=true;
       }
       if(!opening_found || opening_order==0) return false;
+      // Обратная однозначность: один opening order не может создавать
+      // несколько разных POSITION_IDENTIFIER в hedging-инвентаре.
+      for(int j=0;j<position_count;j++)
+      {
+         if(opening_orders[j]==opening_order && position_ids[j]!=position_id)
+         {
+            g_ctn_order_inventory_ambiguous=true;
+            g_ctn_order_candidate_ambiguous=true;
+            return false;
+         }
+      }
 
       int next=position_count+1;
       if(ArrayResize(position_ids,next)!=next ||
