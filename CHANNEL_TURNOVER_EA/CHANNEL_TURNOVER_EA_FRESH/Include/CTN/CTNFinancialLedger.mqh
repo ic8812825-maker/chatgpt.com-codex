@@ -1,6 +1,13 @@
 #ifndef CTN_FINANCIAL_LEDGER_MQH
 #define CTN_FINANCIAL_LEDGER_MQH
 
+// Общий сборщик PositionBook объявлен здесь, поскольку ledger подключается раньше PositionBook.
+bool CTN_CollectCyclePositionInventory(const string symbol,const ulong magic,
+                                       const datetime cycle_start,
+                                       ulong &position_ids[],
+                                       ulong &opening_orders[],
+                                       int &position_count);
+
 // Финансовый ledger хранится в FILE_COMMON, а не только в Terminal Global
 // Variables: последние могут автоматически удаляться после длительного
 // отсутствия доступа. P_ACCUMULATED пересчитывается по уникальным deal ticket
@@ -277,33 +284,27 @@ bool CTN_FinancialLedgerRefresh(const ulong magic,const string symbol,
       return false;
    if(!HistorySelect(state.cycle_start,TimeCurrent())) return false;
 
-   // Собираем уникальные POSITION_IDENTIFIER по открывающим сделкам текущего
-   // Cycle ID. Закрывающий deal может иметь иной DEAL_MAGIC (например, ручное
-   // закрытие), поэтому принадлежность выхода определяется его position id.
+   // PositionBook является единственным источником состава позиций цикла.
+   // Здесь исключается только отдельно зафиксированная убыточная нога T2;
+   // все остальные закрывающие сделки сопоставляются по POSITION_IDENTIFIER.
+   ulong registered_positions[];
+   ulong registered_opening_orders[];
+   int registered_count=0;
+   if(!CTN_CollectCyclePositionInventory(symbol,magic,state.cycle_start,
+                                         registered_positions,
+                                         registered_opening_orders,
+                                         registered_count))
+      return false;
+
    ulong cycle_positions[];
-   for(int i=0;i<HistoryDealsTotal();i++)
+   for(int i=0;i<registered_count;i++)
    {
-      ulong opening=HistoryDealGetTicket(i);
-      if(opening==0) continue;
-      if(HistoryDealGetString(opening,DEAL_SYMBOL)!=symbol ||
-         (ulong)HistoryDealGetInteger(opening,DEAL_MAGIC)!=magic) continue;
-      ENUM_DEAL_ENTRY open_entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(opening,DEAL_ENTRY);
-      if(open_entry==DEAL_ENTRY_INOUT) return false;
-      if(open_entry!=DEAL_ENTRY_IN) continue;
-      long open_msc=HistoryDealGetInteger(opening,DEAL_TIME_MSC);
-      if(open_msc<(long)state.cycle_start*1000) continue;
-      ulong position_id=(ulong)HistoryDealGetInteger(opening,DEAL_POSITION_ID);
+      ulong position_id=registered_positions[i];
       if(position_id==0) return false;
       if(position_id==state.loser_position_id) continue;
-      bool already_added=false;
-      for(int j=0;j<ArraySize(cycle_positions);j++)
-         if(cycle_positions[j]==position_id) { already_added=true; break; }
-      if(!already_added)
-      {
-         int n=ArraySize(cycle_positions);
-         if(ArrayResize(cycle_positions,n+1)!=n+1) return false;
-         cycle_positions[n]=position_id;
-      }
+      int n=ArraySize(cycle_positions);
+      if(ArrayResize(cycle_positions,n+1)!=n+1) return false;
+      cycle_positions[n]=position_id;
    }
 
    // Каждый deal ticket в истории уникален; повторный полный пересчёт
