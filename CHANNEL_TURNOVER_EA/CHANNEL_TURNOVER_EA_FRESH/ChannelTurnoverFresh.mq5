@@ -2464,9 +2464,12 @@ bool CTN_ValidatePersistedStateFields()
 // Временная граница cycle_start сохраняется до отдельной проверки exact collector.
 bool CTN_BackfillCyclePositionIndexFromRoles()
 {
-   if(cycle_state==CYCLE_IDLE || cycle_state==CYCLE_RECOVERY ||
-      cycle_state==CYCLE_T1_BUILDING)
+   if(cycle_state==CYCLE_IDLE || cycle_state==CYCLE_RECOVERY)
       return false;
+   // T1_BUILDING может содержать подтверждённые частичные fills без
+   // завершённой пары T1 role-bindings; его инвентаризация остаётся отдельной.
+   if(cycle_state==CYCLE_T1_BUILDING)
+      return true;
 
    ulong magic=InstanceMagic();
    ulong t1_buy=CTN_LoadT1PositionRoleIdentifier(magic,_Symbol,"T1_BUY");
