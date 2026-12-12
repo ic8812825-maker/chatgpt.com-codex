@@ -73,7 +73,13 @@ ulong CTN_SinglePositionIdentifierForOrder(const ulong order_ticket)
       if((ulong)HistoryDealGetInteger(deal,DEAL_ORDER)!=order_ticket) continue;
 
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
-      if(entry!=DEAL_ENTRY_IN && entry!=DEAL_ENTRY_INOUT) continue;
+      if(entry==DEAL_ENTRY_INOUT)
+      {
+         g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
+         return 0;
+      }
+      if(entry!=DEAL_ENTRY_IN) continue;
 
       ulong id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
       if(id==0) continue;
@@ -416,7 +422,13 @@ bool CTN_PositionIdentifierHasExitDeal(const ulong position_id)
       ulong deal=HistoryDealGetTicket(i);
       if(deal==0) continue;
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
-      if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY || entry==DEAL_ENTRY_INOUT)
+      if(entry==DEAL_ENTRY_INOUT)
+      {
+         g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
+         return false;
+      }
+      if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY)
          return true;
    }
    return false;
@@ -440,7 +452,13 @@ double CTN_PositionIdentifierExitVolume(const ulong position_id)
       ulong deal=HistoryDealGetTicket(i);
       if(deal==0) continue;
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
-      if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY || entry==DEAL_ENTRY_INOUT)
+      if(entry==DEAL_ENTRY_INOUT)
+      {
+         g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
+         return 0.0;
+      }
+      if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY)
          volume+=HistoryDealGetDouble(deal,DEAL_VOLUME);
    }
    return volume;
