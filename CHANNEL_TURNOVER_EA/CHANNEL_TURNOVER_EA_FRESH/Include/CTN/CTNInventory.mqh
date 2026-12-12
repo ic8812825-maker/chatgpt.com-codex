@@ -636,6 +636,19 @@ int CTN_DetectFirstBoundary(const ulong up_stop,const ulong up_limit,
       if(order==tickets[2] || order==tickets[3]) side=-1;
       if(side==0) continue;
 
+      ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      if(entry==DEAL_ENTRY_INOUT)
+      {
+         // INOUT не может выбирать направление T2: его происхождение
+         // неоднозначно для hedging-инвентаризации, поэтому переход блокируется.
+         g_ctn_order_inventory_ambiguous=true;
+         g_ctn_order_candidate_ambiguous=true;
+         return 2;
+      }
+      // Первое направление определяется только фактическим входящим fill.
+      // Выходные события и прочие типы сделок не являются активацией pending.
+      if(entry!=DEAL_ENTRY_IN) continue;
+
       long msc=(long)HistoryDealGetInteger(deal,DEAL_TIME_MSC);
       if(first_msc==0 || msc<first_msc)
       {
