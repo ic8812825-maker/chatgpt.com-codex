@@ -476,7 +476,7 @@ bool CTN_IdentityCommitCycle(const ulong magic,const string symbol,
         (active==0.0 &&
          (counter==(double)cycle_sequence-1.0 ||
           counter==(double)cycle_sequence) &&
-         CTN_IdentityValidateCompletedMarker(magic,symbol,cycle_sequence-1)))
+         CTN_IdentityValidateCounterHistory(magic,symbol,cycle_sequence-1)))
       return false;
    if(active>0.0 &&
       !CTN_IdentityEnsureCommittedMarker(magic,symbol,(ulong)active))
@@ -549,7 +549,7 @@ bool CTN_IdentityRestoreCycle(const ulong magic,const string symbol,
          // самого цикла. Pending следующего номера не является восстановлением.
          (active>0.0 && (double)pending!=active) ||
          (active==0.0 && pending>1 &&
-          !CTN_IdentityValidateCompletedMarker(magic,symbol,pending-1)) ||
+          !CTN_IdentityValidateCounterHistory(magic,symbol,pending-1)) ||
          (active==0.0 && pending==1 && counter!=0.0) ||
          (counter!=(double)pending-1.0 && counter!=(double)pending) ||
          (active==(double)pending && counter!=(double)pending))
