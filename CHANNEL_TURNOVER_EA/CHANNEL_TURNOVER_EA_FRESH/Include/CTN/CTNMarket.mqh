@@ -90,6 +90,54 @@ bool CTN_PendingOrderInsideFreezeLevel(const string symbol,
    return (MathAbs(order_price-reference)<=(double)freeze_level*point);
 }
 
+// Проверка разрешений терминала, MQL-программы и торгового аккаунта.
+// Вызывается непосредственно перед созданием новых торговых обязательств.
+bool CTN_TradeEnvironmentAllowed()
+{
+   return (MQLInfoInteger(MQL_TRADE_ALLOWED) &&
+           TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) &&
+           AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) &&
+           AccountInfoInteger(ACCOUNT_TRADE_EXPERT));
+}
+
+// Проверяет торговый режим символа и маску разрешённых типов заявок.
+// Функция относится только к открытию/размещению; закрытие и отмена
+// существующих объектов не должны блокироваться режимом CLOSEONLY.
+bool CTN_SymbolOrderAllowed(const string symbol,const ENUM_ORDER_TYPE type)
+{
+   ENUM_SYMBOL_TRADE_MODE trade_mode=
+      (ENUM_SYMBOL_TRADE_MODE)SymbolInfoInteger(symbol,SYMBOL_TRADE_MODE);
+   long order_mode=SymbolInfoInteger(symbol,SYMBOL_ORDER_MODE);
+   long required_mode=0;
+   bool is_buy=(type==ORDER_TYPE_BUY || type==ORDER_TYPE_BUY_LIMIT ||
+                type==ORDER_TYPE_BUY_STOP || type==ORDER_TYPE_BUY_STOP_LIMIT);
+   bool is_sell=(type==ORDER_TYPE_SELL || type==ORDER_TYPE_SELL_LIMIT ||
+                 type==ORDER_TYPE_SELL_STOP || type==ORDER_TYPE_SELL_STOP_LIMIT);
+
+   if(is_buy==is_sell || trade_mode==SYMBOL_TRADE_MODE_DISABLED ||
+      trade_mode==SYMBOL_TRADE_MODE_CLOSEONLY)
+      return false;
+   if(trade_mode==SYMBOL_TRADE_MODE_LONGONLY && !is_buy) return false;
+   if(trade_mode==SYMBOL_TRADE_MODE_SHORTONLY && !is_sell) return false;
+   if(trade_mode!=SYMBOL_TRADE_MODE_FULL &&
+      trade_mode!=SYMBOL_TRADE_MODE_LONGONLY &&
+      trade_mode!=SYMBOL_TRADE_MODE_SHORTONLY)
+      return false;
+
+   if(type==ORDER_TYPE_BUY || type==ORDER_TYPE_SELL)
+      required_mode=SYMBOL_ORDER_MARKET;
+   else if(type==ORDER_TYPE_BUY_LIMIT || type==ORDER_TYPE_SELL_LIMIT)
+      required_mode=SYMBOL_ORDER_LIMIT;
+   else if(type==ORDER_TYPE_BUY_STOP || type==ORDER_TYPE_SELL_STOP)
+      required_mode=SYMBOL_ORDER_STOP;
+   else if(type==ORDER_TYPE_BUY_STOP_LIMIT || type==ORDER_TYPE_SELL_STOP_LIMIT)
+      required_mode=SYMBOL_ORDER_STOP_LIMIT;
+   else
+      return false;
+
+   return ((order_mode & required_mode)==required_mode);
+}
+
 bool CTN_IsHedgingAccount()
 {
    ENUM_ACCOUNT_MARGIN_MODE mode =
