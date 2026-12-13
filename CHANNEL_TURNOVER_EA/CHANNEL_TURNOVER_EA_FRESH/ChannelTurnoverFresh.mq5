@@ -762,6 +762,15 @@ void EnterRecovery(const string reason)
 bool SendMarket(const ENUM_ORDER_TYPE type,const double lots,const string tag)
 {
    if(!CTN_RealTradingAllowed()) return false;
+   MqlTick current_tick;
+   if(!SymbolInfoTick(_Symbol,current_tick) ||
+      (type!=ORDER_TYPE_BUY && type!=ORDER_TYPE_SELL) ||
+      !CTN_OrderMarginFitsFree(_Symbol,type,lots,
+         (type==ORDER_TYPE_BUY ? current_tick.ask : current_tick.bid)))
+   {
+      PrintFormat("Рыночная операция %s отклонена: маржа не рассчитана или недостаточна.",tag);
+      return false;
+   }
    bool ok=false;
    if(type==ORDER_TYPE_BUY)
       ok=trade.Buy(lots,_Symbol,0.0,0.0,0.0,tag);
@@ -791,6 +800,11 @@ bool SendPending(const ENUM_ORDER_TYPE type,const double lots,
    {
       PrintFormat("Отложенная заявка %s отклонена предварительной проверкой stop level: %s",
                   tag,distance_reason);
+      return false;
+   }
+   if(!CTN_OrderMarginFitsFree(_Symbol,type,lots,price))
+   {
+      PrintFormat("Отложенная заявка %s отклонена: маржа не рассчитана или недостаточна.",tag);
       return false;
    }
    bool ok=false;
