@@ -2,7 +2,7 @@
 #define CTN_MARKET_MQH
 
 // Независимый переключатель разрешения реальной торговли. Не является input-параметром.
-const bool REAL_TRADING_ALLOWED=true;
+const bool REAL_TRADING_ALLOWED=false;
 
 bool CTN_RealTradingAllowed()
 {
