@@ -392,9 +392,9 @@ bool CTN_RecoveryCloseoutRequestResultConfirmed(const ulong cycle_id,
    {
       string line=FileReadString(handle);
       if(line=="") continue;
-      StringReplace(line,"\\r","");
+      StringReplace(line,"\r","");
       string fields[];
-      int count=StringSplit(line,StringGetCharacter("\\t",0),fields);
+      int count=StringSplit(line,StringGetCharacter("\t",0),fields);
       if(count<10)
       {
          if(StringFind(line,"TRADE_REQUEST_RESULT")>=0) ok=false;
