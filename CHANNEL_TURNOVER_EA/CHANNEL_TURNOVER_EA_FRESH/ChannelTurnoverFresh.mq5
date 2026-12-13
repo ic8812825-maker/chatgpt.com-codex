@@ -761,6 +761,8 @@ void EnterRecovery(const string reason)
 
 bool SendMarket(const ENUM_ORDER_TYPE type,const double lots,const string tag)
 {
+   if(!CTN_RealTradingAllowed()) return false;
+{
    bool ok=false;
    if(type==ORDER_TYPE_BUY)
       ok=trade.Buy(lots,_Symbol,0.0,0.0,0.0,tag);
@@ -781,6 +783,8 @@ bool SendMarket(const ENUM_ORDER_TYPE type,const double lots,const string tag)
 
 bool SendPending(const ENUM_ORDER_TYPE type,const double lots,
                  const double price,const string tag)
+{
+   if(!CTN_RealTradingAllowed()) return false;
 {
    bool ok=false;
    if(type==ORDER_TYPE_BUY_STOP)
@@ -2906,6 +2910,12 @@ bool CTN_CreateManualStartButton()
 
 int OnInit()
 {
+   if(!CTN_RealTradingAllowed())
+   {
+      Print("REAL_TRADING_ALLOWED=NO: торговые запросы постоянно запрещены; EnableTrading не может снять эту блокировку.");
+      return INIT_SUCCEEDED;
+   }
+{
    // Не допускаем молчаливого выбора ветви CONTINUATION при некорректном
    // числовом значении enum, переданном через set-файл/параметры терминала.
    if(ChannelStep<=0.0 ||
@@ -3455,6 +3465,8 @@ bool CTN_PreflightFinancialCloseout(ulong &position_ids[],
 // ордер останется в книге и будет обработан при следующем OnTick.
 bool CTN_CloseoutCancelPending(const ulong ticket)
 {
+   if(!CTN_RealTradingAllowed()) return false;
+{
    if(ticket==0) return false;
 
    // Отсутствие в активной книге не доказывает отмену: ордер мог исполниться.
@@ -3506,6 +3518,8 @@ bool CTN_CloseoutCancelPending(const ulong ticket)
 // Закрывает оставшуюся часть одной позиции. После частичного исполнения
 // остаток обнаруживается по живой торговой книге и закрывается на следующем тике.
 bool CTN_CloseoutClosePosition(const ulong position_id)
+{
+   if(!CTN_RealTradingAllowed()) return false;
 {
    if(position_id==0) return false;
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
@@ -3971,6 +3985,8 @@ bool CTN_FinalizeFinancialCycle()
 }
 
 void OnTick()
+{
+   if(!CTN_RealTradingAllowed()) return;
 {
    if(!g_instance_lock_owned) return;
    if(!GlobalVariableCheck(InstanceLockKey()) ||
