@@ -1,6 +1,14 @@
 #ifndef CTN_MARKET_MQH
 #define CTN_MARKET_MQH
 
+// Независимый постоянный запрет реальной торговли. Не является input-параметром.
+const bool REAL_TRADING_ALLOWED=false;
+
+bool CTN_RealTradingAllowed()
+{
+   return REAL_TRADING_ALLOWED;
+}
+
 // Общие функции работы с параметрами торгового символа.
 bool CTN_IsHedgingAccount()
 {
