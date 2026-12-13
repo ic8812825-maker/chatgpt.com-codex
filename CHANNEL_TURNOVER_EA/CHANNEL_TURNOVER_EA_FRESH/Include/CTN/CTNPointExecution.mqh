@@ -57,6 +57,13 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
    bool upward=(target_point>current_point);
    ENUM_ORDER_TYPE small_type=(upward ? ORDER_TYPE_BUY_STOP : ORDER_TYPE_SELL_STOP);
    ENUM_ORDER_TYPE big_type=(upward ? ORDER_TYPE_SELL_LIMIT : ORDER_TYPE_BUY_LIMIT);
+   if(!CTN_TradeEnvironmentAllowed() ||
+      !CTN_SymbolOrderAllowed(symbol,small_type) ||
+      !CTN_SymbolOrderAllowed(symbol,big_type))
+   {
+      PrintFormat("Точка %d не размещена: торговля запрещена терминалом/аккаунтом или режимом символа.",next_generation);
+      return false;
+   }
 
    // Проверяем брокерскую минимальную дистанцию и маржу до записи/отправки пары.
    string distance_reason="";
@@ -124,6 +131,8 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
                      next_generation);
          return false;
       }
+      if(!CTN_TradeEnvironmentAllowed() || !CTN_SymbolOrderAllowed(symbol,small_type))
+         return false;
       if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SENT))
          return false;
       bool ok=false;
@@ -195,6 +204,8 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
                      next_generation);
          return false;
       }
+      if(!CTN_TradeEnvironmentAllowed() || !CTN_SymbolOrderAllowed(symbol,big_type))
+         return false;
       if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SENT))
          return false;
       bool ok=false;
