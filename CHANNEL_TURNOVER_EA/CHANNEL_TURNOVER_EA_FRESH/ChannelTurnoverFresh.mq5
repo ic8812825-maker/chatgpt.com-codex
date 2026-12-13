@@ -3679,7 +3679,7 @@ bool CTN_ReconcileCloseoutIntentsInRecovery()
                                             position_ids[i],phase,
                                             previous_retcode,found))
          return false;
-      if(!found || phase!="INTENT") continue;
+      if(!found || (phase!="INTENT" && phase!="PARTIAL_CONFIRMED")) continue;
 
       double before_volume=0.0,result_volume=0.0,recorded_remaining=0.0;
       bool request_attempted=false,request_ok=false,result_found=false;
