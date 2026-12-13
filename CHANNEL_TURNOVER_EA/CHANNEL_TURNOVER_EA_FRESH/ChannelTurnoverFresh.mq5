@@ -2938,6 +2938,7 @@ int OnInit()
    trade.SetAsyncMode(false);
 
    bool recovery_storage_loaded=CTN_RecoveryInit(InstanceMagic(),_Symbol);
+   bool financial_completion_recovered=false;
    // Восстановление аварийных окон финансового завершения выполняется
    // до сравнения checkpoint/state: state уже мог быть удалён после marker.
    if(recovery_storage_loaded && !g_ctn_recovery_storage_corrupt)
@@ -3020,6 +3021,7 @@ int OnInit()
                g_cycle_identity_sequence=0;
                g_checkpoint_loaded=true;
                g_restore_waiting_for_history=false;
+               financial_completion_recovered=true;
                PrintFormat("После перезапуска завершён аварийный переход финансового цикла %I64u в CYCLE_IDLE.",completion_sequence);
             }
             else
@@ -3045,6 +3047,23 @@ int OnInit()
       cycle_state=CYCLE_RECOVERY;
       g_checkpoint_loaded=false;
       Print("Checkpoint отсутствует в целостном подтверждённом виде или поколения противоречивы: RECOVERY.");
+   }
+   else if(financial_completion_recovered)
+   {
+      // Сохраняем номер и слот checkpoint, но не возобновляем состояние
+      // торгового цикла, завершение которого уже подтверждено журналом.
+      cycle_state=CYCLE_IDLE;
+      first_boundary=BOUNDARY_NONE;
+      g_cycle_identity_sequence=0;
+      cycle_generation=2;
+      cycle_t1=0.0;
+      upper_boundary=0.0;
+      lower_boundary=0.0;
+      previous_point=0.0;
+      latest_point=0.0;
+      target_point=0.0;
+      g_restore_waiting_for_history=false;
+      Print("Завершённый цикл восстановлен как CYCLE_IDLE; старое активное состояние checkpoint не возобновляется.");
    }
 
    // Если терминальный checkpoint отсутствует, но независимый файл состояния
