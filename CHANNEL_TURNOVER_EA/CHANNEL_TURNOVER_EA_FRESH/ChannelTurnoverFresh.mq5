@@ -4134,11 +4134,7 @@ void OnTick()
       // автоматически на первом тике после полной инициализации и проверок.
       // На реальном счёте CYCLE_IDLE ожидает только ручного нажатия кнопки.
       if((bool)MQLInfoInteger(MQL_TESTER))
-      {
          BuildT1();
-         if(cycle_state==CYCLE_T1_BUILDING)
-            ContinueT1Build();
-      }
       return;
    }
    if(cycle_state==CYCLE_T1_BUILDING)
