@@ -198,8 +198,22 @@ bool CTN_RecoveryCloseoutFindOperation(const ulong cycle_id,
       if(StringSplit(fields[9],StringGetCharacter("|",0),parts)!=3)
       { ok=false; break; }
       if(parts[0]!=kind || parts[1]!=expected_id) continue;
+      long parsed_retcode=StringToInteger(fields[8]);
+      if(parsed_retcode<0 || parsed_retcode>4294967295 ||
+         StringFormat("%u",(uint)parsed_retcode)!=fields[8])
+      {
+         ok=false;
+         break;
+      }
+      uint next_retcode=(uint)parsed_retcode;
+      if(!CTN_RecoveryCloseoutTransitionAllowed(kind,found,phase,
+                                                 retcode,parts[2],next_retcode))
+      {
+         ok=false;
+         break;
+      }
       phase=parts[2];
-      retcode=(uint)StringToInteger(fields[8]);
+      retcode=next_retcode;
       found=true;
    }
    FileClose(handle);
