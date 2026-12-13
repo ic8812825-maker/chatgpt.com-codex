@@ -3764,19 +3764,20 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    if((ulong)HistoryDealGetInteger(trans.deal,DEAL_MAGIC)!=CTN_SymbolMagic(StrategyMagic,_Symbol)) return;
 
    ulong order_ticket=(ulong)HistoryDealGetInteger(trans.deal,DEAL_ORDER);
+   ulong position_id=(ulong)HistoryDealGetInteger(trans.deal,DEAL_POSITION_ID);
    // Направление определяется ProcessT2 по полной истории исполнений,
    // чтобы сделки противоположных границ с одинаковым DEAL_TIME_MSC
    // не зависели от порядка доставки OnTradeTransaction.
 
    CTN_RecoveryLogEvent("TRADE_DEAL",g_cycle_identity_sequence,
                         (int)cycle_state,
-                        StringFormat("deal=%I64u order=%I64u entry=%d volume=%.2f price=%.*f",
-                                     trans.deal,order_ticket,
+                        StringFormat("deal=%I64u order=%I64u position_id=%I64u entry=%d volume=%.2f price=%.*f",
+                                     trans.deal,order_ticket,position_id,
                                      (int)HistoryDealGetInteger(trans.deal,DEAL_ENTRY),
                                      HistoryDealGetDouble(trans.deal,DEAL_VOLUME),
                                      _Digits,HistoryDealGetDouble(trans.deal,DEAL_PRICE)));
-   PrintFormat("Событие сделки: deal=%I64u order=%I64u entry=%d volume=%.2f price=%.*f",
-               trans.deal,order_ticket,
+   PrintFormat("Событие сделки: deal=%I64u order=%I64u position_id=%I64u entry=%d volume=%.2f price=%.*f",
+               trans.deal,order_ticket,position_id,
                (int)HistoryDealGetInteger(trans.deal,DEAL_ENTRY),
                HistoryDealGetDouble(trans.deal,DEAL_VOLUME),
                _Digits,HistoryDealGetDouble(trans.deal,DEAL_PRICE));
