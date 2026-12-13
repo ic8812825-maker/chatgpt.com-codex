@@ -1,6 +1,9 @@
 #ifndef CTN_POSITION_BOOK_MQH
 #define CTN_POSITION_BOOK_MQH
 
+#include "CTNIdentity.mqh"
+#include "CTNInventory.mqh"
+
 // Реестр связывает логическую роль с неизменяемым POSITION_IDENTIFIER.
 // Идентификатор включён в имя Global Variable строкой, а не хранится как double,
 // поэтому 64-битное значение не теряет точность.
