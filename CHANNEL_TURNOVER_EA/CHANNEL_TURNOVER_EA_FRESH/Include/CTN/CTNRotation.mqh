@@ -1,6 +1,11 @@
 #ifndef CTN_ROTATION_MQH
 #define CTN_ROTATION_MQH
 
+#include "CTNMarket.mqh"
+#include "CTNInventory.mqh"
+#include "CTNIdentity.mqh"
+#include "CTNPositionBook.mqh"
+
 // Ротация адресуется сохранёнными POSITION_IDENTIFIER.
 // Поколение 2 — тройка, зарегистрированная после T2.
 // В следующем поколении сохраняется прежняя третья позиция,
