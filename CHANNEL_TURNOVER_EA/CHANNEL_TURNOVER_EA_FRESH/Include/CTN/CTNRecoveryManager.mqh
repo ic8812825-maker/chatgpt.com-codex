@@ -291,7 +291,7 @@ bool CTN_RecoveryCollectPendingCloseoutPositions(const ulong cycle_id,
       if(!CTN_RecoveryCloseoutFindOperation(cycle_id,"X",candidates[i],
                                             latest_phase,latest_retcode,found))
          return false;
-      if(!found || latest_phase!="INTENT") continue;
+      if(!found || (latest_phase!="INTENT" && latest_phase!="PARTIAL_CONFIRMED")) continue;
       int old_size=ArraySize(position_ids);
       int next=ArrayResize(position_ids,old_size+1);
       if(next!=old_size+1) return false;
