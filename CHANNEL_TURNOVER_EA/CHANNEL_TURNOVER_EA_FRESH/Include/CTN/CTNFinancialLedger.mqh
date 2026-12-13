@@ -62,7 +62,13 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
       state.symbol=="" || state.magic==0 || state.cycle_id==0 ||
       state.cycle_start<=0 || StringFind(state.server,"\n")>=0 ||
       StringFind(state.symbol,"\n")>=0)
+   {
+      PrintFormat("FINANCIAL LEDGER: некорректные входные данные. file_len=%d login=%I64d server_empty=%s symbol_empty=%s magic=%I64u cycle_id=%I64u cycle_start=%I64d.",
+                  StringLen(file),state.login,(state.server=="" ? "true" : "false"),
+                  (state.symbol=="" ? "true" : "false"),state.magic,
+                  state.cycle_id,(long)state.cycle_start);
       return false;
+   }
 
    string body="CTN_FINANCIAL_LEDGER_V2\n";
    body+="login="+StringFormat("%I64d",state.login)+"\n";
@@ -80,23 +86,38 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
    string complete=body+"checksum="+StringFormat("%u",CTN_RecoveryHash(body))+"\n";
 
    FileDelete(temp,CTN_StorageLocationFlag());
+   ResetLastError();
    int handle=FileOpen(temp,FILE_WRITE|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
-   if(handle==INVALID_HANDLE) return false;
+   if(handle==INVALID_HANDLE)
+   {
+      PrintFormat("FINANCIAL LEDGER: FileOpen временного файла не выполнен. file=%s error=%d tester=%s.",
+                  temp,GetLastError(),(bool)MQLInfoInteger(MQL_TESTER) ? "true" : "false");
+      return false;
+   }
    uint written=FileWriteString(handle,complete);
    FileFlush(handle);
    ulong size=FileSize(handle);
    FileClose(handle);
    if(written==0 || size<(ulong)StringLen(complete))
    {
+      PrintFormat("FINANCIAL LEDGER: неполная запись временного файла. written=%u expected_chars=%d file_size=%I64u.",
+                  written,StringLen(complete),size);
       FileDelete(temp,CTN_StorageLocationFlag());
       return false;
    }
+   ResetLastError();
    if(!FileMove(temp,CTN_StorageLocationFlag(),file,CTN_StorageLocationFlag()|FILE_REWRITE))
    {
+      PrintFormat("FINANCIAL LEDGER: FileMove временного файла не выполнен. source=%s target=%s error=%d.",
+                  temp,file,GetLastError());
       FileDelete(temp,CTN_StorageLocationFlag());
       return false;
    }
-   if(!FileIsExist(file,CTN_StorageLocationFlag())) return false;
+   if(!FileIsExist(file,CTN_StorageLocationFlag()))
+   {
+      PrintFormat("FINANCIAL LEDGER: целевой файл отсутствует после FileMove. file=%s.",file);
+      return false;
+   }
 
    CTN_FINANCIAL_STATE verify;
    if(!CTN_FinancialReadState(state.magic,state.symbol,state.cycle_id,verify))
@@ -219,7 +240,12 @@ bool CTN_FinancialLedgerBegin(const ulong magic,const string symbol,
    state.t2_loss_deal_tickets="";
    state.target_reached=false;
    state.target_event_logged=false;
-   if(state.cycle_start<=0) return false;
+   if(state.cycle_start<=0)
+   {
+      PrintFormat("FINANCIAL LEDGER: TimeCurrent вернул недопустимое время начала цикла (%I64d).",
+                  (long)state.cycle_start);
+      return false;
+   }
    // Snapshot создаётся после Commit Cycle ID и до первого торгового запроса.
    return CTN_FinancialWriteState(state);
 }
