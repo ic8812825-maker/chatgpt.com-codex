@@ -285,6 +285,13 @@ bool CTN_RecoveryCloseoutWriteResult(const ulong cycle_id,const ulong position_i
       !MathIsValidNumber(result_volume) || result_volume<0.0 ||
       !MathIsValidNumber(remaining_volume) || remaining_volume<0.0)
       return false;
+   string intent_phase="";
+   uint intent_retcode=0;
+   bool intent_found=false;
+   if(!CTN_RecoveryCloseoutFindOperation(cycle_id,"X",position_id,
+                                         intent_phase,intent_retcode,intent_found) ||
+      !intent_found || intent_phase!="INTENT")
+      return false;
    string details=StringFormat("X|%I64u|%s|%d|%u|%I64u|%I64u|%s|%s",
                                position_id,DoubleToString(before_volume,8),
                                (request_ok ? 1 : 0),retcode,result_order,result_deal,
