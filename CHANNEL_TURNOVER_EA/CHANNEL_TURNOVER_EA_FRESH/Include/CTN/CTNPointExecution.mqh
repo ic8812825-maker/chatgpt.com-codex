@@ -39,7 +39,6 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
                             const bool intents_checkpointed)
 {
    if(!CTN_RealTradingAllowed()) return false;
-{
    if(next_generation<3 || MathAbs(target_point-current_point)<=0.0 ||
       small_lots<=0.0 || big_lots<=0.0) return false;
 
