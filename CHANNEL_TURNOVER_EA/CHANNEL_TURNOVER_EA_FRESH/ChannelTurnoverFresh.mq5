@@ -3436,9 +3436,21 @@ bool CTN_CloseoutClosePosition(const ulong position_id)
                                            "INTENT",(int)cycle_state,0))
       return false;
 
-   if(!CTN_CloseIdentifier(trade,_Symbol,InstanceMagic(),position_id,
-                           cycle_generation,remaining))
+   bool request_ok=false;
+   uint request_retcode=0;
+   ulong result_order=0,result_deal=0;
+   double result_volume=0.0,before_volume=0.0,remaining_volume=0.0;
+   bool close_confirmed=CTN_CloseIdentifierDetailed(
+      trade,_Symbol,InstanceMagic(),position_id,cycle_generation,remaining,
+      request_ok,request_retcode,result_order,result_deal,result_volume,
+      before_volume,remaining_volume);
+   if(before_volume>0.0 &&
+      !CTN_RecoveryCloseoutWriteResult(g_cycle_identity_sequence,position_id,
+                                       before_volume,request_ok,request_retcode,
+                                       result_order,result_deal,result_volume,
+                                       remaining_volume,(int)cycle_state))
       return false;
+   if(!close_confirmed) return false;
    if(CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),position_id)!=0)
       return false;
 
