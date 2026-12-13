@@ -64,8 +64,8 @@ string CTN_RecoveryField(const string &body,const string key)
 bool CTN_RecoveryWriteSnapshot(const ulong magic,const string symbol,
                                const ulong cycle_id,const ulong checkpoint_sequence,
                                const int state,const int direction,const double t1,
-                               const int generation,const double previous_point,
-                               const double latest_point,const double target_point)
+                               const int generation,const double recovery_previous_point,
+                               const double recovery_latest_point,const double recovery_target_point)
 {
    if(!g_ctn_recovery_storage_ready || g_ctn_recovery_storage_corrupt ||
       g_ctn_recovery_state_file=="" || cycle_id==0 || checkpoint_sequence==0)
@@ -82,9 +82,9 @@ bool CTN_RecoveryWriteSnapshot(const ulong magic,const string symbol,
    body+="direction="+IntegerToString(direction)+"\n";
    body+="t1="+DoubleToString(t1,16)+"\n";
    body+="generation="+IntegerToString(generation)+"\n";
-   body+="previous="+DoubleToString(previous_point,16)+"\n";
-   body+="latest="+DoubleToString(latest_point,16)+"\n";
-   body+="target="+DoubleToString(target_point,16)+"\n";
+   body+="previous="+DoubleToString(recovery_previous_point,16)+"\n";
+   body+="latest="+DoubleToString(recovery_latest_point,16)+"\n";
+   body+="target="+DoubleToString(recovery_target_point,16)+"\n";
    body+="saved_at="+TimeToString(TimeLocal(),TIME_DATE|TIME_SECONDS)+"\n";
    string complete=body+"checksum="+StringFormat("%u",CTN_RecoveryHash(body))+"\n";
 
@@ -1018,8 +1018,8 @@ bool CTN_RecoveryInit(const ulong magic,const string symbol)
 bool CTN_RecoverySnapshotMatches(const bool checkpoint_loaded,
                                  const ulong cycle_id,const ulong checkpoint_sequence,
                                  const int state,const int direction,const double t1,
-                                 const int generation,const double previous_point,
-                                 const double latest_point,const double target_point)
+                                 const int generation,const double recovery_previous_point,
+                                 const double recovery_latest_point,const double recovery_target_point)
 {
    if(g_ctn_recovery_storage_corrupt) return false;
    if(state==0 && !g_ctn_recovery_snapshot.present) return true;
@@ -1032,9 +1032,9 @@ bool CTN_RecoverySnapshotMatches(const bool checkpoint_loaded,
           g_ctn_recovery_snapshot.direction==direction &&
           MathAbs(g_ctn_recovery_snapshot.t1-t1)<=tolerance &&
           g_ctn_recovery_snapshot.generation==generation &&
-          MathAbs(g_ctn_recovery_snapshot.previous_point-previous_point)<=tolerance &&
-          MathAbs(g_ctn_recovery_snapshot.latest_point-latest_point)<=tolerance &&
-          MathAbs(g_ctn_recovery_snapshot.target_point-target_point)<=tolerance;
+          MathAbs(g_ctn_recovery_snapshot.previous_point-recovery_previous_point)<=tolerance &&
+          MathAbs(g_ctn_recovery_snapshot.latest_point-recovery_latest_point)<=tolerance &&
+          MathAbs(g_ctn_recovery_snapshot.target_point-recovery_target_point)<=tolerance;
 }
 
 // Проверяет устойчивую запись финансового завершения в постоянном журнале.
@@ -1243,8 +1243,8 @@ bool CTN_RecoveryReplaceLogWithCycleStart(const ulong cycle_id,const int state)
 bool CTN_RecoveryBeginConfirmedCycle(const ulong magic,const string symbol,
                                      const ulong cycle_id,const ulong checkpoint_sequence,
                                      const int state,const int direction,const double t1,
-                                     const int generation,const double previous_point,
-                                     const double latest_point,const double target_point)
+                                     const int generation,const double recovery_previous_point,
+                                     const double recovery_latest_point,const double recovery_target_point)
 {
    if(state!=2 || cycle_id==0 || checkpoint_sequence==0 ||
       !g_ctn_recovery_storage_ready || g_ctn_recovery_storage_corrupt)
