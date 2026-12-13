@@ -24,6 +24,13 @@ bool CTN_CancelNewPointOrder(CTrade &trade,const ulong ticket)
    if(!CTN_OrderIsActive(ticket))
       return CTN_OrderIsAlreadyCancelled(ticket);
 
+   MqlTick tick;
+   if(!OrderSelect(ticket) || !SymbolInfoTick(OrderGetString(ORDER_SYMBOL),tick) ||
+      CTN_PendingOrderInsideFreezeLevel(OrderGetString(ORDER_SYMBOL),
+         (ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE),
+         OrderGetDouble(ORDER_PRICE_OPEN),tick))
+      return false;
+
    if(!trade.OrderDelete(ticket) || trade.ResultRetcode()!=TRADE_RETCODE_DONE)
       return false;
 
@@ -51,9 +58,26 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
    ENUM_ORDER_TYPE small_type=(upward ? ORDER_TYPE_BUY_STOP : ORDER_TYPE_SELL_STOP);
    ENUM_ORDER_TYPE big_type=(upward ? ORDER_TYPE_SELL_LIMIT : ORDER_TYPE_BUY_LIMIT);
 
-   // Не допускаем размещение заявок на неверной стороне рынка.
-   if(upward && price<=tick.ask) return false;
-   if(!upward && price>=tick.bid) return false;
+   // Проверяем брокерскую минимальную дистанцию и маржу до записи/отправки пары.
+   string distance_reason="";
+   if(!CTN_PendingPriceAllowed(symbol,small_type,price,tick,distance_reason) ||
+      !CTN_PendingPriceAllowed(symbol,big_type,price,tick,distance_reason))
+   {
+      PrintFormat("Следующая точка не размещена: нарушен stop level: %s",distance_reason);
+      return false;
+   }
+   double pair_margin=0.0;
+   bool margin_ok=CTN_AddOrderMargin(symbol,small_type,small_lots,price,pair_margin) &&
+                  CTN_AddOrderMargin(symbol,big_type,big_lots,price,pair_margin);
+   double free_margin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+   if(!margin_ok || !MathIsValidNumber(free_margin) || free_margin<0.0 ||
+      pair_margin>free_margin)
+   {
+      PrintFormat("Следующая точка не размещена: недостаточная/нерассчитанная маржа пары. "
+                  "estimated=%.2f free=%.2f calculation_ok=%s",
+                  pair_margin,free_margin,(margin_ok ? "true" : "false"));
+      return false;
+   }
 
    string small_tag=CTN_PointSmallTag(next_generation);
    string big_tag=CTN_PointBigTag(next_generation);
