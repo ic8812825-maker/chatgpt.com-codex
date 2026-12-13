@@ -2982,15 +2982,27 @@ int OnInit()
       bool snapshot_sequence_matches=(!g_ctn_recovery_snapshot.present ||
                                       (g_ctn_recovery_snapshot.valid &&
                                        g_ctn_recovery_snapshot.cycle_id==completion_sequence));
+      // PositionBook/FinancialLedger используют sequence-контекст как часть
+      // ключа точной инвентаризации. После перезапуска он пуст, поэтому
+      // восстанавливаем его только после проверки Identity и committed marker.
+      bool completion_context_ready=(identity_numbers_valid &&
+                                     completion_history_valid &&
+                                     completion_sequence>0 &&
+                                     CTN_IdentityValidateCommittedMarker(
+                                        InstanceMagic(),_Symbol,completion_sequence) &&
+                                     CTN_SetCycleSequenceContext(completion_sequence));
       double realized_accumulated=0.0,realized_target=0.0;
-      bool financial_history_valid=CTN_FinancialLedgerRefresh(
-         InstanceMagic(),_Symbol,completion_sequence,
-         realized_accumulated,realized_target);
-      bool target_was_reached=CTN_FinancialLedgerTargetReached(
-         InstanceMagic(),_Symbol,completion_sequence);
-      if(identity_numbers_valid && completion_history_valid &&
-         completion_sequence>0 && snapshot_sequence_matches &&
-         CTN_IdentityValidateCommittedMarker(InstanceMagic(),_Symbol,completion_sequence) &&
+      bool financial_history_valid=false;
+      bool target_was_reached=false;
+      if(completion_context_ready)
+      {
+         financial_history_valid=CTN_FinancialLedgerRefresh(
+            InstanceMagic(),_Symbol,completion_sequence,
+            realized_accumulated,realized_target);
+         target_was_reached=CTN_FinancialLedgerTargetReached(
+            InstanceMagic(),_Symbol,completion_sequence);
+      }
+      if(completion_context_ready && snapshot_sequence_matches &&
          financial_history_valid && target_was_reached &&
          CTN_RecoveryEnsureFinancialCompletionRecorded(completion_sequence,
                                       (g_ctn_recovery_snapshot.present ?
@@ -3032,6 +3044,20 @@ int OnInit()
             cycle_state=CYCLE_RECOVERY;
             Print("RECOVERY: финансовое завершение обнаружено, но completed marker/state/Active Cycle ID не удалось согласованно восстановить.");
          }
+      }
+   }
+
+   // Контекст, временно установленный для проверки завершения, не должен
+   // мешать восстановлению другого активного checkpoint. При успешном
+   // финансовом восстановлении он уже очищен вместе с освобождением Cycle ID.
+   if(!financial_completion_recovered)
+   {
+      ulong completion_context=CTN_GetCycleSequenceContext();
+      if(completion_context>0 &&
+         !CTN_ClearCycleSequenceContext(completion_context))
+      {
+         cycle_state=CYCLE_RECOVERY;
+         Print("RECOVERY: временный контекст финансового завершения не удалось безопасно очистить.");
       }
    }
 
