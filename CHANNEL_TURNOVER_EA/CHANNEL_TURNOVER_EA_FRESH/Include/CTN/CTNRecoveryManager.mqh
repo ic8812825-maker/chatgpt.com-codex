@@ -144,6 +144,13 @@ bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
    return ok;
 }
 
+bool CTN_RecoveryCloseoutTransitionAllowed(const string kind,
+                                            const bool found,
+                                            const string previous_phase,
+                                            const uint previous_retcode,
+                                            const string next_phase,
+                                            const uint next_retcode);
+
 // Долговременная запись отдельной операции финансового close-out.
 // kind: P=pending order, X=position identifier, S=начало close-out.
 // Записи добавляются в существующий FILE_COMMON журнал.
