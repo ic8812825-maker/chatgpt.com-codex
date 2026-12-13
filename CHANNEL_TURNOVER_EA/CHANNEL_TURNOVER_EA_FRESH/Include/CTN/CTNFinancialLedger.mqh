@@ -191,10 +191,19 @@ bool CTN_FinancialLedgerBegin(const ulong magic,const string symbol,
                               const ulong cycle_id)
 {
    CTN_FINANCIAL_STATE state;
-   if(CTN_FinancialReadState(magic,symbol,cycle_id,state))
-      return true;
-   string file=CTN_FinancialStateFile(magic,symbol,cycle_id);
-   if(FileIsExist(file,CTN_StorageLocationFlag())) return false; // повреждённый файл не перезаписываем
+   bool tester_mode=(bool)MQLInfoInteger(MQL_TESTER);
+   // На графике повторный вызов для существующего Cycle ID идемпотентен.
+   // В тестере новый BuildT1 всегда резервирует новый цикл до торговых запросов,
+   // но тестовый агент может сохранить файлы предыдущего прохода с тем же ID.
+   // Поэтому новый тестовый цикл создаёт новый ledger поверх старого файла.
+   if(!tester_mode)
+   {
+      if(CTN_FinancialReadState(magic,symbol,cycle_id,state))
+         return true;
+      string existing_file=CTN_FinancialStateFile(magic,symbol,cycle_id);
+      if(FileIsExist(existing_file,CTN_StorageLocationFlag()))
+         return false; // повреждённый live-файл не перезаписываем
+   }
 
    state.login=AccountInfoInteger(ACCOUNT_LOGIN);
    state.server=AccountInfoString(ACCOUNT_SERVER);
