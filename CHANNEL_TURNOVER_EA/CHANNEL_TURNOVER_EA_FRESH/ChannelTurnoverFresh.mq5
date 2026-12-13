@@ -3250,10 +3250,11 @@ bool CTN_PreflightFinancialCloseout(ulong &position_ids[],
 {
    ArrayResize(position_ids,0);
    ArrayResize(pending_tickets,0);
-   double realized_accumulated=0.0,realized_target=0.0;
-   if(!CTN_FinancialLedgerCurrentTargetReached(InstanceMagic(),_Symbol,
-                                                g_cycle_identity_sequence,
-                                                realized_accumulated,realized_target))
+   // Достижение P_TARGET фиксируется до ликвидации. После этого close-out
+   // обязан закрыть всю экспозицию, даже если закрывающие сделки самой
+   // ликвидации изменят текущий P_ACCUMULATED.
+   if(!CTN_FinancialLedgerTargetReached(InstanceMagic(),_Symbol,
+                                         g_cycle_identity_sequence))
       return false;
    if(cycle_state!=CYCLE_T2_ACTIVE &&
       cycle_state!=CYCLE_T3_WAITING &&
@@ -3769,10 +3770,12 @@ bool CTN_ProcessFinancialCloseout()
       }
    }
 
+   // История после ликвидации всё равно полностью пересчитывается и
+   // валидируется, но P_TARGET не проверяется повторно: триггер уже был
+   // устойчиво достигнут до отправки close-out запросов.
    double accumulated=0.0,target=0.0;
    if(!CTN_FinancialLedgerRefresh(InstanceMagic(),_Symbol,
                                   g_cycle_identity_sequence,accumulated,target) ||
-      accumulated<target ||
       !CTN_FinancialLedgerTargetReached(InstanceMagic(),_Symbol,
                                         g_cycle_identity_sequence))
       return false;
@@ -3876,7 +3879,9 @@ void OnTick()
          EnterRecovery("финансовая история цикла неоднозначна или ledger не подтверждён");
          return;
       }
-      if(accumulated>=target)
+      bool target_latched=CTN_FinancialLedgerTargetReached(
+         InstanceMagic(),_Symbol,g_cycle_identity_sequence);
+      if(accumulated>=target && !target_latched)
       {
          if(!CTN_FinancialLedgerMarkTargetReached(InstanceMagic(),_Symbol,
                                                   g_cycle_identity_sequence,
@@ -3885,6 +3890,12 @@ void OnTick()
             EnterRecovery("достижение финансовой цели обнаружено, но его устойчивое сохранение не подтверждено");
             return;
          }
+         target_latched=true;
+      }
+      // Устойчивый маркер — команда завершить цикл. Не требуем повторного
+      // достижения порога после реализации результатов ликвидации.
+      if(target_latched)
+      {
          if(!CTN_ProcessFinancialCloseout())
          {
             if(CTN_HistoryAccessUncertain())
