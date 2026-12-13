@@ -762,6 +762,11 @@ void EnterRecovery(const string reason)
 bool SendMarket(const ENUM_ORDER_TYPE type,const double lots,const string tag)
 {
    if(!CTN_RealTradingAllowed()) return false;
+   if(!CTN_TradeEnvironmentAllowed() || !CTN_SymbolOrderAllowed(_Symbol,type))
+   {
+      PrintFormat("Рыночная операция %s отклонена: торговля запрещена терминалом/аккаунтом или режимом символа.",tag);
+      return false;
+   }
    MqlTick current_tick;
    if(!SymbolInfoTick(_Symbol,current_tick) ||
       (type!=ORDER_TYPE_BUY && type!=ORDER_TYPE_SELL) ||
@@ -793,6 +798,11 @@ bool SendPending(const ENUM_ORDER_TYPE type,const double lots,
                  const double price,const string tag)
 {
    if(!CTN_RealTradingAllowed()) return false;
+   if(!CTN_TradeEnvironmentAllowed() || !CTN_SymbolOrderAllowed(_Symbol,type))
+   {
+      PrintFormat("Отложенная заявка %s отклонена: торговля запрещена терминалом/аккаунтом или режимом символа.",tag);
+      return false;
+   }
    MqlTick current_tick;
    string distance_reason="";
    if(!SymbolInfoTick(_Symbol,current_tick) ||
@@ -1339,6 +1349,17 @@ bool BuildT1()
    if(!CTN_IsHedgingAccount())
    {
       Print("T1 запрещена: для одновременных BUY и SELL нужен hedging-счёт.");
+      return false;
+   }
+   if(!CTN_TradeEnvironmentAllowed() ||
+      !CTN_SymbolOrderAllowed(_Symbol,ORDER_TYPE_BUY) ||
+      !CTN_SymbolOrderAllowed(_Symbol,ORDER_TYPE_SELL) ||
+      !CTN_SymbolOrderAllowed(_Symbol,ORDER_TYPE_BUY_STOP) ||
+      !CTN_SymbolOrderAllowed(_Symbol,ORDER_TYPE_SELL_LIMIT) ||
+      !CTN_SymbolOrderAllowed(_Symbol,ORDER_TYPE_SELL_STOP) ||
+      !CTN_SymbolOrderAllowed(_Symbol,ORDER_TYPE_BUY_LIMIT))
+   {
+      Print("T1 запрещена до резервирования Cycle ID: терминал/аккаунт или режим символа не разрешает все шесть операций.");
       return false;
    }
    if(HasStrategyExposure())
