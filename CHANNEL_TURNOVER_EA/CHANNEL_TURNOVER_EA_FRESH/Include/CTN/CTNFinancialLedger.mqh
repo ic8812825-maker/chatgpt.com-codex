@@ -120,18 +120,32 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
    }
 
    CTN_FINANCIAL_STATE verify;
+   ResetLastError();
    if(!CTN_FinancialReadState(state.magic,state.symbol,state.cycle_id,verify))
+   {
+      PrintFormat("FINANCIAL LEDGER: контрольное чтение записанного снимка не прошло. file=%s exists=%s error=%d; проверьте формат, checksum и поля файла.",
+                  file,FileIsExist(file,CTN_StorageLocationFlag()) ? "true" : "false",GetLastError());
       return false;
-   return verify.login==state.login && verify.server==state.server &&
-          verify.symbol==state.symbol && verify.magic==state.magic &&
-          verify.cycle_id==state.cycle_id &&
-          verify.cycle_start==state.cycle_start &&
-          verify.loss_ready==state.loss_ready &&
-          verify.loser_position_id==state.loser_position_id &&
-          verify.initial_loss==state.initial_loss &&
-          verify.t2_loss_deal_tickets==state.t2_loss_deal_tickets &&
-          verify.target_reached==state.target_reached &&
-          verify.target_event_logged==state.target_event_logged;
+   }
+   bool matches=(verify.login==state.login && verify.server==state.server &&
+                 verify.symbol==state.symbol && verify.magic==state.magic &&
+                 verify.cycle_id==state.cycle_id &&
+                 verify.cycle_start==state.cycle_start &&
+                 verify.loss_ready==state.loss_ready &&
+                 verify.loser_position_id==state.loser_position_id &&
+                 verify.initial_loss==state.initial_loss &&
+                 verify.t2_loss_deal_tickets==state.t2_loss_deal_tickets &&
+                 verify.target_reached==state.target_reached &&
+                 verify.target_event_logged==state.target_event_logged);
+   if(!matches)
+      PrintFormat("FINANCIAL LEDGER: поля снимка после чтения не совпали. login=%s server=%s symbol=%s magic=%s cycle_id=%s cycle_start=%s.",
+                  verify.login==state.login ? "ok" : "different",
+                  verify.server==state.server ? "ok" : "different",
+                  verify.symbol==state.symbol ? "ok" : "different",
+                  verify.magic==state.magic ? "ok" : "different",
+                  verify.cycle_id==state.cycle_id ? "ok" : "different",
+                  verify.cycle_start==state.cycle_start ? "ok" : "different");
+   return matches;
 }
 
 bool CTN_FinancialReadState(const ulong magic,const string symbol,
