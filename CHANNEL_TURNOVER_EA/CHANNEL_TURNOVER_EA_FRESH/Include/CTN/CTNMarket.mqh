@@ -138,6 +138,60 @@ bool CTN_SymbolOrderAllowed(const string symbol,const ENUM_ORDER_TYPE type)
    return ((order_mode & required_mode)==required_mode);
 }
 
+// Проверяет SYMBOL_VOLUME_LIMIT с учётом уже открытых позиций,
+// активных pending-ордеров и дополнительного планируемого объёма.
+// additional_buy/sell — только новые обязательства, ещё не отражённые в торговой книге.
+bool CTN_VolumeLimitFits(const string symbol,
+                         const double additional_buy,
+                         const double additional_sell)
+{
+   if(!MathIsValidNumber(additional_buy) || !MathIsValidNumber(additional_sell) ||
+      additional_buy<0.0 || additional_sell<0.0)
+      return false;
+
+   double limit=SymbolInfoDouble(symbol,SYMBOL_VOLUME_LIMIT);
+   if(!MathIsValidNumber(limit) || limit<0.0) return false;
+   if(limit==0.0) return true; // Ноль означает отсутствие ограничения.
+
+   double buy_volume=additional_buy;
+   double sell_volume=additional_sell;
+   for(int i=PositionsTotal()-1;i>=0;--i)
+   {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0) return false;
+      if(PositionGetString(POSITION_SYMBOL)!=symbol) continue;
+      double volume=PositionGetDouble(POSITION_VOLUME);
+      if(!MathIsValidNumber(volume) || volume<0.0) return false;
+      ENUM_POSITION_TYPE type=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+      if(type==POSITION_TYPE_BUY) buy_volume+=volume;
+      else if(type==POSITION_TYPE_SELL) sell_volume+=volume;
+      else return false;
+   }
+
+   for(int i=OrdersTotal()-1;i>=0;--i)
+   {
+      ulong ticket=OrderGetTicket(i);
+      if(ticket==0) return false;
+      if(OrderGetString(ORDER_SYMBOL)!=symbol) continue;
+      double volume=OrderGetDouble(ORDER_VOLUME_CURRENT);
+      if(!MathIsValidNumber(volume) || volume<0.0) return false;
+      ENUM_ORDER_TYPE type=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+      if(type==ORDER_TYPE_BUY_LIMIT || type==ORDER_TYPE_BUY_STOP ||
+         type==ORDER_TYPE_BUY_STOP_LIMIT)
+         buy_volume+=volume;
+      else if(type==ORDER_TYPE_SELL_LIMIT || type==ORDER_TYPE_SELL_STOP ||
+              type==ORDER_TYPE_SELL_STOP_LIMIT)
+         sell_volume+=volume;
+      else
+         return false;
+   }
+
+   double step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   return (MathIsValidNumber(buy_volume) && MathIsValidNumber(sell_volume) &&
+           buy_volume<=limit+tolerance && sell_volume<=limit+tolerance);
+}
+
 bool CTN_IsHedgingAccount()
 {
    ENUM_ACCOUNT_MARGIN_MODE mode =
