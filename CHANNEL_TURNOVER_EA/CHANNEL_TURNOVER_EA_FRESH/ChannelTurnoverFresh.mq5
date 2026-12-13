@@ -3538,6 +3538,22 @@ bool CTN_CloseoutClosePosition(const ulong position_id)
                                            "INTENT",(int)cycle_state,0))
       return false;
 
+   ulong attempt_id=0;
+   string attempt_phase="";
+   double attempt_baseline=0.0;
+   bool attempt_found=false;
+   if(!CTN_RecoveryCloseoutAttemptReadLatest(g_cycle_identity_sequence,position_id,
+                                              attempt_id,attempt_phase,
+                                              attempt_baseline,attempt_found))
+      return false;
+   if(attempt_found && attempt_phase!="RECONCILED")
+      return false;
+   attempt_id=(attempt_found ? attempt_id+1 : 1);
+   if(!CTN_RecoveryCloseoutWriteAttemptEvent(
+         g_cycle_identity_sequence,position_id,attempt_id,"INTENT",
+         remaining,0,0,0,0,0.0,remaining,(int)cycle_state))
+      return false;
+
    bool request_attempted=false,request_ok=false;
    uint request_retcode=0,request_id=0;
    ulong result_order=0,result_deal=0;
@@ -3546,28 +3562,46 @@ bool CTN_CloseoutClosePosition(const ulong position_id)
       trade,_Symbol,InstanceMagic(),position_id,cycle_generation,remaining,
       request_attempted,request_ok,request_retcode,request_id,result_order,result_deal,result_volume,
       before_volume,remaining_volume);
-   bool request_tracking_ready=true;
-   if(request_attempted && request_id>0)
-      request_tracking_ready=CTN_RegisterPendingCloseoutRequest(
-          request_id,position_id,1,g_cycle_identity_sequence);
-   if(before_volume>0.0 &&
-      !CTN_RecoveryCloseoutWriteResult(g_cycle_identity_sequence,position_id,
+   if(!request_attempted || request_id==0 || before_volume<=0.0)
+      return false; // INTENT остаётся незавершённым: повторный запрос запрещён.
+
+   if(!CTN_RecoveryCloseoutWriteAttemptEvent(
+         g_cycle_identity_sequence,position_id,attempt_id,"RESULT",
+         before_volume,request_id,result_order,result_deal,request_retcode,
+         result_volume,remaining_volume,(int)cycle_state))
+      return false;
+   if(!CTN_RecoveryCloseoutWriteResult(g_cycle_identity_sequence,position_id,
                                        before_volume,request_attempted,request_ok,request_retcode,
                                        result_order,result_deal,result_volume,
                                        remaining_volume,request_id,(int)cycle_state))
       return false;
+
+   bool request_tracking_ready=CTN_RegisterPendingCloseoutRequest(
+       request_id,position_id,attempt_id,g_cycle_identity_sequence);
    if(!request_tracking_ready) return false;
-   if(!close_confirmed) return false;
-   if(CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),position_id)!=0)
-      return false;
 
    if(!CTN_PositionIdentifierDealVolumes(_Symbol,InstanceMagic(),position_id,
-                                         entry_volume,exit_volume) ||
-      MathAbs(entry_volume-exit_volume)>tolerance)
+                                         entry_volume,exit_volume))
       return false;
+   double reconciled_remaining=entry_volume-exit_volume;
+   if(reconciled_remaining< -tolerance ||
+      !CTN_RecoveryVerifyCloseoutBrokerResult(position_id,result_order,result_deal,
+                                               before_volume,result_volume,
+                                               remaining_volume,reconciled_remaining))
+      return false;
+   if(!CTN_RecoveryCloseoutWriteAttemptEvent(
+         g_cycle_identity_sequence,position_id,attempt_id,"RECONCILED",
+         before_volume,request_id,result_order,result_deal,request_retcode,
+         result_volume,reconciled_remaining,(int)cycle_state))
+      return false;
+
+   if(!close_confirmed || reconciled_remaining>tolerance ||
+      CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),position_id)!=0)
+      return false;
+
    return CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",position_id,
                                               "CLOSED",(int)cycle_state,
-                                              trade.ResultRetcode());
+                                              request_retcode);
 }
 
 // Проверяет, что durable X RESULT действительно относится к закрывающему
