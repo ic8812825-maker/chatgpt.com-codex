@@ -465,6 +465,7 @@ bool CTN_RecoveryCloseoutWriteResult(const ulong cycle_id,const ulong position_i
 // broker order/deal, retcode и объёмом; одного request_id недостаточно.
 bool CTN_RecoveryCloseoutRequestResultConfirmed(const ulong cycle_id,
                                                 const ulong position_id,
+                                                const ulong attempt_id,
                                                 const uint request_id,
                                                 const ulong result_order,
                                                 const ulong result_deal,
@@ -474,7 +475,7 @@ bool CTN_RecoveryCloseoutRequestResultConfirmed(const ulong cycle_id,
 {
    found=false;
    if(!g_ctn_recovery_storage_ready || cycle_id==0 || position_id==0 ||
-      request_id==0 || result_order==0 ||
+      attempt_id==0 || request_id==0 || result_order==0 ||
       !MathIsValidNumber(result_volume) || result_volume<=0.0)
       return false;
    if(!FileIsExist(g_ctn_recovery_log_file,FILE_COMMON))
@@ -510,22 +511,29 @@ bool CTN_RecoveryCloseoutRequestResultConfirmed(const ulong cycle_id,
          continue;
 
       string parts[];
-      if(StringSplit(fields[9],StringGetCharacter("|",0),parts)!=11)
-      { ok=false; break; }
-      if(parts[0]!="Q" || parts[1]!=expected_position ||
-         parts[2]!=StringFormat("%u",request_id))
-         continue;
-      matches++;
-      if(matches!=1) { ok=false; break; }
+      int part_count=StringSplit(fields[9],StringGetCharacter("|",0),parts);
+       if(part_count!=11 && part_count!=12)
+       { ok=false; break; }
+       // Старый Q payload не содержал attempt_id: прежняя единственная
+       // попытка однозначно трактуется как attempt 1.
+       int request_index=(part_count==12 ? 3 : 2);
+       long parsed_attempt=(part_count==12 ? StringToInteger(parts[2]) : 1);
+       if(parts[0]!="Q" || parts[1]!=expected_position ||
+          parsed_attempt<=0 || (ulong)parsed_attempt!=attempt_id ||
+          StringFormat("%I64u",(ulong)parsed_attempt)!=(part_count==12 ? parts[2] : "1") ||
+          parts[request_index]!=StringFormat("%u",request_id))
+          continue;
+       matches++;
+       if(matches!=1) { ok=false; break; }
 
-      long position_ticket=StringToInteger(parts[3]);
-      long action=StringToInteger(parts[4]);
-      long order_type=StringToInteger(parts[5]);
-      long parsed_magic=StringToInteger(parts[6]);
-      long parsed_order=StringToInteger(parts[7]);
-      long parsed_deal=StringToInteger(parts[8]);
-      long parsed_retcode=StringToInteger(parts[9]);
-      double parsed_volume=StringToDouble(parts[10]);
+       long position_ticket=StringToInteger(parts[request_index+1]);
+       long action=StringToInteger(parts[request_index+2]);
+       long order_type=StringToInteger(parts[request_index+3]);
+       long parsed_magic=StringToInteger(parts[request_index+4]);
+       long parsed_order=StringToInteger(parts[request_index+5]);
+       long parsed_deal=StringToInteger(parts[request_index+6]);
+       long parsed_retcode=StringToInteger(parts[request_index+7]);
+       double parsed_volume=StringToDouble(parts[request_index+8]);
       if(position_ticket<=0 || action!=(long)TRADE_ACTION_DEAL ||
          (order_type!=(long)ORDER_TYPE_BUY && order_type!=(long)ORDER_TYPE_SELL) ||
          parsed_magic<0 || (ulong)parsed_magic!=g_ctn_recovery_magic ||
@@ -534,11 +542,11 @@ bool CTN_RecoveryCloseoutRequestResultConfirmed(const ulong cycle_id,
          parsed_retcode<0 || (uint)parsed_retcode!=retcode ||
          StringFormat("%u",(uint)parsed_retcode)!=parts[9] ||
          fields[8]!=IntegerToString((int)retcode) ||
-         StringFormat("%I64u",(ulong)parsed_order)!=parts[7] ||
-         StringFormat("%I64u",(ulong)parsed_deal)!=parts[8] ||
+         StringFormat("%I64u",(ulong)parsed_order)!=parts[request_index+5] ||
+          StringFormat("%I64u",(ulong)parsed_deal)!=parts[request_index+6] ||
          !MathIsValidNumber(parsed_volume) || parsed_volume<=0.0 ||
          MathAbs(parsed_volume-result_volume)>1.0e-8 ||
-         DoubleToString(parsed_volume,8)!=parts[10])
+         DoubleToString(parsed_volume,8)!=parts[request_index+8])
       { ok=false; break; }
    }
    FileClose(handle);

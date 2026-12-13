@@ -94,29 +94,35 @@ bool g_checkpoint_registry_mismatch=false;
 ulong g_cycle_identity_sequence=0;
 ulong g_ctn_pending_closeout_request_ids[];
 ulong g_ctn_pending_closeout_position_ids[];
+ulong g_ctn_pending_closeout_attempt_ids[];
 ulong g_ctn_pending_closeout_cycle_ids[];
 
 bool CTN_RegisterPendingCloseoutRequest(const uint request_id,
                                         const ulong position_id,
+                                        const ulong attempt_id,
                                         const ulong cycle_id)
 {
-   if(request_id==0 || position_id==0 || cycle_id==0) return false;
+   if(request_id==0 || position_id==0 || attempt_id==0 || cycle_id==0) return false;
    int count=ArraySize(g_ctn_pending_closeout_request_ids);
    for(int i=0;i<count;i++)
       if(g_ctn_pending_closeout_request_ids[i]==request_id)
          return false;
    int request_size=ArrayResize(g_ctn_pending_closeout_request_ids,count+1);
    int position_size=ArrayResize(g_ctn_pending_closeout_position_ids,count+1);
+   int attempt_size=ArrayResize(g_ctn_pending_closeout_attempt_ids,count+1);
    int cycle_size=ArrayResize(g_ctn_pending_closeout_cycle_ids,count+1);
-   if(request_size!=count+1 || position_size!=count+1 || cycle_size!=count+1)
+   if(request_size!=count+1 || position_size!=count+1 ||
+      attempt_size!=count+1 || cycle_size!=count+1)
    {
       ArrayResize(g_ctn_pending_closeout_request_ids,count);
       ArrayResize(g_ctn_pending_closeout_position_ids,count);
+      ArrayResize(g_ctn_pending_closeout_attempt_ids,count);
       ArrayResize(g_ctn_pending_closeout_cycle_ids,count);
       return false;
    }
    g_ctn_pending_closeout_request_ids[count]=request_id;
    g_ctn_pending_closeout_position_ids[count]=position_id;
+   g_ctn_pending_closeout_attempt_ids[count]=attempt_id;
    g_ctn_pending_closeout_cycle_ids[count]=cycle_id;
    return true;
 }
@@ -137,10 +143,12 @@ void CTN_RemovePendingCloseoutRequest(const int index)
    {
       g_ctn_pending_closeout_request_ids[i]=g_ctn_pending_closeout_request_ids[i+1];
       g_ctn_pending_closeout_position_ids[i]=g_ctn_pending_closeout_position_ids[i+1];
+      g_ctn_pending_closeout_attempt_ids[i]=g_ctn_pending_closeout_attempt_ids[i+1];
       g_ctn_pending_closeout_cycle_ids[i]=g_ctn_pending_closeout_cycle_ids[i+1];
    }
    ArrayResize(g_ctn_pending_closeout_request_ids,count-1);
    ArrayResize(g_ctn_pending_closeout_position_ids,count-1);
+   ArrayResize(g_ctn_pending_closeout_attempt_ids,count-1);
    ArrayResize(g_ctn_pending_closeout_cycle_ids,count-1);
 }
 
@@ -3494,7 +3502,7 @@ bool CTN_CloseoutClosePosition(const ulong position_id)
    bool request_tracking_ready=true;
    if(request_attempted && request_id>0)
       request_tracking_ready=CTN_RegisterPendingCloseoutRequest(
-         request_id,position_id,g_cycle_identity_sequence);
+          request_id,position_id,1,g_cycle_identity_sequence);
    if(before_volume>0.0 &&
       !CTN_RecoveryCloseoutWriteResult(g_cycle_identity_sequence,position_id,
                                        before_volume,request_attempted,request_ok,request_retcode,
@@ -3670,7 +3678,7 @@ bool CTN_ReconcileCloseoutIntentsInRecovery()
 
       bool request_callback_found=false;
       if(!CTN_RecoveryCloseoutRequestResultConfirmed(
-            g_cycle_identity_sequence,position_ids[i],result_request_id,
+            g_cycle_identity_sequence,position_ids[i],1,result_request_id,
             result_order,result_deal,result_retcode,result_volume,
             request_callback_found) || !request_callback_found)
       {
@@ -3949,8 +3957,9 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
       if(pending_index<0) return;
       ulong cycle_id=g_ctn_pending_closeout_cycle_ids[pending_index];
       ulong position_id=g_ctn_pending_closeout_position_ids[pending_index];
-      string details=StringFormat("Q|%I64u|%u|%I64u|%d|%d|%I64u|%I64u|%I64u|%u|%s",
-                                  position_id,result.request_id,request.position,
+      ulong attempt_id=g_ctn_pending_closeout_attempt_ids[pending_index];
+      string details=StringFormat("Q|%I64u|%I64u|%u|%I64u|%d|%d|%I64u|%I64u|%I64u|%u|%s",
+                                  position_id,attempt_id,result.request_id,request.position,
                                   (int)request.action,(int)request.type,request.magic,
                                   result.order,result.deal,result.retcode,
                                   DoubleToString(result.volume,8));
