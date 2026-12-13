@@ -109,6 +109,15 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
          g_ctn_order_intent_unresolved=false;
          g_ctn_order_candidate_ambiguous=false;
       }
+      MqlTick send_tick;
+      string send_distance_reason="";
+      if(!SymbolInfoTick(symbol,send_tick) ||
+         !CTN_PendingPriceAllowed(symbol,small_type,price,send_tick,send_distance_reason))
+      {
+         PrintFormat("Заявка SMALL точки %d не отправлена: stop level изменился: %s",
+                     next_generation,send_distance_reason);
+         return false;
+      }
       if(!CTN_OrderMarginFitsFree(symbol,small_type,small_lots,price))
       {
          PrintFormat("Заявка SMALL точки %d не отправлена: маржа не рассчитана или недостаточна.",
@@ -170,6 +179,15 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
          g_ctn_order_inventory_ambiguous=false;
          g_ctn_order_intent_unresolved=false;
          g_ctn_order_candidate_ambiguous=false;
+      }
+      MqlTick send_tick;
+      string send_distance_reason="";
+      if(!SymbolInfoTick(symbol,send_tick) ||
+         !CTN_PendingPriceAllowed(symbol,big_type,price,send_tick,send_distance_reason))
+      {
+         PrintFormat("Заявка BIG точки %d не отправлена: stop level изменился: %s",
+                     next_generation,send_distance_reason);
+         return false;
       }
       if(!CTN_OrderMarginFitsFree(symbol,big_type,big_lots,price))
       {
