@@ -3612,6 +3612,14 @@ bool CTN_ReconcileCloseoutIntentsInRecovery()
             continue;
          }
 
+         // В RECOVERY торговый запрос разрешён только при явном EnableTrading.
+         // При выключенном защитном переключателе остаёмся в read-only сверке.
+         if(!EnableTrading)
+         {
+            unresolved=true;
+            continue;
+         }
+
          // Торговая книга подтверждает, что позиция всё ещё существует.
          // Закрываем только её фактический остаток; при отказе/частичном
          // исполнении оставляем INTENT, чтобы повторить сверку на следующем Tick.
@@ -3865,8 +3873,9 @@ void OnTick()
    CTN_ResetHistoryAccessStatus();
    if(cycle_state==CYCLE_RECOVERY)
    {
-      // Только сверка уже исполненных операций. EnableTrading не требуется,
-      // торговые запросы из этого recovery-пути не отправляются.
+      // Сверка незавершённых close-out операций по истории и торговой книге.
+      // Повторное закрытие возможно только при EnableTrading=true и после
+      // подтверждения фактического остатка позиции; остальные ветви read-only.
       if(!CTN_ReconcileCloseoutIntentsInRecovery() &&
          CTN_HistoryAccessUncertain())
          g_restore_waiting_for_history=true;
