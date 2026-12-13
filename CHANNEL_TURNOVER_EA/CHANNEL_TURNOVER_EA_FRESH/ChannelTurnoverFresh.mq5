@@ -22,7 +22,7 @@ bool SaveState();
 
 input bool   EnableTrading       = false; // Защитный выключатель; включение требует отдельного разрешения владельца
 input ulong  StrategyMagic       = 81261208;
-input double ChannelStep         = 300.0;  // A, в пунктах (points) символа
+input double ChannelStepPoints   = 300.0;  // A, в пунктах (points) символа
 input double InitialBuyLots      = 1.00;
 input double InitialSellLots     = 1.00;
 input double ContinuationLots    = 0.70;
@@ -33,8 +33,8 @@ input uint   DeviationPoints     = 20;
 double CTN_ChannelStepPrice()
 {
    double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
-   if(point<=0.0 || ChannelStep<=0.0) return 0.0;
-   return ChannelStep*point;
+   if(point<=0.0 || ChannelStepPoints<=0.0) return 0.0;
+   return ChannelStepPoints*point;
 }
 
 enum ENUM_T3_PATH
@@ -3387,6 +3387,11 @@ int OnInit()
    bool tester_mode=(bool)MQLInfoInteger(MQL_TESTER);
    if(!tester_mode)
       CTN_CreateManualStartButton();
+   double symbol_point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+   PrintFormat("Геометрия канала: ChannelStepPoints=%.1f points; SYMBOL_POINT=%.*f; расстояние от T1 до каждой границы=±%.*f цены.",
+               ChannelStepPoints,(int)SymbolInfoInteger(_Symbol,SYMBOL_DIGITS),
+               symbol_point,(int)SymbolInfoInteger(_Symbol,SYMBOL_DIGITS),
+               CTN_ChannelStepPrice());
    PrintFormat("CHANNEL TURNOVER EA загружен. Символ=%s, Magic=%I64u; EnableTrading=%s; режим запуска T1: %s.",
                _Symbol,InstanceMagic(),(EnableTrading ? "true" : "false"),
                (tester_mode ? "автоматически в тестере" : "вручную кнопкой на графике"));
