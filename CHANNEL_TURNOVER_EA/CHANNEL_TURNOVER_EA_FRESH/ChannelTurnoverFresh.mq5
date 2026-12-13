@@ -4141,7 +4141,7 @@ void OnTick()
       // В тестере графические кнопки не используются: первая T1 создаётся
       // автоматически на первом тике после полной инициализации и проверок.
       // На реальном счёте CYCLE_IDLE ожидает только ручного нажатия кнопки.
-      if((bool)MQLInfoInteger(MQL_TESTER))
+      if((bool)MQLInfoInteger(MQL_TESTER) && g_cycle_identity_sequence==0)
          BuildT1();
       return;
    }
