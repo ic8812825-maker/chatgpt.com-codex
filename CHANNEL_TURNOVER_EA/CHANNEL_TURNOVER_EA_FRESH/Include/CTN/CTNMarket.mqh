@@ -62,6 +62,17 @@ bool CTN_AddOrderMargin(const string symbol,const ENUM_ORDER_TYPE type,
    return MathIsValidNumber(total);
 }
 
+bool CTN_OrderMarginFitsFree(const string symbol,const ENUM_ORDER_TYPE type,
+                             const double volume,const double price)
+{
+   double required=0.0;
+   double free_margin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+   return (OrderCalcMargin(type,symbol,volume,price,required) &&
+           MathIsValidNumber(required) && required>=0.0 &&
+           MathIsValidNumber(free_margin) && free_margin>=0.0 &&
+           required<=free_margin);
+}
+
 // Возвращает true, если цена активного pending находится в freeze zone.
 // Удаление в этой зоне не отправляется: вызывающая логика повторит попытку позже.
 bool CTN_PendingOrderInsideFreezeLevel(const string symbol,
