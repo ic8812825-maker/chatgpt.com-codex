@@ -2,7 +2,9 @@
 #define CTN_RECOVERY_MANAGER_MQH
 
 // Локальное устойчивое хранилище восстановления и append-only журнал.
-// Файлы находятся в FILE_COMMON и разделены по счёту/серверу/символу/Magic.
+// В тестере файлы хранятся в локальной папке конкретного агента, чтобы
+// параллельные тесты не конфликтовали через общий FILE_COMMON. На графике
+// используется общая папка терминалов.
 // Никакие торговые действия этот модуль самостоятельно не выполняет.
 
 struct CTN_RECOVERY_SNAPSHOT
@@ -34,6 +36,13 @@ ulong  g_ctn_recovery_magic=0;
 bool g_ctn_recovery_storage_ready=false;
 bool g_ctn_recovery_storage_corrupt=false;
 bool g_ctn_recovery_log_failed=false;
+
+int CTN_StorageLocationFlag()
+{
+   // CTN_StorageLocationFlag() разделяется всеми тестовыми агентами и терминалами.
+   // В тестере каждому агенту нужен собственный sandbox для recovery-файлов.
+   return ((bool)MQLInfoInteger(MQL_TESTER) ? 0 : FILE_COMMON);
+}
 
 uint CTN_RecoveryHash(const string value)
 {
@@ -88,8 +97,8 @@ bool CTN_RecoveryWriteSnapshot(const ulong magic,const string symbol,
    body+="saved_at="+TimeToString(TimeLocal(),TIME_DATE|TIME_SECONDS)+"\n";
    string complete=body+"checksum="+StringFormat("%u",CTN_RecoveryHash(body))+"\n";
 
-   FileDelete(g_ctn_recovery_state_temp,FILE_COMMON);
-   int handle=FileOpen(g_ctn_recovery_state_temp,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   FileDelete(g_ctn_recovery_state_temp,CTN_StorageLocationFlag());
+   int handle=FileOpen(g_ctn_recovery_state_temp,FILE_WRITE|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle==INVALID_HANDLE) return false;
    uint written=FileWriteString(handle,complete);
    FileFlush(handle);
@@ -97,16 +106,16 @@ bool CTN_RecoveryWriteSnapshot(const ulong magic,const string symbol,
    FileClose(handle);
    if(written==0 || size==0 || size<(ulong)StringLen(complete))
    {
-      FileDelete(g_ctn_recovery_state_temp,FILE_COMMON);
+      FileDelete(g_ctn_recovery_state_temp,CTN_StorageLocationFlag());
       return false;
    }
-   if(!FileMove(g_ctn_recovery_state_temp,FILE_COMMON,
-                g_ctn_recovery_state_file,FILE_COMMON|FILE_REWRITE))
+   if(!FileMove(g_ctn_recovery_state_temp,CTN_StorageLocationFlag(),
+                g_ctn_recovery_state_file,CTN_StorageLocationFlag()|FILE_REWRITE))
    {
-      FileDelete(g_ctn_recovery_state_temp,FILE_COMMON);
+      FileDelete(g_ctn_recovery_state_temp,CTN_StorageLocationFlag());
       return false;
    }
-   return FileIsExist(g_ctn_recovery_state_file,FILE_COMMON);
+   return FileIsExist(g_ctn_recovery_state_file,CTN_StorageLocationFlag());
 }
 
 bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
@@ -119,7 +128,7 @@ bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
       return false;
    }
    int handle=FileOpen(g_ctn_recovery_log_file,
-                       FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_COMMON, '\t');
+                       FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI|CTN_StorageLocationFlag(), '\t');
    if(handle==INVALID_HANDLE)
    {
       g_ctn_recovery_log_failed=true;
@@ -178,8 +187,8 @@ bool CTN_RecoveryCloseoutAttemptReadLatestDetailed(
    found=false;
    if(!g_ctn_recovery_storage_ready || cycle_id==0 || position_id==0)
       return false;
-   if(!FileIsExist(g_ctn_recovery_log_file,FILE_COMMON)) return true;
-   int handle=FileOpen(g_ctn_recovery_log_file,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(!FileIsExist(g_ctn_recovery_log_file,CTN_StorageLocationFlag())) return true;
+   int handle=FileOpen(g_ctn_recovery_log_file,FILE_READ|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle==INVALID_HANDLE) return false;
    bool ok=true;
    double volume_step=SymbolInfoDouble(g_ctn_recovery_symbol,SYMBOL_VOLUME_STEP);
@@ -379,7 +388,7 @@ bool CTN_RecoveryCloseoutWriteAttemptEvent(const ulong cycle_id,
 
 // Долговременная запись отдельной операции финансового close-out.
 // kind: P=pending order, X=position identifier, S=начало close-out.
-// Записи добавляются в существующий FILE_COMMON журнал.
+// Записи добавляются в существующий CTN_StorageLocationFlag() журнал.
 bool CTN_RecoveryCloseoutFindOperation(const ulong cycle_id,
                                         const string kind,const ulong object_id,
                                         string &phase,uint &retcode,bool &found)
@@ -391,10 +400,10 @@ bool CTN_RecoveryCloseoutFindOperation(const ulong cycle_id,
       (kind!="P" && kind!="X" && kind!="S") ||
       (kind!="S" && object_id==0))
       return false;
-   if(!FileIsExist(g_ctn_recovery_log_file,FILE_COMMON)) return true;
+   if(!FileIsExist(g_ctn_recovery_log_file,CTN_StorageLocationFlag())) return true;
 
    int handle=FileOpen(g_ctn_recovery_log_file,
-                       FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+                       FILE_READ|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle==INVALID_HANDLE) return false;
    string expected_id=StringFormat("%I64u",object_id);
    bool ok=true;
@@ -412,7 +421,7 @@ bool CTN_RecoveryCloseoutFindOperation(const ulong cycle_id,
          continue;
       }
       if(fields[7]!="FINANCIAL_CLOSEOUT_OP") continue;
-      // FILE_COMMON может содержать записи того же symbol/Magic с другого
+      // CTN_StorageLocationFlag() может содержать записи того же symbol/Magic с другого
       // счёта или сервера. Они не относятся к текущему recovery scope.
       if(fields[1]!=StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN)) ||
          fields[2]!=AccountInfoString(ACCOUNT_SERVER) ||
@@ -454,10 +463,10 @@ bool CTN_RecoveryCollectPendingCloseoutPositions(const ulong cycle_id,
 {
    ArrayResize(position_ids,0);
    if(!g_ctn_recovery_storage_ready || cycle_id==0) return false;
-   if(!FileIsExist(g_ctn_recovery_log_file,FILE_COMMON)) return true;
+   if(!FileIsExist(g_ctn_recovery_log_file,CTN_StorageLocationFlag())) return true;
 
    int handle=FileOpen(g_ctn_recovery_log_file,
-                       FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+                       FILE_READ|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle==INVALID_HANDLE) return false;
    string expected_cycle=StringFormat("%I64u",cycle_id);
    string expected_login=StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN));
@@ -628,7 +637,7 @@ bool CTN_RecoveryCloseoutWriteResult(const ulong cycle_id,const ulong position_i
    // Идемпотентность: для одной позиции допускается только одна неизменная
    // запись результата. Конфликтующий повтор трактуется как RECOVERY.
    int handle=FileOpen(g_ctn_recovery_log_file,
-                       FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+                       FILE_READ|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle!=INVALID_HANDLE)
    {
       bool conflict=false,identical=false;
@@ -657,13 +666,13 @@ bool CTN_RecoveryCloseoutWriteResult(const ulong cycle_id,const ulong position_i
       if(conflict) return false;
       if(identical) return true;
    }
-   else if(FileIsExist(g_ctn_recovery_log_file,FILE_COMMON))
+   else if(FileIsExist(g_ctn_recovery_log_file,CTN_StorageLocationFlag()))
       return false;
 
    if(!CTN_RecoveryLogEvent("FINANCIAL_CLOSEOUT_RESULT",cycle_id,state,
                             details,retcode))
       return false;
-   handle=FileOpen(g_ctn_recovery_log_file,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   handle=FileOpen(g_ctn_recovery_log_file,FILE_READ|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle==INVALID_HANDLE) return false;
    bool confirmed=false;
    while(!FileIsEnding(handle))
@@ -704,11 +713,11 @@ bool CTN_RecoveryCloseoutRequestResultConfirmed(const ulong cycle_id,
       attempt_id==0 || request_id==0 || result_order==0 ||
       !MathIsValidNumber(result_volume) || result_volume<=0.0)
       return false;
-   if(!FileIsExist(g_ctn_recovery_log_file,FILE_COMMON))
+   if(!FileIsExist(g_ctn_recovery_log_file,CTN_StorageLocationFlag()))
       return true;
 
    int handle=FileOpen(g_ctn_recovery_log_file,
-                       FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+                       FILE_READ|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle==INVALID_HANDLE) return false;
    bool ok=true;
    int matches=0;
@@ -805,11 +814,11 @@ bool CTN_RecoveryCloseoutReadResult(const ulong cycle_id,const ulong position_id
    found=false;
    if(!g_ctn_recovery_storage_ready || cycle_id==0 || position_id==0)
       return false;
-   if(!FileIsExist(g_ctn_recovery_log_file,FILE_COMMON))
+   if(!FileIsExist(g_ctn_recovery_log_file,CTN_StorageLocationFlag()))
       return true;
 
    int handle=FileOpen(g_ctn_recovery_log_file,
-                       FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+                       FILE_READ|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle==INVALID_HANDLE) return false;
    bool ok=true;
    int matches=0;
@@ -938,11 +947,11 @@ bool CTN_RecoveryInit(const ulong magic,const string symbol)
    g_ctn_recovery_log_temp="CTN_Recovery_Log_"+suffix+".new";
    g_ctn_recovery_storage_ready=true;
 
-   if(!FileIsExist(g_ctn_recovery_state_file,FILE_COMMON))
+   if(!FileIsExist(g_ctn_recovery_state_file,CTN_StorageLocationFlag()))
       return true;
 
    g_ctn_recovery_snapshot.present=true;
-   int handle=FileOpen(g_ctn_recovery_state_file,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   int handle=FileOpen(g_ctn_recovery_state_file,FILE_READ|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle==INVALID_HANDLE)
    {
       g_ctn_recovery_storage_corrupt=true;
@@ -1043,10 +1052,10 @@ bool CTN_RecoveryFinancialCompletionRecorded(const ulong cycle_id)
 {
    if(cycle_id==0 || !g_ctn_recovery_storage_ready ||
       g_ctn_recovery_log_failed ||
-      !FileIsExist(g_ctn_recovery_log_file,FILE_COMMON))
+      !FileIsExist(g_ctn_recovery_log_file,CTN_StorageLocationFlag()))
       return false;
 
-   int handle=FileOpen(g_ctn_recovery_log_file,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   int handle=FileOpen(g_ctn_recovery_log_file,FILE_READ|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle==INVALID_HANDLE) return false;
    bool found=false;
    bool valid=true;
@@ -1161,8 +1170,8 @@ bool CTN_RecoveryClearStateAfterFinancialCompletion(const bool financially_compl
       !CTN_IdentityValidateCompletedMarker(g_ctn_recovery_magic,
                                            g_ctn_recovery_symbol,cycle_id))
       return false;
-   if(!FileDelete(g_ctn_recovery_state_file,FILE_COMMON) ||
-      FileIsExist(g_ctn_recovery_state_file,FILE_COMMON))
+   if(!FileDelete(g_ctn_recovery_state_file,CTN_StorageLocationFlag()) ||
+      FileIsExist(g_ctn_recovery_state_file,CTN_StorageLocationFlag()))
       return false;
    g_ctn_recovery_snapshot.present=false;
    g_ctn_recovery_snapshot.valid=false;
@@ -1171,9 +1180,9 @@ bool CTN_RecoveryClearStateAfterFinancialCompletion(const bool financially_compl
 
 bool CTN_RecoveryLogFileHasCycleStart(const string file_name,const ulong cycle_id)
 {
-   if(file_name=="" || cycle_id==0 || !FileIsExist(file_name,FILE_COMMON))
+   if(file_name=="" || cycle_id==0 || !FileIsExist(file_name,CTN_StorageLocationFlag()))
       return false;
-   int handle=FileOpen(file_name,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   int handle=FileOpen(file_name,FILE_READ|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle==INVALID_HANDLE) return false;
    bool found=false;
    while(!FileIsEnding(handle))
@@ -1209,9 +1218,9 @@ bool CTN_RecoveryReplaceLogWithCycleStart(const ulong cycle_id,const int state)
       g_ctn_recovery_log_temp=="")
       return false;
 
-   FileDelete(g_ctn_recovery_log_temp,FILE_COMMON);
+   FileDelete(g_ctn_recovery_log_temp,CTN_StorageLocationFlag());
    int handle=FileOpen(g_ctn_recovery_log_temp,
-                       FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_COMMON,'\t');
+                       FILE_WRITE|FILE_CSV|FILE_ANSI|CTN_StorageLocationFlag(),'\t');
    if(handle==INVALID_HANDLE) return false;
    uint written=FileWrite(handle,
               TimeToString(TimeLocal(),TIME_DATE|TIME_SECONDS),
@@ -1230,12 +1239,12 @@ bool CTN_RecoveryReplaceLogWithCycleStart(const ulong cycle_id,const int state)
    if(written==0 || size==0 ||
       !CTN_RecoveryLogFileHasCycleStart(g_ctn_recovery_log_temp,cycle_id))
    {
-      FileDelete(g_ctn_recovery_log_temp,FILE_COMMON);
+      FileDelete(g_ctn_recovery_log_temp,CTN_StorageLocationFlag());
       return false;
    }
 
-   if(!FileMove(g_ctn_recovery_log_temp,FILE_COMMON,
-                g_ctn_recovery_log_file,FILE_COMMON|FILE_REWRITE))
+   if(!FileMove(g_ctn_recovery_log_temp,CTN_StorageLocationFlag(),
+                g_ctn_recovery_log_file,CTN_StorageLocationFlag()|FILE_REWRITE))
       return false;
    return CTN_RecoveryLogHasCycleStart(cycle_id);
 }
