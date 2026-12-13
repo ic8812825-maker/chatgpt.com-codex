@@ -131,15 +131,19 @@ bool CTN_StoreCloseIntent(const ulong magic,const string symbol,
    return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
 }
 
-bool CTN_CloseIdentifier(CTrade &trade,const string symbol,
-                         const ulong magic,const ulong position_id,
-                         const int generation,const double expected_volume)
+bool CTN_CloseIdentifierDetailed(CTrade &trade,const string symbol,
+                                 const ulong magic,const ulong position_id,
+                                 const int generation,const double expected_volume,
+                                 bool &request_ok,uint &retcode,
+                                 ulong &result_order,ulong &result_deal,
+                                 double &result_volume,double &before_volume,
+                                 double &remaining_volume)
 {
+   request_ok=false; retcode=0; result_order=0; result_deal=0;
+   result_volume=0.0; before_volume=0.0; remaining_volume=0.0;
    if(position_id==0) return false;
 
    ulong ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
-   // Отсутствие позиции само по себе не доказывает закрытие. Вызывающая
-   // сторона обязана подтвердить выход по истории этого POSITION_IDENTIFIER.
    if(ticket==0) return true;
    if(!PositionSelectByTicket(ticket)) return false;
    if(PositionGetString(POSITION_SYMBOL)!=symbol ||
@@ -148,40 +152,49 @@ bool CTN_CloseIdentifier(CTrade &trade,const string symbol,
 
    double volume_step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
    double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
-   double before_volume=PositionGetDouble(POSITION_VOLUME);
+   before_volume=PositionGetDouble(POSITION_VOLUME);
    if(before_volume<=tolerance || expected_volume<=0.0 ||
       before_volume>expected_volume+tolerance)
       return false;
 
-   // Маркер записывается ДО отправки запроса. Если после аварии он существует,
-   // но позиция ещё открыта, результат запроса неизвестен: повтор запрещён.
    if(!CTN_StoreCloseIntent(magic,symbol,position_id,generation,expected_volume))
    {
       PrintFormat("RECOVERY: для POSITION_IDENTIFIER=%I64u уже есть/не удалось сохранить намерение закрытия; повторный запрос запрещён.",
                   position_id);
       return false;
    }
-   // Intent + registry fingerprint должны попасть в подтверждённый checkpoint
-   // до запроса закрытия. При неопределённом commit торговый запрос не отправляем.
    if(!SaveState()) return false;
 
-   bool request_ok=trade.PositionClose(ticket);
-   uint retcode=trade.ResultRetcode();
+   request_ok=trade.PositionClose(ticket);
+   retcode=trade.ResultRetcode();
+   result_order=trade.ResultOrder();
+   result_deal=trade.ResultDeal();
+   result_volume=trade.ResultVolume();
 
    ulong remaining_ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
    if(remaining_ticket==0) return true;
    if(!PositionSelectByTicket(remaining_ticket)) return false;
 
-   double remaining_volume=PositionGetDouble(POSITION_VOLUME);
+   remaining_volume=PositionGetDouble(POSITION_VOLUME);
    if(remaining_volume<=tolerance) return false;
-
-   // Даже если объём уменьшился, не отправляем второй запрос в рамках этого
-   // намерения. Частичное исполнение фиксируется как требующее сверки/RECOVERY;
-   // новый запрос допустим только после отдельного доказанного этапа.
-   PrintFormat("Закрытие POSITION_IDENTIFIER=%I64u требует сверки: request=%s retcode=%u before=%.8f remaining=%.8f. Автоповтор запрещён.",
+   PrintFormat("Закрытие POSITION_IDENTIFIER=%I64u требует сверки: request=%s retcode=%u order=%I64u deal=%I64u result_volume=%.8f before=%.8f remaining=%.8f. Автоповтор запрещён.",
                position_id,(request_ok ? "true" : "false"),retcode,
-               before_volume,remaining_volume);
+               result_order,result_deal,result_volume,before_volume,remaining_volume);
    return false;
+}
+
+bool CTN_CloseIdentifier(CTrade &trade,const string symbol,
+                         const ulong magic,const ulong position_id,
+                         const int generation,const double expected_volume)
+{
+   bool request_ok=false;
+   uint retcode=0;
+   ulong result_order=0,result_deal=0;
+   double result_volume=0.0,before_volume=0.0,remaining_volume=0.0;
+   return CTN_CloseIdentifierDetailed(trade,symbol,magic,position_id,
+                                      generation,expected_volume,
+                                      request_ok,retcode,result_order,result_deal,
+                                      result_volume,before_volume,remaining_volume);
 }
 
 // До закрытия старых позиций проверяет, что новый POSITION_IDENTIFIER
