@@ -151,6 +151,152 @@ bool CTN_RecoveryCloseoutTransitionAllowed(const string kind,
                                             const string next_phase,
                                             const uint next_retcode);
 
+// Durable multi-attempt journal for one close-out position.
+// Event payload: A|position_id|attempt_id|phase|baseline|request_id|order|deal|retcode|executed|remaining
+// Each attempt has its own immutable INTENT and RESULT; RECONCILED closes
+// the attempt only after an external broker-history verification.
+bool CTN_RecoveryCloseoutAttemptReadLatest(const ulong cycle_id,
+                                            const ulong position_id,
+                                            ulong &attempt_id,string &phase,
+                                            double &baseline,bool &found)
+{
+   attempt_id=0;
+   phase="";
+   baseline=0.0;
+   found=false;
+   if(!g_ctn_recovery_storage_ready || cycle_id==0 || position_id==0)
+      return false;
+   if(!FileIsExist(g_ctn_recovery_log_file,FILE_COMMON)) return true;
+   int handle=FileOpen(g_ctn_recovery_log_file,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(handle==INVALID_HANDLE) return false;
+   bool ok=true;
+   string login=StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN));
+   string magic=StringFormat("%I64u",g_ctn_recovery_magic);
+   string cycle=StringFormat("%I64u",cycle_id);
+   string position=StringFormat("%I64u",position_id);
+   while(!FileIsEnding(handle))
+   {
+      string line=FileReadString(handle);
+      if(line=="") continue;
+      StringReplace(line,"\r","");
+      string fields[];
+      int count=StringSplit(line,StringGetCharacter("\t",0),fields);
+      if(count<10)
+      {
+         if(StringFind(line,"FINANCIAL_CLOSEOUT_ATTEMPT")>=0) ok=false;
+         if(!ok) break;
+         continue;
+      }
+      if(fields[7]!="FINANCIAL_CLOSEOUT_ATTEMPT" ||
+         fields[1]!=login || fields[2]!=AccountInfoString(ACCOUNT_SERVER) ||
+         fields[3]!=g_ctn_recovery_symbol || fields[4]!=magic || fields[5]!=cycle)
+         continue;
+      string parts[];
+      if(StringSplit(fields[9],StringGetCharacter("|",0),parts)!=11 ||
+         parts[0]!="A")
+      { ok=false; break; }
+      if(parts[1]!=position) continue;
+      long parsed_id=StringToInteger(parts[2]);
+      double parsed_baseline=StringToDouble(parts[4]);
+      if(parsed_id<=0 || StringFormat("%I64u",(ulong)parsed_id)!=parts[2] ||
+         (parts[3]!="INTENT" && parts[3]!="RESULT" && parts[3]!="RECONCILED") ||
+         !MathIsValidNumber(parsed_baseline) || parsed_baseline<=0.0 ||
+         DoubleToString(parsed_baseline,8)!=parts[4])
+      { ok=false; break; }
+      if(!found)
+      {
+         if(parts[3]!="INTENT" || (ulong)parsed_id!=1)
+         { ok=false; break; }
+      }
+      else if((ulong)parsed_id==attempt_id)
+      {
+         if(phase=="INTENT" && parts[3]!="RESULT") { ok=false; break; }
+         if(phase=="RESULT" && parts[3]!="RECONCILED") { ok=false; break; }
+         if(phase=="RECONCILED" || parsed_baseline!=baseline) { ok=false; break; }
+      }
+      else if((ulong)parsed_id==attempt_id+1)
+      {
+         if(phase!="RECONCILED" || parts[3]!="INTENT")
+         { ok=false; break; }
+      }
+      else { ok=false; break; }
+      attempt_id=(ulong)parsed_id;
+      phase=parts[3];
+      baseline=parsed_baseline;
+      found=true;
+   }
+   FileClose(handle);
+   return ok;
+}
+
+// Appends one immutable event for an attempt and verifies exact readback.
+// RESULT is diagnostic evidence; RECONCILED must only be written by a caller
+// that has independently matched the attempt's order/deals and remaining volume.
+bool CTN_RecoveryCloseoutWriteAttemptEvent(const ulong cycle_id,
+                                            const ulong position_id,
+                                            const ulong attempt_id,
+                                            const string phase,
+                                            const double baseline,
+                                            const uint request_id,
+                                            const ulong order_ticket,
+                                            const ulong deal_ticket,
+                                            const uint retcode,
+                                            const double executed_volume,
+                                            const double remaining_volume,
+                                            const int state)
+{
+   if(cycle_id==0 || position_id==0 || attempt_id==0 ||
+      (phase!="INTENT" && phase!="RESULT" && phase!="RECONCILED") ||
+      !MathIsValidNumber(baseline) || baseline<=0.0 ||
+      !MathIsValidNumber(executed_volume) || executed_volume<0.0 ||
+      !MathIsValidNumber(remaining_volume) || remaining_volume<0.0 ||
+      executed_volume>baseline+1.0e-8 ||
+      MathAbs((baseline-executed_volume)-remaining_volume)>1.0e-8)
+      return false;
+   ulong latest_id=0;
+   string latest_phase="";
+   double latest_baseline=0.0;
+   bool found=false;
+   if(!CTN_RecoveryCloseoutAttemptReadLatest(cycle_id,position_id,
+                                              latest_id,latest_phase,
+                                              latest_baseline,found))
+      return false;
+   if(phase=="INTENT")
+   {
+      ulong expected=(found ? latest_id+1 : 1);
+      if(attempt_id!=expected || (found && latest_phase!="RECONCILED") ||
+         request_id!=0 || order_ticket!=0 || deal_ticket!=0 ||
+         retcode!=0 || executed_volume!=0.0 ||
+         MathAbs(remaining_volume-baseline)>1.0e-8)
+         return false;
+   }
+   else
+   {
+      if(!found || latest_id!=attempt_id || latest_baseline!=baseline ||
+         (phase=="RESULT" && latest_phase!="INTENT") ||
+         (phase=="RECONCILED" && latest_phase!="RESULT"))
+         return false;
+   }
+   string details=StringFormat("A|%I64u|%I64u|%s|%s|%u|%I64u|%I64u|%u|%s|%s",
+                               position_id,attempt_id,phase,DoubleToString(baseline,8),
+                               request_id,order_ticket,deal_ticket,retcode,
+                               DoubleToString(executed_volume,8),
+                               DoubleToString(remaining_volume,8));
+   if(!CTN_RecoveryLogEvent("FINANCIAL_CLOSEOUT_ATTEMPT",cycle_id,state,
+                            details,retcode))
+      return false;
+   ulong saved_id=0;
+   string saved_phase="";
+   double saved_baseline=0.0;
+   bool saved_found=false;
+   if(!CTN_RecoveryCloseoutAttemptReadLatest(cycle_id,position_id,
+                                              saved_id,saved_phase,
+                                              saved_baseline,saved_found))
+      return false;
+   return (saved_found && saved_id==attempt_id && saved_phase==phase &&
+           MathAbs(saved_baseline-baseline)<=1.0e-8);
+}
+
 // Долговременная запись отдельной операции финансового close-out.
 // kind: P=pending order, X=position identifier, S=начало close-out.
 // Записи добавляются в существующий FILE_COMMON журнал.
