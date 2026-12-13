@@ -3495,6 +3495,10 @@ bool CTN_RecoveryVerifyCloseoutBrokerResult(const ulong position_id,
       (ulong)HistoryOrderGetInteger(result_order,ORDER_MAGIC)!=InstanceMagic() ||
       (ulong)HistoryOrderGetInteger(result_order,ORDER_POSITION_ID)!=position_id)
       return false;
+   double order_initial_volume=HistoryOrderGetDouble(result_order,ORDER_VOLUME_INITIAL);
+   if(!MathIsValidNumber(order_initial_volume) ||
+      MathAbs(order_initial_volume-before_volume)>tolerance)
+      return false;
    ENUM_ORDER_TYPE order_type=(ENUM_ORDER_TYPE)HistoryOrderGetInteger(result_order,ORDER_TYPE);
    if(order_type!=ORDER_TYPE_BUY && order_type!=ORDER_TYPE_SELL)
       return false;
