@@ -1,7 +1,7 @@
 #ifndef CTN_MARKET_MQH
 #define CTN_MARKET_MQH
 
-// Независимый постоянный запрет реальной торговли. Не является input-параметром.
+// Независимый переключатель разрешения реальной торговли. Не является input-параметром.
 const bool REAL_TRADING_ALLOWED=true;
 
 bool CTN_RealTradingAllowed()
@@ -18,12 +18,23 @@ bool CTN_PendingPriceAllowed(const string symbol,const ENUM_ORDER_TYPE type,
                              string &reason)
 {
    reason="";
-   double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
-   long stops_level=SymbolInfoInteger(symbol,SYMBOL_TRADE_STOPS_LEVEL);
-   if(point<=0.0 || stops_level<0 || price<=0.0 ||
-      tick.ask<=0.0 || tick.bid<=0.0)
+   double point=0.0;
+   long stops_level=0;
+   if(!SymbolInfoDouble(symbol,SYMBOL_POINT,point) || point<=0.0)
    {
-      reason="некорректные котировка/point/stops level";
+      reason="не удалось получить корректный SYMBOL_POINT";
+      return false;
+   }
+   if(!SymbolInfoInteger(symbol,SYMBOL_TRADE_STOPS_LEVEL,stops_level) ||
+      stops_level<0)
+   {
+      reason="не удалось получить корректный SYMBOL_TRADE_STOPS_LEVEL";
+      return false;
+   }
+   if(price<=0.0 || tick.ask<=0.0 || tick.bid<=0.0 || tick.ask<tick.bid)
+   {
+      reason=StringFormat("некорректная цена/котировка: price=%.8f bid=%.8f ask=%.8f",
+                          price,tick.bid,tick.ask);
       return false;
    }
    double minimum_distance=(double)stops_level*point;
@@ -46,7 +57,6 @@ bool CTN_PendingPriceAllowed(const string symbol,const ENUM_ORDER_TYPE type,
    }
    return true;
 }
-
 // OrderCalcMargin оценивает маржу одного запроса. Суммирование всех новых
 // заявок даёт консервативную оценку для предварительного допуска цикла.
 bool CTN_AddOrderMargin(const string symbol,const ENUM_ORDER_TYPE type,
