@@ -92,6 +92,52 @@ bool g_checkpoint_commit_uncertain=false;
 bool g_checkpoint_registry_unsealed=false;
 bool g_checkpoint_registry_mismatch=false;
 ulong g_cycle_identity_sequence=0;
+ulong g_ctn_pending_closeout_request_ids[];
+ulong g_ctn_pending_closeout_position_ids[];
+ulong g_ctn_pending_closeout_cycle_ids[];
+
+bool CTN_RegisterPendingCloseoutRequest(const uint request_id,
+                                        const ulong position_id,
+                                        const ulong cycle_id)
+{
+   if(request_id==0 || position_id==0 || cycle_id==0) return false;
+   int count=ArraySize(g_ctn_pending_closeout_request_ids);
+   for(int i=0;i<count;i++)
+      if(g_ctn_pending_closeout_request_ids[i]==request_id)
+         return false;
+   if(ArrayResize(g_ctn_pending_closeout_request_ids,count+1)!=count+1 ||
+      ArrayResize(g_ctn_pending_closeout_position_ids,count+1)!=count+1 ||
+      ArrayResize(g_ctn_pending_closeout_cycle_ids,count+1)!=count+1)
+      return false;
+   g_ctn_pending_closeout_request_ids[count]=request_id;
+   g_ctn_pending_closeout_position_ids[count]=position_id;
+   g_ctn_pending_closeout_cycle_ids[count]=cycle_id;
+   return true;
+}
+
+int CTN_FindPendingCloseoutRequest(const uint request_id)
+{
+   for(int i=0;i<ArraySize(g_ctn_pending_closeout_request_ids);i++)
+      if(g_ctn_pending_closeout_request_ids[i]==request_id)
+         return i;
+   return -1;
+}
+
+void CTN_RemovePendingCloseoutRequest(const int index)
+{
+   int count=ArraySize(g_ctn_pending_closeout_request_ids);
+   if(index<0 || index>=count) return;
+   for(int i=index;i<count-1;i++)
+   {
+      g_ctn_pending_closeout_request_ids[i]=g_ctn_pending_closeout_request_ids[i+1];
+      g_ctn_pending_closeout_position_ids[i]=g_ctn_pending_closeout_position_ids[i+1];
+      g_ctn_pending_closeout_cycle_ids[i]=g_ctn_pending_closeout_cycle_ids[i+1];
+   }
+   ArrayResize(g_ctn_pending_closeout_request_ids,count-1);
+   ArrayResize(g_ctn_pending_closeout_position_ids,count-1);
+   ArrayResize(g_ctn_pending_closeout_cycle_ids,count-1);
+}
+
 enum ENUM_CTN_CHECKPOINT_SAVE_RESULT
 {
    CTN_SAVE_NOT_STARTED=0,
@@ -3439,12 +3485,17 @@ bool CTN_CloseoutClosePosition(const ulong position_id)
       trade,_Symbol,InstanceMagic(),position_id,cycle_generation,remaining,
       request_attempted,request_ok,request_retcode,request_id,result_order,result_deal,result_volume,
       before_volume,remaining_volume);
+   bool request_tracking_ready=true;
+   if(request_attempted && request_id>0)
+      request_tracking_ready=CTN_RegisterPendingCloseoutRequest(
+         request_id,position_id,g_cycle_identity_sequence);
    if(before_volume>0.0 &&
       !CTN_RecoveryCloseoutWriteResult(g_cycle_identity_sequence,position_id,
                                        before_volume,request_attempted,request_ok,request_retcode,
                                        result_order,result_deal,result_volume,
                                        remaining_volume,request_id,(int)cycle_state))
       return false;
+   if(!request_tracking_ready) return false;
    if(!close_confirmed) return false;
    if(CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),position_id)!=0)
       return false;
@@ -3613,6 +3664,16 @@ bool CTN_ReconcileCloseoutIntentsInRecovery()
       }
       else if(remaining>tolerance)
          return false;
+
+      bool request_callback_found=false;
+      if(!CTN_RecoveryCloseoutRequestResultConfirmed(
+            g_cycle_identity_sequence,position_ids[i],result_request_id,
+            result_order,result_deal,result_retcode,result_volume,
+            request_callback_found) || !request_callback_found)
+      {
+         unresolved=true;
+         continue;
+      }
 
       if(!CTN_RecoveryVerifyCloseoutBrokerResult(position_ids[i],result_order,
                                                   result_deal,before_volume,
@@ -3876,6 +3937,28 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
                         const MqlTradeRequest &request,
                         const MqlTradeResult &result)
 {
+   if(trans.type==TRADE_TRANSACTION_REQUEST)
+   {
+      if(request.action!=TRADE_ACTION_DEAL || request.position==0 ||
+         request.symbol!=_Symbol || request.magic!=InstanceMagic())
+         return;
+      int pending_index=CTN_FindPendingCloseoutRequest(result.request_id);
+      if(pending_index<0) return;
+      ulong cycle_id=g_ctn_pending_closeout_cycle_ids[pending_index];
+      ulong position_id=g_ctn_pending_closeout_position_ids[pending_index];
+      string details=StringFormat("Q|%I64u|%u|%I64u|%d|%d|%I64u|%I64u|%I64u|%u|%s",
+                                  position_id,result.request_id,request.position,
+                                  (int)request.action,(int)request.type,request.magic,
+                                  result.order,result.deal,result.retcode,
+                                  DoubleToString(result.volume,8));
+      if(!CTN_RecoveryLogEvent("TRADE_REQUEST_RESULT",cycle_id,
+                               (int)cycle_state,details,result.retcode))
+         PrintFormat("RECOVERY: не удалось сохранить TRADE_TRANSACTION_REQUEST request_id=%u; автоматическая сверка останется заблокированной.",
+                     result.request_id);
+      CTN_RemovePendingCloseoutRequest(pending_index);
+      return;
+   }
+
    if(trans.type!=TRADE_TRANSACTION_DEAL_ADD || trans.deal==0) return;
    if(!HistoryDealSelect(trans.deal)) return;
    if(HistoryDealGetString(trans.deal,DEAL_SYMBOL)!=_Symbol) return;

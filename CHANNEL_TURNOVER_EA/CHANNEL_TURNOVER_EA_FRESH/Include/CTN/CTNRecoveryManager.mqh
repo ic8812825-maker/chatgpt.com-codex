@@ -359,6 +359,92 @@ bool CTN_RecoveryCloseoutWriteResult(const ulong cycle_id,const ulong position_i
 
 
 
+// Подтверждает наличие durable TRADE_TRANSACTION_REQUEST для конкретной
+// попытки close-out. request_id сверяется вместе с cycle, position_id,
+// broker order/deal, retcode и объёмом; одного request_id недостаточно.
+bool CTN_RecoveryCloseoutRequestResultConfirmed(const ulong cycle_id,
+                                                const ulong position_id,
+                                                const uint request_id,
+                                                const ulong result_order,
+                                                const ulong result_deal,
+                                                const uint retcode,
+                                                const double result_volume,
+                                                bool &found)
+{
+   found=false;
+   if(!g_ctn_recovery_storage_ready || cycle_id==0 || position_id==0 ||
+      request_id==0 || result_order==0 ||
+      !MathIsValidNumber(result_volume) || result_volume<=0.0)
+      return false;
+   if(!FileIsExist(g_ctn_recovery_log_file,FILE_COMMON))
+      return true;
+
+   int handle=FileOpen(g_ctn_recovery_log_file,
+                       FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(handle==INVALID_HANDLE) return false;
+   bool ok=true;
+   int matches=0;
+   string expected_cycle=StringFormat("%I64u",cycle_id);
+   string expected_position=StringFormat("%I64u",position_id);
+   string expected_login=StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN));
+   string expected_magic=StringFormat("%I64u",g_ctn_recovery_magic);
+   while(!FileIsEnding(handle))
+   {
+      string line=FileReadString(handle);
+      if(line=="") continue;
+      StringReplace(line,"\\r","");
+      string fields[];
+      int count=StringSplit(line,StringGetCharacter("\\t",0),fields);
+      if(count<10)
+      {
+         if(StringFind(line,"TRADE_REQUEST_RESULT")>=0) ok=false;
+         if(!ok) break;
+         continue;
+      }
+      if(fields[7]!="TRADE_REQUEST_RESULT" ||
+         fields[1]!=expected_login ||
+         fields[2]!=AccountInfoString(ACCOUNT_SERVER) ||
+         fields[3]!=g_ctn_recovery_symbol ||
+         fields[4]!=expected_magic || fields[5]!=expected_cycle)
+         continue;
+
+      string parts[];
+      if(StringSplit(fields[9],StringGetCharacter("|",0),parts)!=11)
+      { ok=false; break; }
+      if(parts[0]!="Q" || parts[1]!=expected_position ||
+         parts[2]!=StringFormat("%u",request_id))
+         continue;
+      matches++;
+      if(matches!=1) { ok=false; break; }
+
+      long position_ticket=StringToInteger(parts[3]);
+      long action=StringToInteger(parts[4]);
+      long order_type=StringToInteger(parts[5]);
+      long parsed_magic=StringToInteger(parts[6]);
+      long parsed_order=StringToInteger(parts[7]);
+      long parsed_deal=StringToInteger(parts[8]);
+      long parsed_retcode=StringToInteger(parts[9]);
+      double parsed_volume=StringToDouble(parts[10]);
+      if(position_ticket<=0 || action!=(long)TRADE_ACTION_DEAL ||
+         (order_type!=(long)ORDER_TYPE_BUY && order_type!=(long)ORDER_TYPE_SELL) ||
+         parsed_magic<0 || (ulong)parsed_magic!=g_ctn_recovery_magic ||
+         parsed_order<=0 || (ulong)parsed_order!=result_order ||
+         parsed_deal<0 || (ulong)parsed_deal!=result_deal ||
+         parsed_retcode<0 || (uint)parsed_retcode!=retcode ||
+         StringFormat("%u",(uint)parsed_retcode)!=parts[9] ||
+         StringFormat("%I64u",(ulong)parsed_order)!=parts[7] ||
+         StringFormat("%I64u",(ulong)parsed_deal)!=parts[8] ||
+         !MathIsValidNumber(parsed_volume) || parsed_volume<=0.0 ||
+         MathAbs(parsed_volume-result_volume)>1.0e-8 ||
+         DoubleToString(parsed_volume,8)!=parts[10])
+      { ok=false; break; }
+   }
+   FileClose(handle);
+   if(!ok || matches>1) return false;
+   found=(matches==1);
+   return true;
+}
+
 // Читает единственный durable результат X для позиции. Функция ничего
 // не меняет в журнале; повреждённые, конфликтующие и повторные записи
 // считаются неоднозначностью и блокируют автоматическое восстановление.
