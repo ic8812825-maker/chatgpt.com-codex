@@ -16,9 +16,9 @@ bool CTN_CalculateT3Candidates(const double t1,const double t2,const double step
 
 // После того как T3 выбран и подтверждён, точки чередуются:
 // T4=T2, T5=T3, T6=T2 и далее.
-// На входе older_point=T2, latest_point=T3; функция выдаёт следующую точку.
+// На входе older_point=T2, current_latest_point=T3; функция выдаёт следующую точку.
 double CTN_NextAlternatingPoint(const double older_point,
-                                const double latest_point)
+                                const double current_latest_point)
 {
    return older_point;
 }
