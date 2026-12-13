@@ -131,7 +131,7 @@ bool CTN_StoreCloseIntent(const ulong magic,const string symbol,
    return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
 }
 
-bool CTN_CloseIdentifierDetailed(CTrade &trade,const string symbol,
+bool CTN_CloseIdentifierDetailed(CTrade &trade_context,const string symbol,
                                  const ulong magic,const ulong position_id,
                                  const int generation,const double expected_volume,
                                  bool &request_attempted,bool &request_ok,uint &retcode,uint &request_id,
@@ -167,13 +167,13 @@ bool CTN_CloseIdentifierDetailed(CTrade &trade,const string symbol,
    if(!SaveState()) return false;
 
    request_attempted=true;
-   request_ok=trade.PositionClose(ticket);
-   retcode=trade.ResultRetcode();
-   result_order=trade.ResultOrder();
-   result_deal=trade.ResultDeal();
-   result_volume=trade.ResultVolume();
+   request_ok=trade_context.PositionClose(ticket);
+   retcode=trade_context.ResultRetcode();
+   result_order=trade_context.ResultOrder();
+   result_deal=trade_context.ResultDeal();
+   result_volume=trade_context.ResultVolume();
    MqlTradeResult trade_result;
-   trade.Result(trade_result);
+   trade_context.Result(trade_result);
    request_id=trade_result.request_id;
 
    ulong remaining_ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
@@ -188,7 +188,7 @@ bool CTN_CloseIdentifierDetailed(CTrade &trade,const string symbol,
    return false;
 }
 
-bool CTN_CloseIdentifier(CTrade &trade,const string symbol,
+bool CTN_CloseIdentifier(CTrade &trade_context,const string symbol,
                          const ulong magic,const ulong position_id,
                          const int generation,const double expected_volume)
 {
@@ -196,7 +196,7 @@ bool CTN_CloseIdentifier(CTrade &trade,const string symbol,
    uint retcode=0,request_id=0;
    ulong result_order=0,result_deal=0;
    double result_volume=0.0,before_volume=0.0,remaining_volume=0.0;
-   return CTN_CloseIdentifierDetailed(trade,symbol,magic,position_id,
+   return CTN_CloseIdentifierDetailed(trade_context,symbol,magic,position_id,
                                       generation,expected_volume,
                                       request_attempted,request_ok,retcode,request_id,result_order,result_deal,
                                       result_volume,before_volume,remaining_volume);
@@ -415,7 +415,7 @@ bool CTN_PositionRemainingVolumeMatchesOrders(const string symbol,const ulong ma
 // Вызывается только после полного исполнения обеих заявок очередной точки.
 // Старые BIG и SMALL закрываются; старый INITIAL_SURVIVOR сохраняется.
 // Новые роли регистрируются лишь после подтверждения конечной тройки.
-bool CTN_ExecutePositionRotation(CTrade &trade,
+bool CTN_ExecutePositionRotation(CTrade &trade_context,
                                  const string symbol,const ulong magic,
                                  const int current_generation,
                                  const ulong new_big_order,
@@ -511,9 +511,9 @@ bool CTN_ExecutePositionRotation(CTrade &trade,
       return false;
 
    if(old_big_ticket!=0 &&
-      !CTN_CloseIdentifier(trade,symbol,magic,old_big_id,current_generation,expected_big)) return false;
+      !CTN_CloseIdentifier(trade_context,symbol,magic,old_big_id,current_generation,expected_big)) return false;
    if(old_small_ticket!=0 &&
-      !CTN_CloseIdentifier(trade,symbol,magic,old_small_id,current_generation,expected_small)) return false;
+      !CTN_CloseIdentifier(trade_context,symbol,magic,old_small_id,current_generation,expected_small)) return false;
 
    // Закрытие должно быть подтверждено историей после fills, а не только
    // отсутствием позиции в текущем списке терминала.
