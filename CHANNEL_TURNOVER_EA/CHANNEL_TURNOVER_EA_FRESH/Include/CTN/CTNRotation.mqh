@@ -134,12 +134,12 @@ bool CTN_StoreCloseIntent(const ulong magic,const string symbol,
 bool CTN_CloseIdentifierDetailed(CTrade &trade,const string symbol,
                                  const ulong magic,const ulong position_id,
                                  const int generation,const double expected_volume,
-                                 bool &request_attempted,bool &request_ok,uint &retcode,
+                                 bool &request_attempted,bool &request_ok,uint &retcode,uint &request_id,
                                  ulong &result_order,ulong &result_deal,
                                  double &result_volume,double &before_volume,
                                  double &remaining_volume)
 {
-   request_attempted=false; request_ok=false; retcode=0; result_order=0; result_deal=0;
+   request_attempted=false; request_ok=false; retcode=0; request_id=0; result_order=0; result_deal=0;
    result_volume=0.0; before_volume=0.0; remaining_volume=0.0;
    if(position_id==0) return false;
 
@@ -171,6 +171,9 @@ bool CTN_CloseIdentifierDetailed(CTrade &trade,const string symbol,
    result_order=trade.ResultOrder();
    result_deal=trade.ResultDeal();
    result_volume=trade.ResultVolume();
+   MqlTradeResult trade_result;
+   trade.Result(trade_result);
+   request_id=trade_result.request_id;
 
    ulong remaining_ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
    if(remaining_ticket==0) return true;
@@ -189,12 +192,12 @@ bool CTN_CloseIdentifier(CTrade &trade,const string symbol,
                          const int generation,const double expected_volume)
 {
    bool request_attempted=false,request_ok=false;
-   uint retcode=0;
+   uint retcode=0,request_id=0;
    ulong result_order=0,result_deal=0;
    double result_volume=0.0,before_volume=0.0,remaining_volume=0.0;
    return CTN_CloseIdentifierDetailed(trade,symbol,magic,position_id,
                                       generation,expected_volume,
-                                      request_attempted,request_ok,retcode,result_order,result_deal,
+                                      request_attempted,request_ok,retcode,request_id,result_order,result_deal,
                                       result_volume,before_volume,remaining_volume);
 }
 

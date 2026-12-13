@@ -279,7 +279,7 @@ bool CTN_RecoveryCloseoutWriteResult(const ulong cycle_id,const ulong position_i
                                      const bool request_attempted,const bool request_ok,const uint retcode,
                                      const ulong result_order,const ulong result_deal,
                                      const double result_volume,
-                                     const double remaining_volume,const int state)
+                                     const double remaining_volume,const uint request_id,const int state)
 {
    if(!g_ctn_recovery_storage_ready || cycle_id==0 || position_id==0 ||
       !MathIsValidNumber(before_volume) || before_volume<=0.0 ||
@@ -293,9 +293,9 @@ bool CTN_RecoveryCloseoutWriteResult(const ulong cycle_id,const ulong position_i
                                          intent_phase,intent_retcode,intent_found) ||
       !intent_found || intent_phase!="INTENT")
       return false;
-   string details=StringFormat("X|%I64u|%s|%d|%d|%u|%I64u|%I64u|%s|%s",
+   string details=StringFormat("X|%I64u|%s|%d|%d|%u|%u|%I64u|%I64u|%s|%s",
                                position_id,DoubleToString(before_volume,8),
-                               (request_attempted ? 1 : 0),(request_ok ? 1 : 0),retcode,result_order,result_deal,
+                               (request_attempted ? 1 : 0),(request_ok ? 1 : 0),retcode,request_id,result_order,result_deal,
                                DoubleToString(result_volume,8),
                                DoubleToString(remaining_volume,8));
    // Идемпотентность: для одной позиции допускается только одна неизменная
@@ -365,7 +365,7 @@ bool CTN_RecoveryCloseoutWriteResult(const ulong cycle_id,const ulong position_i
 bool CTN_RecoveryCloseoutReadResult(const ulong cycle_id,const ulong position_id,
                                     double &before_volume,
                                     bool &request_attempted,bool &request_ok,
-                                    uint &retcode,ulong &result_order,
+                                    uint &retcode,uint &request_id,ulong &result_order,
                                     ulong &result_deal,double &result_volume,
                                     double &remaining_volume,int &state,
                                     bool &found)
@@ -374,6 +374,7 @@ bool CTN_RecoveryCloseoutReadResult(const ulong cycle_id,const ulong position_id
    request_attempted=false;
    request_ok=false;
    retcode=0;
+   request_id=0;
    result_order=0;
    result_deal=0;
    result_volume=0.0;
@@ -414,7 +415,7 @@ bool CTN_RecoveryCloseoutReadResult(const ulong cycle_id,const ulong position_id
          continue;
 
       string parts[];
-      if(StringSplit(fields[9],StringGetCharacter("|",0),parts)!=10)
+      if(StringSplit(fields[9],StringGetCharacter("|",0),parts)!=11)
       { ok=false; break; }
       if(parts[0]!="X" || parts[1]!=expected_position) continue;
       matches++;
@@ -423,25 +424,27 @@ bool CTN_RecoveryCloseoutReadResult(const ulong cycle_id,const ulong position_id
       int attempted_value=(int)StringToInteger(parts[3]);
       int request_ok_value=(int)StringToInteger(parts[4]);
       long parsed_retcode=StringToInteger(parts[5]);
-      long parsed_order=StringToInteger(parts[6]);
-      long parsed_deal=StringToInteger(parts[7]);
+      long parsed_request_id=StringToInteger(parts[6]);
+      long parsed_order=StringToInteger(parts[7]);
+      long parsed_deal=StringToInteger(parts[8]);
       long parsed_state=StringToInteger(fields[6]);
       double parsed_before=StringToDouble(parts[2]);
-      double parsed_result=StringToDouble(parts[8]);
-      double parsed_remaining=StringToDouble(parts[9]);
+      double parsed_result=StringToDouble(parts[9]);
+      double parsed_remaining=StringToDouble(parts[10]);
       if((attempted_value!=0 && attempted_value!=1) ||
          (request_ok_value!=0 && request_ok_value!=1) ||
-         parsed_retcode<0 || parsed_order<0 || parsed_deal<0 ||
+         parsed_retcode<0 || parsed_request_id<0 || parsed_order<0 || parsed_deal<0 ||
          parsed_state<0 || parsed_state>2147483647 ||
          !MathIsValidNumber(parsed_before) || parsed_before<=0.0 ||
          !MathIsValidNumber(parsed_result) || parsed_result<0.0 ||
          !MathIsValidNumber(parsed_remaining) || parsed_remaining<0.0 ||
          DoubleToString(parsed_before,8)!=parts[2] ||
-         DoubleToString(parsed_result,8)!=parts[8] ||
-         DoubleToString(parsed_remaining,8)!=parts[9] ||
+         DoubleToString(parsed_result,8)!=parts[9] ||
+         DoubleToString(parsed_remaining,8)!=parts[10] ||
          StringFormat("%u",(uint)parsed_retcode)!=parts[5] ||
-         StringFormat("%I64u",(ulong)parsed_order)!=parts[6] ||
-         StringFormat("%I64u",(ulong)parsed_deal)!=parts[7] ||
+         StringFormat("%u",(uint)parsed_request_id)!=parts[6] ||
+         StringFormat("%I64u",(ulong)parsed_order)!=parts[7] ||
+         StringFormat("%I64u",(ulong)parsed_deal)!=parts[8] ||
          IntegerToString((int)parsed_state)!=fields[6] ||
          fields[8]!=IntegerToString((int)parsed_retcode))
       { ok=false; break; }
@@ -450,6 +453,7 @@ bool CTN_RecoveryCloseoutReadResult(const ulong cycle_id,const ulong position_id
       request_attempted=(attempted_value==1);
       request_ok=(request_ok_value==1);
       retcode=(uint)parsed_retcode;
+      request_id=(uint)parsed_request_id;
       result_order=(ulong)parsed_order;
       result_deal=(ulong)parsed_deal;
       result_volume=parsed_result;
@@ -463,6 +467,7 @@ bool CTN_RecoveryCloseoutReadResult(const ulong cycle_id,const ulong position_id
       request_attempted=false;
       request_ok=false;
       retcode=0;
+      request_id=0;
       result_order=0;
       result_deal=0;
       result_volume=0.0;
