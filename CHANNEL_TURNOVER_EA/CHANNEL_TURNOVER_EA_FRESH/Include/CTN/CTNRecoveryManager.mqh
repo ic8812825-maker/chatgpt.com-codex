@@ -39,7 +39,7 @@ bool g_ctn_recovery_log_failed=false;
 
 int CTN_StorageLocationFlag()
 {
-   // CTN_StorageLocationFlag() разделяется всеми тестовыми агентами и терминалами.
+   // FILE_COMMON разделяется всеми тестовыми агентами и терминалами.
    // В тестере каждому агенту нужен собственный sandbox для recovery-файлов.
    return ((bool)MQLInfoInteger(MQL_TESTER) ? 0 : FILE_COMMON);
 }
@@ -388,7 +388,7 @@ bool CTN_RecoveryCloseoutWriteAttemptEvent(const ulong cycle_id,
 
 // Долговременная запись отдельной операции финансового close-out.
 // kind: P=pending order, X=position identifier, S=начало close-out.
-// Записи добавляются в существующий CTN_StorageLocationFlag() журнал.
+// Записи добавляются в существующий журнал в выбранном sandbox.
 bool CTN_RecoveryCloseoutFindOperation(const ulong cycle_id,
                                         const string kind,const ulong object_id,
                                         string &phase,uint &retcode,bool &found)
@@ -421,7 +421,7 @@ bool CTN_RecoveryCloseoutFindOperation(const ulong cycle_id,
          continue;
       }
       if(fields[7]!="FINANCIAL_CLOSEOUT_OP") continue;
-      // CTN_StorageLocationFlag() может содержать записи того же symbol/Magic с другого
+      // Общий каталог может содержать записи того же symbol/Magic с другого
       // счёта или сервера. Они не относятся к текущему recovery scope.
       if(fields[1]!=StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN)) ||
          fields[2]!=AccountInfoString(ACCOUNT_SERVER) ||
