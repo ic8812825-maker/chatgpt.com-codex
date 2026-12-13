@@ -174,11 +174,15 @@ bool CTN_FinancialReadState(const ulong magic,const string symbol,
    int count=StringSplit(body,StringGetCharacter("\n",0),lines);
    if(count<2 || lines[0]!="CTN_FINANCIAL_LEDGER_V2") return false;
 
-   string required_fields[10]={"login","server","symbol","magic","cycle_id",
-                               "cycle_start","loss_ready","loser_position_id",
-                               "initial_loss","t2_loss_deal_tickets"};
-   for(int f=0;f<10;f++)
+   // t2_loss_deal_tickets is intentionally empty in the initial T1 snapshot.
+   // Validate that the key exists, but do not require a non-empty value until
+   // loss_ready becomes true.
+   string required_fields[9]={"login","server","symbol","magic","cycle_id",
+                              "cycle_start","loss_ready","loser_position_id",
+                              "initial_loss"};
+   for(int f=0;f<9;f++)
       if(CTN_FinancialField(body,required_fields[f])=="") return false;
+   if(StringFind(body,"t2_loss_deal_tickets=")<0) return false;
 
    state.login=(long)StringToInteger(CTN_FinancialField(body,"login"));
    state.server=CTN_FinancialField(body,"server");
