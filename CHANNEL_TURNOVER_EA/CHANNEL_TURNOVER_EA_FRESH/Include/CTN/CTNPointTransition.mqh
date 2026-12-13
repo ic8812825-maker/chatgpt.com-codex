@@ -151,7 +151,7 @@ bool CTN_PointTransitionAlreadyCommitted(const string symbol,const ulong magic,
            CTN_CountStrategyPositions(symbol,magic)==3);
 }
 
-bool CTN_ProcessPointTransition(CTrade &trade,
+bool CTN_ProcessPointTransition(CTrade &trade_context,
                                 const string symbol,const ulong magic,
                                 const int current_generation,
                                 const double expected_big,
@@ -188,7 +188,7 @@ bool CTN_ProcessPointTransition(CTrade &trade,
       return true;
    }
 
-   if(!CTN_ExecutePositionRotation(trade,symbol,magic,current_generation,
+   if(!CTN_ExecutePositionRotation(trade_context,symbol,magic,current_generation,
                                    big_order,small_order,expected_big,
                                    expected_small,volume_step))
       return false;
