@@ -131,7 +131,10 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
                      next_generation);
          return false;
       }
-      if(!CTN_TradeEnvironmentAllowed() || !CTN_SymbolOrderAllowed(symbol,small_type))
+      if(!CTN_TradeEnvironmentAllowed() || !CTN_SymbolOrderAllowed(symbol,small_type) ||
+         !CTN_VolumeLimitFits(symbol,
+            (small_type==ORDER_TYPE_BUY_STOP ? small_lots : 0.0),
+            (small_type==ORDER_TYPE_SELL_STOP ? small_lots : 0.0)))
          return false;
       if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SENT))
          return false;
@@ -204,7 +207,10 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
                      next_generation);
          return false;
       }
-      if(!CTN_TradeEnvironmentAllowed() || !CTN_SymbolOrderAllowed(symbol,big_type))
+      if(!CTN_TradeEnvironmentAllowed() || !CTN_SymbolOrderAllowed(symbol,big_type) ||
+         !CTN_VolumeLimitFits(symbol,
+            (big_type==ORDER_TYPE_BUY_LIMIT ? big_lots : 0.0),
+            (big_type==ORDER_TYPE_SELL_LIMIT ? big_lots : 0.0)))
          return false;
       if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SENT))
          return false;
