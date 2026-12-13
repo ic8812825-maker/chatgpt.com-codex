@@ -5,7 +5,7 @@
 bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magic,
                                             ulong &position_ids[],
                                             ulong &opening_orders[],
-                                            int &position_count);
+                                            int &position_count,const bool verify_live_inventory);
 
 // Финансовый ledger хранится в FILE_COMMON, а не только в Terminal Global
 // Variables: последние могут автоматически удаляться после длительного
@@ -290,7 +290,7 @@ bool CTN_FinancialLedgerRefresh(const ulong magic,const string symbol,
    if(!CTN_CollectCyclePositionInventoryExact(symbol,magic,
                                               registered_positions,
                                               registered_opening_orders,
-                                              registered_count))
+                                              registered_count,true))
       return false;
    // HistorySelectByPosition внутри точного сборщика меняет выбранный набор
    // сделок. Для финансового пересчёта заново выбираем всю историю; членство
