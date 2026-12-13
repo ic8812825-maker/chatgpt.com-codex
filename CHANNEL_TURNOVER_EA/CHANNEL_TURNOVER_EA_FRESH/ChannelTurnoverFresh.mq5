@@ -135,66 +135,6 @@ bool g_checkpoint_commit_uncertain=false;
 bool g_checkpoint_registry_unsealed=false;
 bool g_checkpoint_registry_mismatch=false;
 ulong g_cycle_identity_sequence=0;
-ulong g_ctn_pending_closeout_request_ids[];
-ulong g_ctn_pending_closeout_position_ids[];
-ulong g_ctn_pending_closeout_attempt_ids[];
-ulong g_ctn_pending_closeout_cycle_ids[];
-
-bool CTN_RegisterPendingCloseoutRequest(const uint request_id,
-                                        const ulong position_id,
-                                        const ulong attempt_id,
-                                        const ulong cycle_id)
-{
-   if(request_id==0 || position_id==0 || attempt_id==0 || cycle_id==0) return false;
-   int count=ArraySize(g_ctn_pending_closeout_request_ids);
-   for(int i=0;i<count;i++)
-      if(g_ctn_pending_closeout_request_ids[i]==request_id)
-         return false;
-   int request_size=ArrayResize(g_ctn_pending_closeout_request_ids,count+1);
-   int position_size=ArrayResize(g_ctn_pending_closeout_position_ids,count+1);
-   int attempt_size=ArrayResize(g_ctn_pending_closeout_attempt_ids,count+1);
-   int cycle_size=ArrayResize(g_ctn_pending_closeout_cycle_ids,count+1);
-   if(request_size!=count+1 || position_size!=count+1 ||
-      attempt_size!=count+1 || cycle_size!=count+1)
-   {
-      ArrayResize(g_ctn_pending_closeout_request_ids,count);
-      ArrayResize(g_ctn_pending_closeout_position_ids,count);
-      ArrayResize(g_ctn_pending_closeout_attempt_ids,count);
-      ArrayResize(g_ctn_pending_closeout_cycle_ids,count);
-      return false;
-   }
-   g_ctn_pending_closeout_request_ids[count]=request_id;
-   g_ctn_pending_closeout_position_ids[count]=position_id;
-   g_ctn_pending_closeout_attempt_ids[count]=attempt_id;
-   g_ctn_pending_closeout_cycle_ids[count]=cycle_id;
-   return true;
-}
-
-int CTN_FindPendingCloseoutRequest(const uint request_id)
-{
-   for(int i=0;i<ArraySize(g_ctn_pending_closeout_request_ids);i++)
-      if(g_ctn_pending_closeout_request_ids[i]==request_id)
-         return i;
-   return -1;
-}
-
-void CTN_RemovePendingCloseoutRequest(const int index)
-{
-   int count=ArraySize(g_ctn_pending_closeout_request_ids);
-   if(index<0 || index>=count) return;
-   for(int i=index;i<count-1;i++)
-   {
-      g_ctn_pending_closeout_request_ids[i]=g_ctn_pending_closeout_request_ids[i+1];
-      g_ctn_pending_closeout_position_ids[i]=g_ctn_pending_closeout_position_ids[i+1];
-      g_ctn_pending_closeout_attempt_ids[i]=g_ctn_pending_closeout_attempt_ids[i+1];
-      g_ctn_pending_closeout_cycle_ids[i]=g_ctn_pending_closeout_cycle_ids[i+1];
-   }
-   ArrayResize(g_ctn_pending_closeout_request_ids,count-1);
-   ArrayResize(g_ctn_pending_closeout_position_ids,count-1);
-   ArrayResize(g_ctn_pending_closeout_attempt_ids,count-1);
-   ArrayResize(g_ctn_pending_closeout_cycle_ids,count-1);
-}
-
 enum ENUM_CTN_CHECKPOINT_SAVE_RESULT
 {
    CTN_SAVE_NOT_STARTED=0,
@@ -3934,29 +3874,6 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
                         const MqlTradeRequest &request,
                         const MqlTradeResult &result)
 {
-   if(trans.type==TRADE_TRANSACTION_REQUEST)
-   {
-      if(request.action!=TRADE_ACTION_DEAL || request.position==0 ||
-         request.symbol!=_Symbol || request.magic!=InstanceMagic())
-         return;
-      int pending_index=CTN_FindPendingCloseoutRequest(result.request_id);
-      if(pending_index<0) return;
-      ulong cycle_id=g_ctn_pending_closeout_cycle_ids[pending_index];
-      ulong position_id=g_ctn_pending_closeout_position_ids[pending_index];
-      ulong attempt_id=g_ctn_pending_closeout_attempt_ids[pending_index];
-      string details=StringFormat("Q|%I64u|%I64u|%u|%I64u|%d|%d|%I64u|%I64u|%I64u|%u|%s",
-                                  position_id,attempt_id,result.request_id,request.position,
-                                  (int)request.action,(int)request.type,request.magic,
-                                  result.order,result.deal,result.retcode,
-                                  DoubleToString(result.volume,8));
-      if(!CTN_RecoveryLogEvent("TRADE_REQUEST_RESULT",cycle_id,
-                               (int)cycle_state,details,result.retcode))
-         PrintFormat("RECOVERY: не удалось сохранить TRADE_TRANSACTION_REQUEST request_id=%u; автоматическая сверка останется заблокированной.",
-                     result.request_id);
-      CTN_RemovePendingCloseoutRequest(pending_index);
-      return;
-   }
-
    if(trans.type!=TRADE_TRANSACTION_DEAL_ADD || trans.deal==0) return;
    if(!HistoryDealSelect(trans.deal)) return;
    if(HistoryDealGetString(trans.deal,DEAL_SYMBOL)!=_Symbol) return;
