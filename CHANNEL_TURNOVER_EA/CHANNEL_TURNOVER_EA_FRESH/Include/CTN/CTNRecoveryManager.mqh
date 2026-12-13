@@ -155,14 +155,26 @@ bool CTN_RecoveryCloseoutTransitionAllowed(const string kind,
 // Event payload: A|position_id|attempt_id|phase|baseline|request_id|order|deal|retcode|executed|remaining
 // Each attempt has its own immutable INTENT and RESULT; RECONCILED closes
 // the attempt only after an external broker-history verification.
-bool CTN_RecoveryCloseoutAttemptReadLatest(const ulong cycle_id,
+bool CTN_RecoveryCloseoutAttemptReadLatestDetailed(
+                                            const ulong cycle_id,
                                             const ulong position_id,
                                             ulong &attempt_id,string &phase,
-                                            double &baseline,bool &found)
+                                            double &baseline,uint &request_id,
+                                            ulong &order_ticket,ulong &deal_ticket,
+                                            uint &retcode,double &executed_volume,
+                                            double &remaining_volume,int &state,
+                                            bool &found)
 {
    attempt_id=0;
    phase="";
    baseline=0.0;
+   request_id=0;
+   order_ticket=0;
+   deal_ticket=0;
+   retcode=0;
+   executed_volume=0.0;
+   remaining_volume=0.0;
+   state=0;
    found=false;
    if(!g_ctn_recovery_storage_ready || cycle_id==0 || position_id==0)
       return false;
@@ -245,10 +257,33 @@ bool CTN_RecoveryCloseoutAttemptReadLatest(const ulong cycle_id,
       attempt_id=(ulong)parsed_id;
       phase=parts[3];
       baseline=parsed_baseline;
+      request_id=(uint)parsed_request_id;
+      order_ticket=(ulong)parsed_order;
+      deal_ticket=(ulong)parsed_deal;
+      retcode=(uint)parsed_retcode;
+      executed_volume=parsed_executed;
+      remaining_volume=parsed_remaining;
+      state=(int)StringToInteger(fields[6]);
       found=true;
    }
    FileClose(handle);
    return ok;
+}
+
+// Compatibility wrapper retained for existing write-path callers.
+bool CTN_RecoveryCloseoutAttemptReadLatest(const ulong cycle_id,
+                                            const ulong position_id,
+                                            ulong &attempt_id,string &phase,
+                                            double &baseline,bool &found)
+{
+   uint request_id=0,retcode=0;
+   ulong order_ticket=0,deal_ticket=0;
+   double executed_volume=0.0,remaining_volume=0.0;
+   int state=0;
+   return CTN_RecoveryCloseoutAttemptReadLatestDetailed(
+      cycle_id,position_id,attempt_id,phase,baseline,request_id,
+      order_ticket,deal_ticket,retcode,executed_volume,remaining_volume,
+      state,found);
 }
 
 // Appends one immutable event for an attempt and verifies exact readback.
