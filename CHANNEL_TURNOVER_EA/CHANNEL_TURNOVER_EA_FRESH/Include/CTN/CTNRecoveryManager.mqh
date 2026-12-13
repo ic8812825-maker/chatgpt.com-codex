@@ -199,6 +199,86 @@ bool CTN_RecoveryCloseoutFindOperation(const ulong cycle_id,
    return ok;
 }
 
+// Собирает POSITION_IDENTIFIER незавершённых X INTENT из durable журнала.
+// Источник — журнал, а не только открытые позиции: полностью закрытая позиция
+// исчезает из live inventory и иначе теряется при аварии до записи CLOSED.
+bool CTN_RecoveryCollectPendingCloseoutPositions(const ulong cycle_id,
+                                                  ulong &position_ids[])
+{
+   ArrayResize(position_ids,0);
+   if(!g_ctn_recovery_storage_ready || cycle_id==0) return false;
+   if(!FileIsExist(g_ctn_recovery_log_file,FILE_COMMON)) return true;
+
+   int handle=FileOpen(g_ctn_recovery_log_file,
+                       FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(handle==INVALID_HANDLE) return false;
+   string expected_cycle=StringFormat("%I64u",cycle_id);
+   string expected_login=StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN));
+   string expected_magic=StringFormat("%I64u",g_ctn_recovery_magic);
+   ulong candidates[];
+   bool ok=true;
+   while(!FileIsEnding(handle))
+   {
+      string line=FileReadString(handle);
+      if(line=="") continue;
+      StringReplace(line,"\r","");
+      string fields[];
+      int count=StringSplit(line,StringGetCharacter("\t",0),fields);
+      if(count<10)
+      {
+         if(StringFind(line,"FINANCIAL_CLOSEOUT_OP")>=0) ok=false;
+         if(!ok) break;
+         continue;
+      }
+      if(fields[7]!="FINANCIAL_CLOSEOUT_OP" ||
+         fields[1]!=expected_login ||
+         fields[2]!=AccountInfoString(ACCOUNT_SERVER) ||
+         fields[3]!=g_ctn_recovery_symbol ||
+         fields[4]!=expected_magic || fields[5]!=expected_cycle)
+         continue;
+
+      string parts[];
+      if(StringSplit(fields[9],StringGetCharacter("|",0),parts)!=3)
+      { ok=false; break; }
+      if(parts[0]!="X") continue;
+      if(parts[2]!="INTENT" && parts[2]!="CLOSED" &&
+         parts[2]!="ALREADY_CLOSED" && parts[2]!="PARTIAL_CONFIRMED")
+      { ok=false; break; }
+      long parsed_id=StringToInteger(parts[1]);
+      if(parsed_id<=0 || StringFormat("%I64u",(ulong)parsed_id)!=parts[1])
+      { ok=false; break; }
+      ulong id=(ulong)parsed_id;
+      bool duplicate=false;
+      for(int i=0;i<ArraySize(candidates);i++)
+         if(candidates[i]==id) { duplicate=true; break; }
+      if(!duplicate)
+      {
+         int old_size=ArraySize(candidates);
+         int next=ArrayResize(candidates,old_size+1);
+         if(next!=old_size+1) { ok=false; break; }
+         candidates[old_size]=id;
+      }
+   }
+   FileClose(handle);
+   if(!ok) return false;
+
+   for(int i=0;i<ArraySize(candidates);i++)
+   {
+      string latest_phase="";
+      uint latest_retcode=0;
+      bool found=false;
+      if(!CTN_RecoveryCloseoutFindOperation(cycle_id,"X",candidates[i],
+                                            latest_phase,latest_retcode,found))
+         return false;
+      if(!found || latest_phase!="INTENT") continue;
+      int old_size=ArraySize(position_ids);
+      int next=ArrayResize(position_ids,old_size+1);
+      if(next!=old_size+1) return false;
+      position_ids[old_size]=candidates[i];
+   }
+   return true;
+}
+
 // Разрешённые переходы close-out заданы явно. Неизвестные фазы и
 // повторный запрос после INTENT не могут быть опубликованы как новый этап.
 bool CTN_RecoveryCloseoutTransitionAllowed(const string kind,

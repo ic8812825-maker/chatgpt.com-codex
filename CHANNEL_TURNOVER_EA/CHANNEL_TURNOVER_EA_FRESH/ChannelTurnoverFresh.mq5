@@ -3608,17 +3608,14 @@ bool CTN_ReconcileCloseoutIntentsInRecovery()
       return false;
 
    ulong position_ids[];
-   ulong opening_orders[];
-   int position_count=0;
-   if(!CTN_CollectCyclePositionInventoryExact(_Symbol,InstanceMagic(),
-                                               position_ids,opening_orders,
-                                               position_count))
+   if(!CTN_RecoveryCollectPendingCloseoutPositions(g_cycle_identity_sequence,
+                                                    position_ids))
       return false;
 
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
    double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
    bool unresolved=false;
-   for(int i=0;i<position_count;i++)
+   for(int i=0;i<ArraySize(position_ids);i++)
    {
       string phase="";
       uint previous_retcode=0;
