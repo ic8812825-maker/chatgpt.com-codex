@@ -7,18 +7,6 @@
 bool SaveState();
 
 #include <Trade/Trade.mqh>
-#include "Include/CTN/CTNMarket.mqh"
-#include "Include/CTN/CTNInstance.mqh"
-#include "Include/CTN/CTNInventory.mqh"
-#include "Include/CTN/CTNOperationJournal.mqh"
-#include "Include/CTN/CTNIdentity.mqh"
-#include "Include/CTN/CTNRecoveryManager.mqh"
-#include "Include/CTN/CTNFinancialLedger.mqh"
-#include "Include/CTN/CTNPointExecution.mqh"
-#include "Include/CTN/CTNPositionBook.mqh"
-#include "Include/CTN/CTNPointPlanner.mqh"
-#include "Include/CTN/CTNRotation.mqh"
-#include "Include/CTN/CTNPointTransition.mqh"
 
 input bool   EnableTrading       = false; // Защитный выключатель; включение требует отдельного разрешения владельца
 input ulong  StrategyMagic       = 81261208;
@@ -153,6 +141,22 @@ enum ENUM_CTN_CHECKPOINT_SAVE_RESULT
    CTN_SAVE_BLOCKED=5
 };
 ENUM_CTN_CHECKPOINT_SAVE_RESULT g_checkpoint_save_result=CTN_SAVE_NOT_STARTED;
+
+// Подключаем модули после объявления общих типов и состояния EA:
+// RecoveryManager и Rotation используют состояние основного файла.
+#include "Include/CTN/CTNMarket.mqh"
+#include "Include/CTN/CTNInstance.mqh"
+#include "Include/CTN/CTNInventory.mqh"
+#include "Include/CTN/CTNIdentity.mqh"
+#include "Include/CTN/CTNOperationJournal.mqh"
+#include "Include/CTN/CTNRecoveryManager.mqh"
+#include "Include/CTN/CTNFinancialLedger.mqh"
+#include "Include/CTN/CTNPointExecution.mqh"
+#include "Include/CTN/CTNPositionBook.mqh"
+#include "Include/CTN/CTNPointPlanner.mqh"
+#include "Include/CTN/CTNRotation.mqh"
+#include "Include/CTN/CTNPointTransition.mqh"
+
 
 bool AcquireInstanceLock()
 {
