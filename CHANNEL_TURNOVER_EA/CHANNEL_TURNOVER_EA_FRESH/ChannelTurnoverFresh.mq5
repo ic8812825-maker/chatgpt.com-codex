@@ -3415,12 +3415,25 @@ bool CTN_CloseoutCancelPending(const ulong ticket)
 bool CTN_CloseoutClosePosition(const ulong position_id)
 {
    if(position_id==0) return false;
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   double entry_volume=0.0,exit_volume=0.0;
+   if(!CTN_PositionIdentifierDealVolumes(_Symbol,InstanceMagic(),position_id,
+                                         entry_volume,exit_volume) ||
+      entry_volume<=0.0)
+      return false;
+   double history_remaining=entry_volume-exit_volume;
+   if(history_remaining< -tolerance) return false;
+
    ulong ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),position_id);
-   if(ticket==0) return true;
+   if(ticket==0)
+      return (history_remaining<=tolerance);
+
    if(!PositionSelectByTicket(ticket) ||
       PositionGetString(POSITION_SYMBOL)!=_Symbol ||
       (ulong)PositionGetInteger(POSITION_MAGIC)!=InstanceMagic() ||
-      (ulong)PositionGetInteger(POSITION_IDENTIFIER)!=position_id)
+      (ulong)PositionGetInteger(POSITION_IDENTIFIER)!=position_id ||
+      MathAbs(PositionGetDouble(POSITION_VOLUME)-history_remaining)>tolerance)
       return false;
 
    double volume=PositionGetDouble(POSITION_VOLUME);
@@ -3438,6 +3451,20 @@ bool CTN_CloseoutClosePosition(const ulong position_id)
                   "(исходный объём %.8f, остаток %.8f); PositionClose=%s, retcode=%u. "
                   "Повтор будет на следующем тике.",
                   position_id,volume,remaining,(requested ? "true" : "false"),retcode);
+      return false;
+   }
+
+   // Исчезновение из live inventory само по себе недостаточно: история должна
+   // подтвердить, что закрывающие сделки погасили весь входящий объём позиции.
+   double final_entry_volume=0.0,final_exit_volume=0.0;
+   if(!CTN_PositionIdentifierDealVolumes(_Symbol,InstanceMagic(),position_id,
+                                         final_entry_volume,final_exit_volume) ||
+      final_entry_volume<=0.0 ||
+      final_entry_volume-final_exit_volume>tolerance)
+   {
+      PrintFormat("Финальное закрытие: позиция %I64u исчезла из торговой книги, "
+                  "но история ещё не подтверждает нулевой остаток. Запрос=%s, retcode=%u.",
+                  position_id,(requested ? "true" : "false"),retcode);
       return false;
    }
    return true;
