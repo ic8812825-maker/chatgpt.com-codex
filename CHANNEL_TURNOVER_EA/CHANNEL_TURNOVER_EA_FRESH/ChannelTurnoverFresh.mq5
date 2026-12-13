@@ -3571,10 +3571,73 @@ bool CTN_ReconcileCloseoutIntentsInRecovery()
          return false;
 
       // INTENT without RESULT is the crash window around the broker request.
-      // Never infer its outcome and never resend the close request.
+      // Resolve it from the broker's current position and complete deal history:
+      // absent position + zero remaining volume means already closed; a live
+      // position may be retried only after its volume exactly matches the
+      // independently calculated entry-minus-exit volume for this identifier.
       if(!attempt_found || attempt_phase=="INTENT")
       {
-         unresolved=true;
+         double intent_entry_volume=0.0,intent_exit_volume=0.0;
+         if(!CTN_PositionIdentifierDealVolumes(_Symbol,InstanceMagic(),
+                                               position_ids[i],
+                                               intent_entry_volume,intent_exit_volume))
+            return false;
+         double intent_remaining=intent_entry_volume-intent_exit_volume;
+         if(intent_remaining< -tolerance || intent_entry_volume<=0.0)
+            return false;
+
+         ulong intent_live_ticket=CTN_FindPositionTicketByIdentifier(
+                                      _Symbol,InstanceMagic(),position_ids[i]);
+         if(intent_live_ticket==0)
+         {
+            if(intent_remaining>tolerance ||
+               !CTN_RecoveryCloseoutWriteOperation(
+                  g_cycle_identity_sequence,"X",position_ids[i],"CLOSED",0,0))
+            {
+               unresolved=true;
+               continue;
+            }
+            PrintFormat("RECOVERY: X INTENT для POSITION_IDENTIFIER=%I64u подтверждён как уже закрытый по полной истории сделок; повторный запрос не нужен.",
+                        position_ids[i]);
+            continue;
+         }
+
+         if(!PositionSelectByTicket(intent_live_ticket) ||
+            PositionGetString(POSITION_SYMBOL)!=_Symbol ||
+            (ulong)PositionGetInteger(POSITION_MAGIC)!=InstanceMagic() ||
+            (ulong)PositionGetInteger(POSITION_IDENTIFIER)!=position_ids[i] ||
+            MathAbs(PositionGetDouble(POSITION_VOLUME)-intent_remaining)>tolerance)
+         {
+            unresolved=true;
+            continue;
+         }
+
+         // Торговая книга подтверждает, что позиция всё ещё существует.
+         // Закрываем только её фактический остаток; при отказе/частичном
+         // исполнении оставляем INTENT, чтобы повторить сверку на следующем Tick.
+         bool close_completed=CTN_CloseoutClosePosition(position_ids[i]);
+         if(!close_completed)
+         {
+            unresolved=true;
+            continue;
+         }
+
+         double final_entry_volume=0.0,final_exit_volume=0.0;
+         if(!CTN_PositionIdentifierDealVolumes(_Symbol,InstanceMagic(),
+                                               position_ids[i],
+                                               final_entry_volume,final_exit_volume) ||
+            final_entry_volume<=0.0 ||
+            final_entry_volume-final_exit_volume>tolerance ||
+            CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),
+                                               position_ids[i])!=0 ||
+            !CTN_RecoveryCloseoutWriteOperation(
+               g_cycle_identity_sequence,"X",position_ids[i],"CLOSED",0,0))
+         {
+            unresolved=true;
+            continue;
+         }
+         PrintFormat("RECOVERY: оставшаяся позиция POSITION_IDENTIFIER=%I64u закрыта и подтверждена историей; X INTENT переведён в CLOSED.",
+                     position_ids[i]);
          continue;
       }
       if((attempt_phase!="RESULT" && attempt_phase!="RECONCILED") ||
