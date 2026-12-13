@@ -275,7 +275,7 @@ bool CTN_RecoveryCloseoutWriteOperation(const ulong cycle_id,
 // себе не разрешает повторное закрытие после перезапуска.
 bool CTN_RecoveryCloseoutWriteResult(const ulong cycle_id,const ulong position_id,
                                      const double before_volume,
-                                     const bool request_ok,const uint retcode,
+                                     const bool request_attempted,const bool request_ok,const uint retcode,
                                      const ulong result_order,const ulong result_deal,
                                      const double result_volume,
                                      const double remaining_volume,const int state)
@@ -294,7 +294,7 @@ bool CTN_RecoveryCloseoutWriteResult(const ulong cycle_id,const ulong position_i
       return false;
    string details=StringFormat("X|%I64u|%s|%d|%u|%I64u|%I64u|%s|%s",
                                position_id,DoubleToString(before_volume,8),
-                               (request_ok ? 1 : 0),retcode,result_order,result_deal,
+                               (request_attempted ? 1 : 0),(request_ok ? 1 : 0),retcode,result_order,result_deal,
                                DoubleToString(result_volume,8),
                                DoubleToString(remaining_volume,8));
    // Идемпотентность: для одной позиции допускается только одна неизменная
