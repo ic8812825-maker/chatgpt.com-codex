@@ -269,6 +269,86 @@ bool CTN_RecoveryCloseoutWriteOperation(const ulong cycle_id,
    return (saved_found && saved_phase==phase && saved_retcode==retcode);
 }
 
+
+// Сохраняет подтверждённый синхронный ответ CTrade для одной X INTENT.
+// Это диагностическая связь запроса с брокерскими order/deal; она сама по
+// себе не разрешает повторное закрытие после перезапуска.
+bool CTN_RecoveryCloseoutWriteResult(const ulong cycle_id,const ulong position_id,
+                                     const double before_volume,
+                                     const bool request_ok,const uint retcode,
+                                     const ulong result_order,const ulong result_deal,
+                                     const double result_volume,
+                                     const double remaining_volume,const int state)
+{
+   if(!g_ctn_recovery_storage_ready || cycle_id==0 || position_id==0 ||
+      !MathIsValidNumber(before_volume) || before_volume<=0.0 ||
+      !MathIsValidNumber(result_volume) || result_volume<0.0 ||
+      !MathIsValidNumber(remaining_volume) || remaining_volume<0.0)
+      return false;
+   string details=StringFormat("X|%I64u|%s|%d|%u|%I64u|%I64u|%s|%s",
+                               position_id,DoubleToString(before_volume,8),
+                               (request_ok ? 1 : 0),retcode,result_order,result_deal,
+                               DoubleToString(result_volume,8),
+                               DoubleToString(remaining_volume,8));
+   // Идемпотентность: для одной позиции допускается только одна неизменная
+   // запись результата. Конфликтующий повтор трактуется как RECOVERY.
+   int handle=FileOpen(g_ctn_recovery_log_file,
+                       FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(handle!=INVALID_HANDLE)
+   {
+      bool conflict=false,identical=false;
+      while(!FileIsEnding(handle))
+      {
+         string line=FileReadString(handle);
+         string fields[];
+         if(StringSplit(line,StringGetCharacter("\t",0),fields)<10) continue;
+         if(fields[7]!="FINANCIAL_CLOSEOUT_RESULT" ||
+            fields[1]!=StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN)) ||
+            fields[2]!=AccountInfoString(ACCOUNT_SERVER) ||
+            fields[3]!=g_ctn_recovery_symbol ||
+            fields[4]!=StringFormat("%I64u",g_ctn_recovery_magic) ||
+            fields[5]!=StringFormat("%I64u",cycle_id))
+            continue;
+         string parts[];
+         if(StringSplit(fields[9],StringGetCharacter("|",0),parts)<2 ||
+            parts[0]!="X" || parts[1]!=StringFormat("%I64u",position_id))
+            continue;
+         if(fields[9]==details && (uint)StringToInteger(fields[8])==retcode)
+            identical=true;
+         else
+            conflict=true;
+      }
+      FileClose(handle);
+      if(conflict) return false;
+      if(identical) return true;
+   }
+   else if(FileIsExist(g_ctn_recovery_log_file,FILE_COMMON))
+      return false;
+
+   if(!CTN_RecoveryLogEvent("FINANCIAL_CLOSEOUT_RESULT",cycle_id,state,
+                            details,retcode))
+      return false;
+   handle=FileOpen(g_ctn_recovery_log_file,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(handle==INVALID_HANDLE) return false;
+   bool confirmed=false;
+   while(!FileIsEnding(handle))
+   {
+      string line=FileReadString(handle);
+      string fields[];
+      if(StringSplit(line,StringGetCharacter("\t",0),fields)<10) continue;
+      if(fields[7]=="FINANCIAL_CLOSEOUT_RESULT" &&
+         fields[1]==StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN)) &&
+         fields[2]==AccountInfoString(ACCOUNT_SERVER) &&
+         fields[3]==g_ctn_recovery_symbol &&
+         fields[4]==StringFormat("%I64u",g_ctn_recovery_magic) &&
+         fields[5]==StringFormat("%I64u",cycle_id) &&
+         fields[8]==IntegerToString((int)retcode) && fields[9]==details)
+         confirmed=true;
+   }
+   FileClose(handle);
+   return confirmed;
+}
+
 bool CTN_RecoveryInit(const ulong magic,const string symbol)
 {
    g_ctn_recovery_storage_ready=false;
