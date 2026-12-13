@@ -2024,8 +2024,8 @@ void ProcessLaterPoints()
    ulong committed_small=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,committed_generation,"SMALL");
    if(committed_survivor==0 || committed_big==0 || committed_small==0 ||
       !CTN_ValidateSurvivorRole(committed_generation) ||
-      !CTN_ValidatePositionAgainstOrder(committed_big,big,CTN_NormalizeVolume(_Symbol,ReversalLots)) ||
-      !CTN_ValidatePositionAgainstOrder(committed_small,small,CTN_NormalizeVolume(_Symbol,ContinuationLots)))
+      !CTN_ValidatePositionAgainstOrder(committed_big,big_ticket,CTN_NormalizeVolume(_Symbol,ReversalLots)) ||
+      !CTN_ValidatePositionAgainstOrder(committed_small,small_ticket,CTN_NormalizeVolume(_Symbol,ContinuationLots)))
    {
       EnterRecovery("после ротации новая тройка не совпадает с сохранённой позицией и fills двух заявок");
       return;
@@ -2822,7 +2822,7 @@ bool CTN_ValidateRestoredTradingState()
    else
       cycle_inventory_valid=CTN_CollectCyclePositionInventoryExact(_Symbol,InstanceMagic(),
                                                                    cycle_position_ids,cycle_opening_orders,
-                                                                   cycle_position_count);
+                                                                   cycle_position_count,true);
    if(!cycle_inventory_valid)
    {
       if(CTN_HistoryAccessUncertain())
@@ -3217,7 +3217,7 @@ int OnInit()
       latest_point=g_ctn_recovery_snapshot.latest_point;
       target_point=g_ctn_recovery_snapshot.target_point;
       g_cycle_identity_sequence=g_ctn_recovery_snapshot.cycle_id;
-      g_checkpoint_sequence=g_ctn_recovery_snapshot.checkpoint_sequence;
+      g_checkpoint_sequence=(double)g_ctn_recovery_snapshot.checkpoint_sequence;
       g_checkpoint_active_slot=-1;
       g_checkpoint_loaded=true;
       g_checkpoint_registry_unsealed=true;
