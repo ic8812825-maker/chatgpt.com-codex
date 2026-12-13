@@ -762,7 +762,6 @@ void EnterRecovery(const string reason)
 bool SendMarket(const ENUM_ORDER_TYPE type,const double lots,const string tag)
 {
    if(!CTN_RealTradingAllowed()) return false;
-{
    bool ok=false;
    if(type==ORDER_TYPE_BUY)
       ok=trade.Buy(lots,_Symbol,0.0,0.0,0.0,tag);
@@ -2915,7 +2914,6 @@ int OnInit()
       Print("REAL_TRADING_ALLOWED=NO: торговые запросы постоянно запрещены; EnableTrading не может снять эту блокировку.");
       return INIT_SUCCEEDED;
    }
-{
    // Не допускаем молчаливого выбора ветви CONTINUATION при некорректном
    // числовом значении enum, переданном через set-файл/параметры терминала.
    if(ChannelStep<=0.0 ||
@@ -3987,7 +3985,6 @@ bool CTN_FinalizeFinancialCycle()
 void OnTick()
 {
    if(!CTN_RealTradingAllowed()) return;
-{
    if(!g_instance_lock_owned) return;
    if(!GlobalVariableCheck(InstanceLockKey()) ||
       GlobalVariableGet(InstanceLockKey())!=g_instance_lock_value)
