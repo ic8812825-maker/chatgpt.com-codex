@@ -3451,6 +3451,76 @@ bool CTN_CloseoutClosePosition(const ulong position_id)
                                               trade.ResultRetcode());
 }
 
+// Read-only reconciliation для аварийного режима. Подтверждённое полное
+// закрытие после X INTENT фиксируется в журнале; открытый/частичный остаток
+// не закрывается повторно и остаётся в RECOVERY.
+bool CTN_ReconcileCloseoutIntentsInRecovery()
+{
+   if(g_cycle_identity_sequence==0 ||
+      CTN_GetCycleSequenceContext()!=g_cycle_identity_sequence)
+      return false;
+
+   ulong position_ids[];
+   ulong opening_orders[];
+   int position_count=0;
+   if(!CTN_CollectCyclePositionInventoryExact(_Symbol,InstanceMagic(),
+                                               position_ids,opening_orders,
+                                               position_count))
+      return false;
+
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   bool unresolved=false;
+   for(int i=0;i<position_count;i++)
+   {
+      string phase="";
+      uint previous_retcode=0;
+      bool found=false;
+      if(!CTN_RecoveryCloseoutFindOperation(g_cycle_identity_sequence,"X",
+                                            position_ids[i],phase,
+                                            previous_retcode,found))
+         return false;
+      if(!found || phase!="INTENT") continue;
+
+      double entry_volume=0.0,exit_volume=0.0;
+      if(!CTN_PositionIdentifierDealVolumes(_Symbol,InstanceMagic(),
+                                            position_ids[i],
+                                            entry_volume,exit_volume))
+         return false;
+      double remaining=entry_volume-exit_volume;
+      if(remaining< -tolerance) return false;
+
+      ulong live_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),
+                                                            position_ids[i]);
+      if(live_ticket==0)
+      {
+         if(remaining>tolerance) return false;
+         if(!CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",
+                                                 position_ids[i],"CLOSED",
+                                                 (int)cycle_state,0))
+            return false;
+         PrintFormat("RECOVERY: X INTENT для POSITION_IDENTIFIER=%I64u подтверждён историей как полностью закрытый; повторный запрос не отправлялся.",
+                     position_ids[i]);
+         continue;
+      }
+
+      if(!PositionSelectByTicket(live_ticket) ||
+         PositionGetString(POSITION_SYMBOL)!=_Symbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC)!=InstanceMagic() ||
+         remaining<=tolerance ||
+         MathAbs(PositionGetDouble(POSITION_VOLUME)-remaining)>tolerance)
+         return false;
+
+      // Наличие остатка при старом INTENT не доказывает, что запрос брокера
+      // окончательно завершён. Без сохранённого request/deal correlation
+      // автоматическое закрытие остатка запрещено.
+      unresolved=true;
+   }
+   if(unresolved)
+      Print("RECOVERY: обнаружен X INTENT с открытым остатком; требуется однозначная сверка запроса брокера. Автоматическое повторное закрытие запрещено.");
+   return true;
+}
+
 // Выполняет только финансовый close-out. Очистка recovery-файлов и освобождение
 // Active Cycle ID здесь запрещены: это отдельный этап после сверки identity.
 bool CTN_ProcessFinancialCloseout()
@@ -3568,9 +3638,19 @@ void OnTick()
          EnterRecovery("постоянный журнал событий недоступен; торговые действия заблокированы");
       return;
    }
-   if(!EnableTrading) return;
 
    CTN_ResetHistoryAccessStatus();
+   if(cycle_state==CYCLE_RECOVERY)
+   {
+      // Только сверка уже исполненных операций. EnableTrading не требуется,
+      // торговые запросы из этого recovery-пути не отправляются.
+      if(!CTN_ReconcileCloseoutIntentsInRecovery() &&
+         CTN_HistoryAccessUncertain())
+         g_restore_waiting_for_history=true;
+      return;
+   }
+   if(!EnableTrading) return;
+
    if(cycle_state==CYCLE_IDLE)
    {
       // CYCLE_IDLE означает ожидание ручной команды, а не разрешение
@@ -3582,8 +3662,6 @@ void OnTick()
       if(EnableTrading) ContinueT1Build();
       return;
    }
-   if(cycle_state==CYCLE_RECOVERY) return;
-
    ProcessT2();
    if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return; }
    if(CTN_OrderInventoryAmbiguous()) { EnterRecovery("неоднозначное соответствие ticket отложенного ордера"); return; }
