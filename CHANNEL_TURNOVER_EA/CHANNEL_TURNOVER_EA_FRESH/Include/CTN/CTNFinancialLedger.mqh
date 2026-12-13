@@ -402,4 +402,17 @@ bool CTN_FinancialLedgerTargetReached(const ulong magic,const string symbol,
           state.loss_ready && state.target_reached && state.target_event_logged;
 }
 
+// target_reached хранит исторический факт. Ликвидацию разрешает только
+// повторная проверка текущей реализованной суммы после всех закрытий.
+bool CTN_FinancialLedgerCurrentTargetReached(const ulong magic,const string symbol,
+                                             const ulong cycle_id,
+                                             double &accumulated,double &target)
+{
+   accumulated=0.0;
+   target=0.0;
+   if(!CTN_FinancialLedgerRefresh(magic,symbol,cycle_id,accumulated,target))
+      return false;
+   return (accumulated>=target);
+}
+
 #endif // CTN_FINANCIAL_LEDGER_MQH
