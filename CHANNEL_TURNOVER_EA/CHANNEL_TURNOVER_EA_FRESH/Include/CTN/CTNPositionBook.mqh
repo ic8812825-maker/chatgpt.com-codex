@@ -247,7 +247,8 @@ bool CTN_CollectCyclePositionInventory(const string symbol,const ulong magic,
 bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magic,
                                             ulong &position_ids[],
                                             ulong &opening_orders[],
-                                            int &position_count)
+                                            int &position_count,
+                                            const bool verify_live_inventory=true)
 {
    ArrayResize(position_ids,0);
    ArrayResize(opening_orders,0);
@@ -338,20 +339,24 @@ bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magi
    if(position_count<=0) return false;
 
    // Любая открытая позиция этого экземпляра должна иметь индекс текущего
-   // Cycle ID. Незарегистрированный fill блокирует торговлю.
-   for(int position_index=PositionsTotal()-1;position_index>=0;--position_index)
+   // Cycle ID. В close-out эта проверка выполняется вызывающей функцией после
+   // добавления fills незавершённой пары по точным order tickets.
+   if(verify_live_inventory)
    {
-      ulong ticket=PositionGetTicket(position_index);
-      if(ticket==0) continue;
-      if(PositionGetString(POSITION_SYMBOL)!=symbol ||
-         (ulong)PositionGetInteger(POSITION_MAGIC)!=magic)
-         continue;
-      ulong live_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
-      bool indexed=false;
-      if(live_id==0) return false;
-      for(int j=0;j<position_count;j++)
-         if(position_ids[j]==live_id) { indexed=true; break; }
-      if(!indexed) return false;
+      for(int position_index=PositionsTotal()-1;position_index>=0;--position_index)
+      {
+         ulong ticket=PositionGetTicket(position_index);
+         if(ticket==0) continue;
+         if(PositionGetString(POSITION_SYMBOL)!=symbol ||
+            (ulong)PositionGetInteger(POSITION_MAGIC)!=magic)
+            continue;
+         ulong live_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+         bool indexed=false;
+         if(live_id==0) return false;
+         for(int j=0;j<position_count;j++)
+            if(position_ids[j]==live_id) { indexed=true; break; }
+         if(!indexed) return false;
+      }
    }
    // Восстанавливаем общий набор истории для последующих проверок main/ledger.
    if(!HistorySelect(0,TimeCurrent()))

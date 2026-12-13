@@ -3294,21 +3294,14 @@ bool CTN_PreflightFinancialCloseout(ulong &position_ids[],
    if(first_boundary!=BOUNDARY_UP && first_boundary!=BOUNDARY_DOWN)
       return false;
 
-   // При финансовом close-out учитываем также fills незавершённой пары.
-   // Их POSITION_IDENTIFIER ещё может не иметь role-binding и, следовательно,
-   // не попасть в CTN.PX. Источник полного набора здесь — история текущего
-   // Cycle ID от зафиксированного cycle_start; ниже каждый fill будет сверен
-   // с ticket соответствующего ордера через CTN_ValidateCyclePointOrderInventory.
-   CTN_FINANCIAL_STATE closeout_financial_state;
-   if(!CTN_FinancialReadState(InstanceMagic(),_Symbol,
-                              g_cycle_identity_sequence,closeout_financial_state))
-      return false;
+   // Основа — перечислимый индекс текущего Cycle ID. Временно откладываем
+   // проверку live inventory: частичные fills незавершённой пары ещё могут
+   // отсутствовать в CTN.PX и будут добавлены ниже по точным order tickets.
    ulong opening_orders[];
    int position_count=0;
-   if(!CTN_CollectCyclePositionInventory(_Symbol,InstanceMagic(),
-                                          closeout_financial_state.cycle_start,
-                                          position_ids,opening_orders,
-                                          position_count))
+   if(!CTN_CollectCyclePositionInventoryExact(_Symbol,InstanceMagic(),
+                                               position_ids,opening_orders,
+                                               position_count,false))
       return false;
    if(position_count<=0 ||
       !CTN_ValidateCyclePositionRoleBindings(position_ids,position_count))
@@ -3358,6 +3351,67 @@ bool CTN_PreflightFinancialCloseout(ulong &position_ids[],
          if(ArrayResize(known_tickets,n+1)!=n+1) return false;
          known_tickets[n]=ticket;
       }
+   }
+
+   // Добавляем fills незавершённой пары строго по её двум известным
+   // order tickets. Так частично открытая позиция входит в close-out даже
+   // до появления постоянной role-binding/CTN.PX записи.
+   int incomplete_generation=(cycle_state==CYCLE_T3_WAITING ? 3 : cycle_generation+1);
+   string incomplete_tags[2]={CTN_PointSmallTag(incomplete_generation),
+                              CTN_PointBigTag(incomplete_generation)};
+   double volume_step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double volume_tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
+   for(int leg=0;leg<2;leg++)
+   {
+      ulong ticket=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,incomplete_tags[leg]);
+      if(ticket==0) return false;
+      double filled=CTN_OrderFilledVolume(ticket);
+      ulong position_id=CTN_SinglePositionIdentifierForOrder(ticket);
+      if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
+         return false;
+      if(filled>volume_tolerance)
+      {
+         if(position_id==0) return false;
+         int found=-1;
+         for(int j=0;j<position_count;j++)
+            if(position_ids[j]==position_id)
+            {
+               if(found>=0) return false;
+               found=j;
+            }
+         if(found>=0)
+         {
+            if(opening_orders[found]!=ticket) return false;
+         }
+         else
+         {
+            int next=position_count+1;
+            if(ArrayResize(position_ids,next)!=next ||
+               ArrayResize(opening_orders,next)!=next)
+               return false;
+            position_ids[position_count]=position_id;
+            opening_orders[position_count]=ticket;
+            position_count=next;
+         }
+      }
+      else if(position_id!=0)
+         return false;
+   }
+
+   // Ни одна живая позиция экземпляра не должна остаться вне полного списка,
+   // включая только что добавленные частичные fills незавершённой пары.
+   for(int i=PositionsTotal()-1;i>=0;--i)
+   {
+      ulong live_ticket=PositionGetTicket(i);
+      if(live_ticket==0) continue;
+      if(PositionGetString(POSITION_SYMBOL)!=_Symbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC)!=InstanceMagic())
+         continue;
+      ulong live_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+      bool found=false;
+      for(int j=0;j<position_count;j++)
+         if(position_ids[j]==live_id) { found=true; break; }
+      if(live_id==0 || !found) return false;
    }
 
    if(!CTN_ValidateCyclePointOrderInventory(position_ids,opening_orders,
