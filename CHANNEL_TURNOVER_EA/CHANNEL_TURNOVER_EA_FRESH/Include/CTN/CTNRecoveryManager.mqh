@@ -292,7 +292,7 @@ bool CTN_RecoveryCloseoutWriteResult(const ulong cycle_id,const ulong position_i
                                          intent_phase,intent_retcode,intent_found) ||
       !intent_found || intent_phase!="INTENT")
       return false;
-   string details=StringFormat("X|%I64u|%s|%d|%u|%I64u|%I64u|%s|%s",
+   string details=StringFormat("X|%I64u|%s|%d|%d|%u|%I64u|%I64u|%s|%s",
                                position_id,DoubleToString(before_volume,8),
                                (request_attempted ? 1 : 0),(request_ok ? 1 : 0),retcode,result_order,result_deal,
                                DoubleToString(result_volume,8),
