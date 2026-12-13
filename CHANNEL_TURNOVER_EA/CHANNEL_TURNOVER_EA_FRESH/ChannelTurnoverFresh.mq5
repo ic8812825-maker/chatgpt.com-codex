@@ -3376,9 +3376,12 @@ int OnInit()
 
    CTN_RecoveryLogEvent("EA_INITIALIZED",g_cycle_identity_sequence,
                         (int)cycle_state,"EA initialization and local recovery checks completed.");
-   CTN_CreateManualStartButton();
-   PrintFormat("CHANNEL TURNOVER EA загружен. Символ=%s, Magic=%I64u; цикл изолирован для этого окна. Торговля разрешается только при EnableTrading=true. Новая T1 запускается только вручную.",
-               _Symbol,InstanceMagic());
+   bool tester_mode=(bool)MQLInfoInteger(MQL_TESTER);
+   if(!tester_mode)
+      CTN_CreateManualStartButton();
+   PrintFormat("CHANNEL TURNOVER EA загружен. Символ=%s, Magic=%I64u; EnableTrading=%s; режим запуска T1: %s.",
+               _Symbol,InstanceMagic(),(EnableTrading ? "true" : "false"),
+               (tester_mode ? "автоматически в тестере" : "вручную кнопкой на графике"));
    return INIT_SUCCEEDED;
 }
 
@@ -4127,8 +4130,15 @@ void OnTick()
 
    if(cycle_state==CYCLE_IDLE)
    {
-      // CYCLE_IDLE означает ожидание ручной команды, а не разрешение
-      // автоматически создавать следующую T1.
+      // В тестере графические кнопки не используются: первая T1 создаётся
+      // автоматически на первом тике после полной инициализации и проверок.
+      // На реальном счёте CYCLE_IDLE ожидает только ручного нажатия кнопки.
+      if((bool)MQLInfoInteger(MQL_TESTER))
+      {
+         BuildT1();
+         if(cycle_state==CYCLE_T1_BUILDING)
+            ContinueT1Build();
+      }
       return;
    }
    if(cycle_state==CYCLE_T1_BUILDING)
