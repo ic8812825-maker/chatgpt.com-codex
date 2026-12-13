@@ -16,6 +16,8 @@ string CTN_PointBigTag(const int generation)
 
 bool CTN_CancelNewPointOrder(CTrade &trade,const ulong ticket)
 {
+   if(!CTN_RealTradingAllowed()) return false;
+{
    if(ticket==0) return false;
    bool has_fill=CTN_OrderHasAnyFill(ticket);
    if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous || has_fill)
@@ -36,6 +38,8 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
                             const double current_point,const double target_point,
                             const double small_lots,const double big_lots,
                             const bool intents_checkpointed)
+{
+   if(!CTN_RealTradingAllowed()) return false;
 {
    if(next_generation<3 || MathAbs(target_point-current_point)<=0.0 ||
       small_lots<=0.0 || big_lots<=0.0) return false;
