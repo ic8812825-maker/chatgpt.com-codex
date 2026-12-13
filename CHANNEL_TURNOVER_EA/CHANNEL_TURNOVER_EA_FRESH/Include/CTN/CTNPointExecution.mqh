@@ -1,6 +1,9 @@
 #ifndef CTN_POINT_EXECUTION_MQH
 #define CTN_POINT_EXECUTION_MQH
 
+#include "CTNMarket.mqh"
+#include "CTNOperationJournal.mqh"
+
 // На следующую подтверждённую точку выставляется одна пара:
 // STOP — малая позиция продолжения 0.70;
 // LIMIT — большая позиция разворота 1.00.
