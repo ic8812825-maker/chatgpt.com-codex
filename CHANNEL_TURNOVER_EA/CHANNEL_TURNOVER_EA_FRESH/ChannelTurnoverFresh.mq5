@@ -105,10 +105,16 @@ bool CTN_RegisterPendingCloseoutRequest(const uint request_id,
    for(int i=0;i<count;i++)
       if(g_ctn_pending_closeout_request_ids[i]==request_id)
          return false;
-   if(ArrayResize(g_ctn_pending_closeout_request_ids,count+1)!=count+1 ||
-      ArrayResize(g_ctn_pending_closeout_position_ids,count+1)!=count+1 ||
-      ArrayResize(g_ctn_pending_closeout_cycle_ids,count+1)!=count+1)
+   int request_size=ArrayResize(g_ctn_pending_closeout_request_ids,count+1);
+   int position_size=ArrayResize(g_ctn_pending_closeout_position_ids,count+1);
+   int cycle_size=ArrayResize(g_ctn_pending_closeout_cycle_ids,count+1);
+   if(request_size!=count+1 || position_size!=count+1 || cycle_size!=count+1)
+   {
+      ArrayResize(g_ctn_pending_closeout_request_ids,count);
+      ArrayResize(g_ctn_pending_closeout_position_ids,count);
+      ArrayResize(g_ctn_pending_closeout_cycle_ids,count);
       return false;
+   }
    g_ctn_pending_closeout_request_ids[count]=request_id;
    g_ctn_pending_closeout_position_ids[count]=position_id;
    g_ctn_pending_closeout_cycle_ids[count]=cycle_id;

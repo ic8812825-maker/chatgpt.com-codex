@@ -432,6 +432,7 @@ bool CTN_RecoveryCloseoutRequestResultConfirmed(const ulong cycle_id,
          parsed_deal<0 || (ulong)parsed_deal!=result_deal ||
          parsed_retcode<0 || (uint)parsed_retcode!=retcode ||
          StringFormat("%u",(uint)parsed_retcode)!=parts[9] ||
+         fields[8]!=IntegerToString((int)retcode) ||
          StringFormat("%I64u",(ulong)parsed_order)!=parts[7] ||
          StringFormat("%I64u",(ulong)parsed_deal)!=parts[8] ||
          !MathIsValidNumber(parsed_volume) || parsed_volume<=0.0 ||
