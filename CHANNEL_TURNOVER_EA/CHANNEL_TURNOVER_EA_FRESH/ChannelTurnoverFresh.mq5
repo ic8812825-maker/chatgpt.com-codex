@@ -3838,9 +3838,6 @@ void OnTick()
       if(EnableTrading) ContinueT1Build();
       return;
    }
-   ProcessT2();
-   if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return; }
-   if(CTN_OrderInventoryAmbiguous()) { EnterRecovery("неоднозначное соответствие ticket отложенного ордера"); return; }
    if(cycle_state>=CYCLE_T2_ACTIVE && cycle_state!=CYCLE_RECOVERY)
    {
       double accumulated=0.0,target=0.0;
@@ -3885,6 +3882,11 @@ void OnTick()
          return; // Не продолжаем торговую стратегию после фиксации финансовой цели.
       }
    }
+   // Проверка финансовой цели выполняется ДО ProcessT2 и подготовки новых
+   // ордеров: после достижения цели никакие новые операции цикла не создаются.
+   ProcessT2();
+   if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return; }
+   if(CTN_OrderInventoryAmbiguous()) { EnterRecovery("неоднозначное соответствие ticket отложенного ордера"); return; }
    if(cycle_state==CYCLE_T2_ACTIVE) PrepareT3();
    if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return; }
    if(CTN_OrderInventoryAmbiguous()) { EnterRecovery("неоднозначное соответствие ticket отложенного ордера"); return; }
