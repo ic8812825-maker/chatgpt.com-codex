@@ -139,9 +139,9 @@ bool CTN_CloseIdentifierDetailed(CTrade &trade,const string symbol,
                                  double &result_volume,double &before_volume,
                                  double &remaining_volume)
 {
-   if(!CTN_RealTradingAllowed()) return false;
    request_attempted=false; request_ok=false; retcode=0; request_id=0; result_order=0; result_deal=0;
    result_volume=0.0; before_volume=0.0; remaining_volume=0.0;
+   if(!CTN_RealTradingAllowed()) return false;
    if(position_id==0) return false;
 
    ulong ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
