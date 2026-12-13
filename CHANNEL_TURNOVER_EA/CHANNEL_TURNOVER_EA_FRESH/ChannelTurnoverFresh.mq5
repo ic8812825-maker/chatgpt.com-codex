@@ -3344,8 +3344,7 @@ bool CTN_PreflightFinancialCloseout(ulong &position_ids[],
 
 // Удаляет pending текущего цикла. Если брокер отклонил запрос,
 // ордер останется в книге и будет обработан при следующем OnTick.
-bool CTN_CloseoutCancelPending(const ulong ticket,
-                               const ulong &position_ids[])
+bool CTN_CloseoutCancelPending(const ulong ticket)
 {
    if(ticket==0) return false;
    if(!OrderSelect(ticket)) return true;
@@ -3655,7 +3654,7 @@ bool CTN_ProcessFinancialCloseout()
       return false;
 
    for(int i=0;i<ArraySize(pending_tickets);i++)
-      if(!CTN_CloseoutCancelPending(pending_tickets[i],position_ids))
+      if(!CTN_CloseoutCancelPending(pending_tickets[i]))
          return false;
 
    // После удаления pending заново получаем позиции: ордер мог исполниться
