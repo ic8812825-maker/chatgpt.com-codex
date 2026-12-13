@@ -197,11 +197,33 @@ bool CTN_RecoveryCloseoutAttemptReadLatest(const ulong cycle_id,
       { ok=false; break; }
       if(parts[1]!=position) continue;
       long parsed_id=StringToInteger(parts[2]);
+      long parsed_request_id=StringToInteger(parts[5]);
+      long parsed_order=StringToInteger(parts[6]);
+      long parsed_deal=StringToInteger(parts[7]);
+      long parsed_retcode=StringToInteger(parts[8]);
       double parsed_baseline=StringToDouble(parts[4]);
+      double parsed_executed=StringToDouble(parts[9]);
+      double parsed_remaining=StringToDouble(parts[10]);
       if(parsed_id<=0 || StringFormat("%I64u",(ulong)parsed_id)!=parts[2] ||
          (parts[3]!="INTENT" && parts[3]!="RESULT" && parts[3]!="RECONCILED") ||
          !MathIsValidNumber(parsed_baseline) || parsed_baseline<=0.0 ||
-         DoubleToString(parsed_baseline,8)!=parts[4])
+         DoubleToString(parsed_baseline,8)!=parts[4] ||
+         parsed_request_id<0 || StringFormat("%u",(uint)parsed_request_id)!=parts[5] ||
+         parsed_order<0 || StringFormat("%I64u",(ulong)parsed_order)!=parts[6] ||
+         parsed_deal<0 || StringFormat("%I64u",(ulong)parsed_deal)!=parts[7] ||
+         parsed_retcode<0 || parsed_retcode>4294967295 ||
+         StringFormat("%u",(uint)parsed_retcode)!=parts[8] ||
+         !MathIsValidNumber(parsed_executed) || parsed_executed<0.0 ||
+         DoubleToString(parsed_executed,8)!=parts[9] ||
+         !MathIsValidNumber(parsed_remaining) || parsed_remaining<0.0 ||
+         DoubleToString(parsed_remaining,8)!=parts[10] ||
+         parsed_executed>parsed_baseline+1.0e-8 ||
+         MathAbs((parsed_baseline-parsed_executed)-parsed_remaining)>1.0e-8 ||
+         (parts[3]=="INTENT" &&
+          (parsed_request_id!=0 || parsed_order!=0 || parsed_deal!=0 ||
+           parsed_retcode!=0 || parsed_executed!=0.0 ||
+           MathAbs(parsed_remaining-parsed_baseline)>1.0e-8)) ||
+         (parts[3]!="INTENT" && parsed_request_id<=0))
       { ok=false; break; }
       if(!found)
       {
@@ -252,6 +274,15 @@ bool CTN_RecoveryCloseoutWriteAttemptEvent(const ulong cycle_id,
       !MathIsValidNumber(remaining_volume) || remaining_volume<0.0 ||
       executed_volume>baseline+1.0e-8 ||
       MathAbs((baseline-executed_volume)-remaining_volume)>1.0e-8)
+      return false;
+   if(phase=="INTENT")
+   {
+      if(request_id!=0 || order_ticket!=0 || deal_ticket!=0 ||
+         retcode!=0 || executed_volume!=0.0 ||
+         MathAbs(remaining_volume-baseline)>1.0e-8)
+         return false;
+   }
+   else if(request_id==0)
       return false;
    ulong latest_id=0;
    string latest_phase="";
