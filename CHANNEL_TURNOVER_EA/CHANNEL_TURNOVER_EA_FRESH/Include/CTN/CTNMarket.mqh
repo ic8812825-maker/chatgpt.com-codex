@@ -6,7 +6,9 @@ const bool REAL_TRADING_ALLOWED=false;
 
 bool CTN_RealTradingAllowed()
 {
-   return REAL_TRADING_ALLOWED;
+   // NO блокирует только реальный торговый счёт; тестер и демо остаются доступны.
+   ENUM_ACCOUNT_TRADE_MODE mode=(ENUM_ACCOUNT_TRADE_MODE)AccountInfoInteger(ACCOUNT_TRADE_MODE);
+   return (REAL_TRADING_ALLOWED || mode!=ACCOUNT_TRADE_MODE_REAL);
 }
 
 // Общие функции работы с параметрами торгового символа.
