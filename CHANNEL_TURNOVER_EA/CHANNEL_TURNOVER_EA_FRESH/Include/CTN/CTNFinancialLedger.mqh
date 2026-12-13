@@ -7,10 +7,10 @@ bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magi
                                             ulong &opening_orders[],
                                             int &position_count,const bool verify_live_inventory);
 
-// Финансовый ledger хранится в FILE_COMMON, а не только в Terminal Global
-// Variables: последние могут автоматически удаляться после длительного
-// отсутствия доступа. P_ACCUMULATED пересчитывается по уникальным deal ticket
-// из истории, поэтому повторный OnTick/перезапуск не удваивает результат.
+// Финансовый ledger хранится в постоянном файловом sandbox: в тестере —
+// локально у агента, на графике — в CTN_StorageLocationFlag(). Terminal Global Variables
+// могут автоматически удаляться после длительного отсутствия доступа.
+// P_ACCUMULATED пересчитывается по уникальным deal ticket из истории.
 
 struct CTN_FINANCIAL_STATE
 {
@@ -77,8 +77,8 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
    body+="target_event_logged="+IntegerToString(state.target_event_logged ? 1 : 0)+"\n";
    string complete=body+"checksum="+StringFormat("%u",CTN_RecoveryHash(body))+"\n";
 
-   FileDelete(temp,FILE_COMMON);
-   int handle=FileOpen(temp,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   FileDelete(temp,CTN_StorageLocationFlag());
+   int handle=FileOpen(temp,FILE_WRITE|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle==INVALID_HANDLE) return false;
    uint written=FileWriteString(handle,complete);
    FileFlush(handle);
@@ -86,15 +86,15 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
    FileClose(handle);
    if(written==0 || size<(ulong)StringLen(complete))
    {
-      FileDelete(temp,FILE_COMMON);
+      FileDelete(temp,CTN_StorageLocationFlag());
       return false;
    }
-   if(!FileMove(temp,FILE_COMMON,file,FILE_COMMON|FILE_REWRITE))
+   if(!FileMove(temp,CTN_StorageLocationFlag(),file,CTN_StorageLocationFlag()|FILE_REWRITE))
    {
-      FileDelete(temp,FILE_COMMON);
+      FileDelete(temp,CTN_StorageLocationFlag());
       return false;
    }
-   if(!FileIsExist(file,FILE_COMMON)) return false;
+   if(!FileIsExist(file,CTN_StorageLocationFlag())) return false;
 
    CTN_FINANCIAL_STATE verify;
    if(!CTN_FinancialReadState(state.magic,state.symbol,state.cycle_id,verify))
@@ -115,8 +115,8 @@ bool CTN_FinancialReadState(const ulong magic,const string symbol,
                             const ulong cycle_id,CTN_FINANCIAL_STATE &state)
 {
    string file=CTN_FinancialStateFile(magic,symbol,cycle_id);
-   if(!FileIsExist(file,FILE_COMMON)) return false;
-   int handle=FileOpen(file,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(!FileIsExist(file,CTN_StorageLocationFlag())) return false;
+   int handle=FileOpen(file,FILE_READ|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle==INVALID_HANDLE) return false;
    string content="";
    while(!FileIsEnding(handle))
@@ -194,7 +194,7 @@ bool CTN_FinancialLedgerBegin(const ulong magic,const string symbol,
    if(CTN_FinancialReadState(magic,symbol,cycle_id,state))
       return true;
    string file=CTN_FinancialStateFile(magic,symbol,cycle_id);
-   if(FileIsExist(file,FILE_COMMON)) return false; // повреждённый файл не перезаписываем
+   if(FileIsExist(file,CTN_StorageLocationFlag())) return false; // повреждённый файл не перезаписываем
 
    state.login=AccountInfoInteger(ACCOUNT_LOGIN);
    state.server=AccountInfoString(ACCOUNT_SERVER);
