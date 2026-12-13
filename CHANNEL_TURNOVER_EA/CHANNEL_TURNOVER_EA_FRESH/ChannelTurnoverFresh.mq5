@@ -784,7 +784,6 @@ bool SendPending(const ENUM_ORDER_TYPE type,const double lots,
                  const double price,const string tag)
 {
    if(!CTN_RealTradingAllowed()) return false;
-{
    bool ok=false;
    if(type==ORDER_TYPE_BUY_STOP)
       ok=trade.BuyStop(lots,price,_Symbol,0.0,0.0,ORDER_TIME_GTC,0,tag);
@@ -3464,7 +3463,6 @@ bool CTN_PreflightFinancialCloseout(ulong &position_ids[],
 bool CTN_CloseoutCancelPending(const ulong ticket)
 {
    if(!CTN_RealTradingAllowed()) return false;
-{
    if(ticket==0) return false;
 
    // Отсутствие в активной книге не доказывает отмену: ордер мог исполниться.
@@ -3518,7 +3516,6 @@ bool CTN_CloseoutCancelPending(const ulong ticket)
 bool CTN_CloseoutClosePosition(const ulong position_id)
 {
    if(!CTN_RealTradingAllowed()) return false;
-{
    if(position_id==0) return false;
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
    double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
