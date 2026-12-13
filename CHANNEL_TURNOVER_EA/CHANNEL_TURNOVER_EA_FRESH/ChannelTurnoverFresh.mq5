@@ -22,12 +22,20 @@ bool SaveState();
 
 input bool   EnableTrading       = false; // Защитный выключатель; включение требует отдельного разрешения владельца
 input ulong  StrategyMagic       = 81261208;
-input double ChannelStep         = 10.0;   // A, в единицах цены инструмента
+input double ChannelStep         = 300.0;  // A, в пунктах (points) символа
 input double InitialBuyLots      = 1.00;
 input double InitialSellLots     = 1.00;
 input double ContinuationLots    = 0.70;
 input double ReversalLots        = 1.00;
 input uint   DeviationPoints     = 20;
+
+// Перевод шага канала из пунктов символа в абсолютную цену.
+double CTN_ChannelStepPrice()
+{
+   double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+   if(point<=0.0 || CTN_ChannelStepPrice()<=0.0) return 0.0;
+   return ChannelStep*point;
+}
 
 enum ENUM_T3_PATH
 {
@@ -504,10 +512,10 @@ bool LoadState()
       g_checkpoint_loaded=true;
    }
 
-   if(cycle_t1>0.0 && ChannelStep>0.0)
+   if(cycle_t1>0.0 && CTN_ChannelStepPrice()>0.0)
    {
-      upper_boundary=CTN_NormalizePrice(_Symbol,cycle_t1+ChannelStep);
-      lower_boundary=CTN_NormalizePrice(_Symbol,cycle_t1-ChannelStep);
+      upper_boundary=CTN_NormalizePrice(_Symbol,cycle_t1+CTN_ChannelStepPrice());
+      lower_boundary=CTN_NormalizePrice(_Symbol,cycle_t1-CTN_ChannelStepPrice());
    }
    return true;
 }
@@ -1018,9 +1026,9 @@ bool CTN_T1ValidateBuildingInventory()
    lots[3]=CTN_NormalizeVolume(_Symbol,ReversalLots);
    lots[4]=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    lots[5]=CTN_NormalizeVolume(_Symbol,ReversalLots);
-   if(cycle_t1<=0.0 || ChannelStep<=0.0) return false;
-   double expected_upper=CTN_NormalizePrice(_Symbol,cycle_t1+ChannelStep);
-   double expected_lower=CTN_NormalizePrice(_Symbol,cycle_t1-ChannelStep);
+   if(cycle_t1<=0.0 || CTN_ChannelStepPrice()<=0.0) return false;
+   double expected_upper=CTN_NormalizePrice(_Symbol,cycle_t1+CTN_ChannelStepPrice());
+   double expected_lower=CTN_NormalizePrice(_Symbol,cycle_t1-CTN_ChannelStepPrice());
    double prices[6]={0.0,0.0,expected_upper,expected_upper,
                      expected_lower,expected_lower};
    bool has_record[6];
@@ -1167,9 +1175,9 @@ bool CTN_T1ValidateJournalForActiveCycle()
    lots[3]=CTN_NormalizeVolume(_Symbol,ReversalLots);
    lots[4]=CTN_NormalizeVolume(_Symbol,ContinuationLots);
    lots[5]=CTN_NormalizeVolume(_Symbol,ReversalLots);
-   if(cycle_t1<=0.0 || ChannelStep<=0.0) return false;
-   double expected_upper=CTN_NormalizePrice(_Symbol,cycle_t1+ChannelStep);
-   double expected_lower=CTN_NormalizePrice(_Symbol,cycle_t1-ChannelStep);
+   if(cycle_t1<=0.0 || CTN_ChannelStepPrice()<=0.0) return false;
+   double expected_upper=CTN_NormalizePrice(_Symbol,cycle_t1+CTN_ChannelStepPrice());
+   double expected_lower=CTN_NormalizePrice(_Symbol,cycle_t1-CTN_ChannelStepPrice());
    double prices[6]={0.0,0.0,expected_upper,expected_upper,
                      expected_lower,expected_lower};
    for(int i=0;i<6;i++)
@@ -1202,14 +1210,14 @@ bool ContinueT1Build()
       EnterRecovery("восстановление T1 требует hedging-счёт");
       return false;
    }
-   if(cycle_t1<=0.0 || ChannelStep<=0.0)
+   if(cycle_t1<=0.0 || CTN_ChannelStepPrice()<=0.0)
    {
       EnterRecovery("в checkpoint отсутствуют корректные координаты T1");
       return false;
    }
 
-   upper_boundary=CTN_NormalizePrice(_Symbol,cycle_t1+ChannelStep);
-   lower_boundary=CTN_NormalizePrice(_Symbol,cycle_t1-ChannelStep);
+   upper_boundary=CTN_NormalizePrice(_Symbol,cycle_t1+CTN_ChannelStepPrice());
+   lower_boundary=CTN_NormalizePrice(_Symbol,cycle_t1-CTN_ChannelStepPrice());
    double buy_lots=CTN_NormalizeVolume(_Symbol,InitialBuyLots);
    double sell_lots=CTN_NormalizeVolume(_Symbol,InitialSellLots);
    double small_lots=CTN_NormalizeVolume(_Symbol,ContinuationLots);
@@ -1409,9 +1417,9 @@ bool BuildT1()
       return false;
    }
    cycle_t1=CTN_NormalizePrice(_Symbol,(tick.ask+tick.bid)*0.5);
-   upper_boundary=CTN_NormalizePrice(_Symbol,cycle_t1+ChannelStep);
-   lower_boundary=CTN_NormalizePrice(_Symbol,cycle_t1-ChannelStep);
-   if(ChannelStep<=0.0 || upper_boundary<=tick.ask || lower_boundary>=tick.bid)
+   upper_boundary=CTN_NormalizePrice(_Symbol,cycle_t1+CTN_ChannelStepPrice());
+   lower_boundary=CTN_NormalizePrice(_Symbol,cycle_t1-CTN_ChannelStepPrice());
+   if(CTN_ChannelStepPrice()<=0.0 || upper_boundary<=tick.ask || lower_boundary>=tick.bid)
    {
       Print("T1 запрещена: A должно быть положительным, обе границы должны быть за рынком.");
       return false;
@@ -1922,7 +1930,7 @@ void PrepareT3()
 
    double t2=(first_boundary==BOUNDARY_UP ? upper_boundary : lower_boundary);
    double reversal=0.0,continuation=0.0;
-   if(!CTN_CalculateT3Candidates(cycle_t1,t2,ChannelStep,reversal,continuation))
+   if(!CTN_CalculateT3Candidates(cycle_t1,t2,CTN_ChannelStepPrice(),reversal,continuation))
    {
       EnterRecovery("не удалось рассчитать кандидаты T3");
       return;
@@ -2569,7 +2577,7 @@ bool CTN_ValidatePersistedStateFields()
    double tick_size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
    if(tick_size<=0.0) tick_size=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
    double price_tolerance=(tick_size>0.0 ? tick_size*0.25 : 0.0000001);
-   if(MathAbs((upper_boundary-lower_boundary)-2.0*ChannelStep)>price_tolerance)
+   if(MathAbs((upper_boundary-lower_boundary)-2.0*CTN_ChannelStepPrice())>price_tolerance)
       return false;
 
    if(cycle_state==CYCLE_T1_ACTIVE && first_boundary!=BOUNDARY_NONE)
@@ -2590,7 +2598,7 @@ bool CTN_ValidatePersistedStateFields()
          !MathIsValidNumber(previous_point) ||
          !MathIsValidNumber(latest_point) ||
          !MathIsValidNumber(target_point) ||
-         MathAbs(MathAbs(target_point-previous_point)-ChannelStep)>price_tolerance)
+         MathAbs(MathAbs(target_point-previous_point)-CTN_ChannelStepPrice())>price_tolerance)
          return false;
    }
 
@@ -2600,7 +2608,7 @@ bool CTN_ValidatePersistedStateFields()
          !MathIsValidNumber(previous_point) ||
          !MathIsValidNumber(latest_point) ||
          !MathIsValidNumber(target_point) ||
-         MathAbs(MathAbs(target_point-latest_point)-ChannelStep)>price_tolerance)
+         MathAbs(MathAbs(target_point-latest_point)-CTN_ChannelStepPrice())>price_tolerance)
          return false;
    }
 
@@ -3017,8 +3025,8 @@ int OnInit()
    }
    // Не допускаем молчаливого выбора ветви CONTINUATION при некорректном
    // числовом значении enum, переданном через set-файл/параметры терминала.
-   if(ChannelStep<=0.0 ||
-      !CTN_IsStepAlignedToTick(_Symbol,ChannelStep) ||
+   if(CTN_ChannelStepPrice()<=0.0 ||
+      !CTN_IsStepAlignedToTick(_Symbol,CTN_ChannelStepPrice()) ||
       CTN_NormalizeVolume(_Symbol,InitialBuyLots)<=0.0 ||
       CTN_NormalizeVolume(_Symbol,InitialSellLots)<=0.0 ||
       CTN_NormalizeVolume(_Symbol,ContinuationLots)<=0.0 ||
@@ -3222,10 +3230,10 @@ int OnInit()
       g_checkpoint_loaded=true;
       g_checkpoint_registry_unsealed=true;
       g_checkpoint_registry_mismatch=true;
-      if(cycle_t1>0.0 && ChannelStep>0.0)
+      if(cycle_t1>0.0 && CTN_ChannelStepPrice()>0.0)
       {
-         upper_boundary=CTN_NormalizePrice(_Symbol,cycle_t1+ChannelStep);
-         lower_boundary=CTN_NormalizePrice(_Symbol,cycle_t1-ChannelStep);
+         upper_boundary=CTN_NormalizePrice(_Symbol,cycle_t1+CTN_ChannelStepPrice());
+         lower_boundary=CTN_NormalizePrice(_Symbol,cycle_t1-CTN_ChannelStepPrice());
       }
       Print("High-level состояние цикла восстановлено из CTN_Recovery_State; требуется полная сверка брокерских реестров.");
    }
