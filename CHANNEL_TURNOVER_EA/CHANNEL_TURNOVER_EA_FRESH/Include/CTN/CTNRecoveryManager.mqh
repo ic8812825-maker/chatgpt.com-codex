@@ -415,7 +415,10 @@ bool CTN_RecoveryCloseoutReadResult(const ulong cycle_id,const ulong position_id
          continue;
 
       string parts[];
-      if(StringSplit(fields[9],StringGetCharacter("|",0),parts)!=11)
+      int parts_count=StringSplit(fields[9],StringGetCharacter("|",0),parts);
+      // V1 legacy: 10 полей без request_id. Новая запись: 11 полей.
+      // Старые подтверждённые результаты сохраняют читаемость после обновления.
+      if(parts_count!=10 && parts_count!=11)
       { ok=false; break; }
       if(parts[0]!="X" || parts[1]!=expected_position) continue;
       matches++;
@@ -424,13 +427,17 @@ bool CTN_RecoveryCloseoutReadResult(const ulong cycle_id,const ulong position_id
       int attempted_value=(int)StringToInteger(parts[3]);
       int request_ok_value=(int)StringToInteger(parts[4]);
       long parsed_retcode=StringToInteger(parts[5]);
-      long parsed_request_id=StringToInteger(parts[6]);
-      long parsed_order=StringToInteger(parts[7]);
-      long parsed_deal=StringToInteger(parts[8]);
+      long parsed_request_id=(parts_count==11 ? StringToInteger(parts[6]) : 0);
+      int order_index=(parts_count==11 ? 7 : 6);
+      int deal_index=order_index+1;
+      int result_index=deal_index+1;
+      int remaining_index=result_index+1;
+      long parsed_order=StringToInteger(parts[order_index]);
+      long parsed_deal=StringToInteger(parts[deal_index]);
       long parsed_state=StringToInteger(fields[6]);
       double parsed_before=StringToDouble(parts[2]);
-      double parsed_result=StringToDouble(parts[9]);
-      double parsed_remaining=StringToDouble(parts[10]);
+      double parsed_result=StringToDouble(parts[result_index]);
+      double parsed_remaining=StringToDouble(parts[remaining_index]);
       if((attempted_value!=0 && attempted_value!=1) ||
          (request_ok_value!=0 && request_ok_value!=1) ||
          parsed_retcode<0 || parsed_request_id<0 || parsed_order<0 || parsed_deal<0 ||
@@ -439,12 +446,12 @@ bool CTN_RecoveryCloseoutReadResult(const ulong cycle_id,const ulong position_id
          !MathIsValidNumber(parsed_result) || parsed_result<0.0 ||
          !MathIsValidNumber(parsed_remaining) || parsed_remaining<0.0 ||
          DoubleToString(parsed_before,8)!=parts[2] ||
-         DoubleToString(parsed_result,8)!=parts[9] ||
-         DoubleToString(parsed_remaining,8)!=parts[10] ||
+         DoubleToString(parsed_result,8)!=parts[result_index] ||
+         DoubleToString(parsed_remaining,8)!=parts[remaining_index] ||
          StringFormat("%u",(uint)parsed_retcode)!=parts[5] ||
-         StringFormat("%u",(uint)parsed_request_id)!=parts[6] ||
-         StringFormat("%I64u",(ulong)parsed_order)!=parts[7] ||
-         StringFormat("%I64u",(ulong)parsed_deal)!=parts[8] ||
+         (parts_count==11 && StringFormat("%u",(uint)parsed_request_id)!=parts[6]) ||
+         StringFormat("%I64u",(ulong)parsed_order)!=parts[order_index] ||
+         StringFormat("%I64u",(ulong)parsed_deal)!=parts[deal_index] ||
          IntegerToString((int)parsed_state)!=fields[6] ||
          fields[8]!=IntegerToString((int)parsed_retcode))
       { ok=false; break; }
