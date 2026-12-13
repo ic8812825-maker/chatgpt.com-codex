@@ -14,7 +14,7 @@ string CTN_PointBigTag(const int generation)
    return StringFormat("CTN:G%d:POINT:BIG",generation);
 }
 
-bool CTN_CancelNewPointOrder(CTrade &trade,const ulong ticket)
+bool CTN_CancelNewPointOrder(CTrade &trade_context,const ulong ticket)
 {
    if(!CTN_RealTradingAllowed()) return false;
    if(ticket==0) return false;
@@ -31,7 +31,7 @@ bool CTN_CancelNewPointOrder(CTrade &trade,const ulong ticket)
          OrderGetDouble(ORDER_PRICE_OPEN),tick))
       return false;
 
-   if(!trade.OrderDelete(ticket) || trade.ResultRetcode()!=TRADE_RETCODE_DONE)
+   if(!trade_context.OrderDelete(ticket) || trade_context.ResultRetcode()!=TRADE_RETCODE_DONE)
       return false;
 
    return (!CTN_OrderIsActive(ticket) &&
@@ -39,22 +39,22 @@ bool CTN_CancelNewPointOrder(CTrade &trade,const ulong ticket)
            !CTN_OrderHasAnyFill(ticket));
 }
 
-bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
+bool CTN_PlaceNextPointPair(CTrade &trade_context,const string symbol,
                             const ulong magic,const int next_generation,
-                            const double current_point,const double target_point,
+                            const double current_point,const double planned_target_point,
                             const double small_lots,const double big_lots,
                             const bool intents_checkpointed)
 {
    if(!CTN_RealTradingAllowed()) return false;
-   if(next_generation<3 || MathAbs(target_point-current_point)<=0.0 ||
+   if(next_generation<3 || MathAbs(planned_target_point-current_point)<=0.0 ||
       small_lots<=0.0 || big_lots<=0.0) return false;
 
    MqlTick tick;
    if(!SymbolInfoTick(symbol,tick) || tick.ask<=0.0 || tick.bid<=0.0)
       return false;
 
-   double price=CTN_NormalizePrice(symbol,target_point);
-   bool upward=(target_point>current_point);
+   double price=CTN_NormalizePrice(symbol,planned_target_point);
+   bool upward=(planned_target_point>current_point);
    ENUM_ORDER_TYPE small_type=(upward ? ORDER_TYPE_BUY_STOP : ORDER_TYPE_SELL_STOP);
    ENUM_ORDER_TYPE big_type=(upward ? ORDER_TYPE_SELL_LIMIT : ORDER_TYPE_BUY_LIMIT);
    if(!CTN_TradeEnvironmentAllowed() ||
@@ -140,15 +140,15 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
          return false;
       bool ok=false;
       if(small_type==ORDER_TYPE_BUY_STOP)
-         ok=trade.BuyStop(small_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,small_tag);
+         ok=trade_context.BuyStop(small_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,small_tag);
       else
-         ok=trade.SellStop(small_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,small_tag);
-      if(!ok || !CTN_TradeResultAccepted(trade) || trade.ResultOrder()==0)
+         ok=trade_context.SellStop(small_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,small_tag);
+      if(!ok || !CTN_TradeResultAccepted(trade_context) || trade_context.ResultOrder()==0)
       {
          CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_RESULT_UNKNOWN);
          return false;
       }
-      small_ticket=trade.ResultOrder();
+      small_ticket=trade_context.ResultOrder();
       if(!CTN_StoreOrderTicket(magic,symbol,small_tag,small_ticket) ||
          !CTN_IdentityBindOrderTicket(magic,symbol,next_generation,1,small_tag,small_ticket) ||
          !CTN_OrderMatchesPlan(small_ticket,symbol,magic,small_type,price,small_lots))
@@ -216,15 +216,15 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
          return false;
       bool ok=false;
       if(big_type==ORDER_TYPE_SELL_LIMIT)
-         ok=trade.SellLimit(big_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,big_tag);
+         ok=trade_context.SellLimit(big_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,big_tag);
       else
-         ok=trade.BuyLimit(big_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,big_tag);
-      if(!ok || !CTN_TradeResultAccepted(trade) || trade.ResultOrder()==0)
+         ok=trade_context.BuyLimit(big_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,big_tag);
+      if(!ok || !CTN_TradeResultAccepted(trade_context) || trade_context.ResultOrder()==0)
       {
          CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_RESULT_UNKNOWN);
          return false;
       }
-      big_ticket=trade.ResultOrder();
+      big_ticket=trade_context.ResultOrder();
       if(!CTN_StoreOrderTicket(magic,symbol,big_tag,big_ticket) ||
          !CTN_IdentityBindOrderTicket(magic,symbol,next_generation,2,big_tag,big_ticket) ||
          !CTN_OrderMatchesPlan(big_ticket,symbol,magic,big_type,price,big_lots))
