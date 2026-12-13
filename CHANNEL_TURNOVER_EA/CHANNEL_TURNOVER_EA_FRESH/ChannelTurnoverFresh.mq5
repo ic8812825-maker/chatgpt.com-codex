@@ -3487,7 +3487,7 @@ bool CTN_RecoveryVerifyCloseoutBrokerResult(const ulong position_id,
 
    if(!HistorySelect(0,TimeCurrent()))
    {
-      CTN_MarkHistoryAccessUncertain();
+      g_ctn_history_access_uncertain=true;
       return false;
    }
    if(!HistoryOrderSelect(result_order)) return false;
@@ -3648,7 +3648,7 @@ bool CTN_ReconcileCloseoutIntentsInRecovery()
       unresolved=true;
    }
    if(unresolved)
-      Print("RECOVERY: обнаружен X INTENT с открытым остатком; требуется однозначная сверка запроса брокера. Автоматическое повторное закрытие запрещено.");
+      Print("RECOVERY: остались незавершённые или не полностью доказанные X INTENT. Автоматическое повторное закрытие запрещено.");
    return true;
 }
 
