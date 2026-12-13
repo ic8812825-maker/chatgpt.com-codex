@@ -182,6 +182,8 @@ bool CTN_RecoveryCloseoutAttemptReadLatestDetailed(
    int handle=FileOpen(g_ctn_recovery_log_file,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
    if(handle==INVALID_HANDLE) return false;
    bool ok=true;
+   double volume_step=SymbolInfoDouble(g_ctn_recovery_symbol,SYMBOL_VOLUME_STEP);
+   double volume_tolerance=(volume_step>0.0 ? volume_step*0.25 : 1.0e-8);
    string login=StringFormat("%I64d",AccountInfoInteger(ACCOUNT_LOGIN));
    string magic=StringFormat("%I64u",g_ctn_recovery_magic);
    string cycle=StringFormat("%I64u",cycle_id);
@@ -255,7 +257,7 @@ bool CTN_RecoveryCloseoutAttemptReadLatestDetailed(
              (ulong)parsed_deal!=deal_ticket ||
              (uint)parsed_retcode!=retcode ||
              MathAbs(parsed_executed-executed_volume)>1.0e-8 ||
-             MathAbs(parsed_remaining-remaining_volume)>1.0e-8))
+             MathAbs(parsed_remaining-remaining_volume)>volume_tolerance))
          { ok=false; break; }
          if(phase=="RECONCILED" || parsed_baseline!=baseline)
          { ok=false; break; }
