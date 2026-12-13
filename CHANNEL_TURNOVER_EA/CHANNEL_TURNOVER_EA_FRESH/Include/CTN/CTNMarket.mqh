@@ -12,6 +12,73 @@ bool CTN_RealTradingAllowed()
 }
 
 // Общие функции работы с параметрами торгового символа.
+// Проверка минимальной дистанции от рынка для отложенных заявок.
+bool CTN_PendingPriceAllowed(const string symbol,const ENUM_ORDER_TYPE type,
+                             const double price,const MqlTick &tick,
+                             string &reason)
+{
+   reason="";
+   double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
+   long stops_level=SymbolInfoInteger(symbol,SYMBOL_TRADE_STOPS_LEVEL);
+   if(point<=0.0 || stops_level<0 || price<=0.0 ||
+      tick.ask<=0.0 || tick.bid<=0.0)
+   {
+      reason="некорректные котировка/point/stops level";
+      return false;
+   }
+   double minimum_distance=(double)stops_level*point;
+   double actual_distance=0.0;
+   if(type==ORDER_TYPE_BUY_STOP) actual_distance=price-tick.ask;
+   else if(type==ORDER_TYPE_SELL_LIMIT) actual_distance=price-tick.bid;
+   else if(type==ORDER_TYPE_SELL_STOP) actual_distance=tick.bid-price;
+   else if(type==ORDER_TYPE_BUY_LIMIT) actual_distance=tick.ask-price;
+   else
+   {
+      reason="тип не является поддерживаемой отложенной заявкой";
+      return false;
+   }
+   double tolerance=point*0.1;
+   if(actual_distance<=0.0 || actual_distance+tolerance<minimum_distance)
+   {
+      reason=StringFormat("distance=%.8f minimum=%.8f stops_level=%d points",
+                          actual_distance,minimum_distance,(int)stops_level);
+      return false;
+   }
+   return true;
+}
+
+// OrderCalcMargin оценивает маржу одного запроса. Суммирование всех новых
+// заявок даёт консервативную оценку для предварительного допуска цикла.
+bool CTN_AddOrderMargin(const string symbol,const ENUM_ORDER_TYPE type,
+                        const double volume,const double price,double &total)
+{
+   if(volume<=0.0 || price<=0.0 || !MathIsValidNumber(total) || total<0.0)
+      return false;
+   double required=0.0;
+   if(!OrderCalcMargin(type,symbol,volume,price,required) ||
+      !MathIsValidNumber(required) || required<0.0)
+      return false;
+   total+=required;
+   return MathIsValidNumber(total);
+}
+
+// Возвращает true, если цена активного pending находится в freeze zone.
+// Удаление в этой зоне не отправляется: вызывающая логика повторит попытку позже.
+bool CTN_PendingOrderInsideFreezeLevel(const string symbol,
+                                       const ENUM_ORDER_TYPE type,
+                                       const double order_price,
+                                       const MqlTick &tick)
+{
+   long freeze_level=SymbolInfoInteger(symbol,SYMBOL_TRADE_FREEZE_LEVEL);
+   double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
+   if(freeze_level<=0) return false;
+   if(point<=0.0 || order_price<=0.0 || tick.ask<=0.0 || tick.bid<=0.0)
+      return true;
+   double reference=(type==ORDER_TYPE_BUY_LIMIT || type==ORDER_TYPE_BUY_STOP ?
+                     tick.ask : tick.bid);
+   return (MathAbs(order_price-reference)<=(double)freeze_level*point);
+}
+
 bool CTN_IsHedgingAccount()
 {
    ENUM_ACCOUNT_MARGIN_MODE mode =
