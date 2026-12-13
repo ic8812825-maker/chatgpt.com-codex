@@ -3404,13 +3404,8 @@ bool CTN_CloseoutClosePosition(const ulong position_id)
       if(found)
       {
          if(phase=="CLOSED" || phase=="ALREADY_CLOSED") return true;
-         // INTENT без live-позиции и с полностью закрытой историей означает,
-         // что брокер исполнил запрос до аварии, а терминал не успел записать
-         // terminal phase. Фиксируем доказанный результат без нового запроса.
-         if(phase=="INTENT")
-            return CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",
-                                                       position_id,"CLOSED",
-                                                       (int)cycle_state,0);
+         // Одного отсутствия позиции недостаточно: broker result и все
+         // связанные closing deals подтверждает только recovery-reconcile.
          return false;
       }
       if(!CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",position_id,
