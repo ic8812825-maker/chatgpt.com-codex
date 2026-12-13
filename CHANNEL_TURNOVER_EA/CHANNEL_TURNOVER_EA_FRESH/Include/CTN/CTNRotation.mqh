@@ -134,12 +134,12 @@ bool CTN_StoreCloseIntent(const ulong magic,const string symbol,
 bool CTN_CloseIdentifierDetailed(CTrade &trade,const string symbol,
                                  const ulong magic,const ulong position_id,
                                  const int generation,const double expected_volume,
-                                 bool &request_ok,uint &retcode,
+                                 bool &request_attempted,bool &request_ok,uint &retcode,
                                  ulong &result_order,ulong &result_deal,
                                  double &result_volume,double &before_volume,
                                  double &remaining_volume)
 {
-   request_ok=false; retcode=0; result_order=0; result_deal=0;
+   request_attempted=false; request_ok=false; retcode=0; result_order=0; result_deal=0;
    result_volume=0.0; before_volume=0.0; remaining_volume=0.0;
    if(position_id==0) return false;
 
@@ -165,6 +165,7 @@ bool CTN_CloseIdentifierDetailed(CTrade &trade,const string symbol,
    }
    if(!SaveState()) return false;
 
+   request_attempted=true;
    request_ok=trade.PositionClose(ticket);
    retcode=trade.ResultRetcode();
    result_order=trade.ResultOrder();
@@ -187,13 +188,13 @@ bool CTN_CloseIdentifier(CTrade &trade,const string symbol,
                          const ulong magic,const ulong position_id,
                          const int generation,const double expected_volume)
 {
-   bool request_ok=false;
+   bool request_attempted=false,request_ok=false;
    uint retcode=0;
    ulong result_order=0,result_deal=0;
    double result_volume=0.0,before_volume=0.0,remaining_volume=0.0;
    return CTN_CloseIdentifierDetailed(trade,symbol,magic,position_id,
                                       generation,expected_volume,
-                                      request_ok,retcode,result_order,result_deal,
+                                      request_attempted,request_ok,retcode,result_order,result_deal,
                                       result_volume,before_volume,remaining_volume);
 }
 
