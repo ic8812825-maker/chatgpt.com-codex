@@ -784,6 +784,15 @@ bool SendPending(const ENUM_ORDER_TYPE type,const double lots,
                  const double price,const string tag)
 {
    if(!CTN_RealTradingAllowed()) return false;
+   MqlTick current_tick;
+   string distance_reason="";
+   if(!SymbolInfoTick(_Symbol,current_tick) ||
+      !CTN_PendingPriceAllowed(_Symbol,type,price,current_tick,distance_reason))
+   {
+      PrintFormat("Отложенная заявка %s отклонена предварительной проверкой stop level: %s",
+                  tag,distance_reason);
+      return false;
+   }
    bool ok=false;
    if(type==ORDER_TYPE_BUY_STOP)
       ok=trade.BuyStop(lots,price,_Symbol,0.0,0.0,ORDER_TIME_GTC,0,tag);
@@ -1349,6 +1358,41 @@ bool BuildT1()
       Print("T1 запрещена: A должно быть положительным, обе границы должны быть за рынком.");
       return false;
    }
+
+   // До создания Cycle ID оцениваем всю конструкцию T1: 2 market + 4 pending.
+   // Сумма индивидуальных OrderCalcMargin намеренно консервативна.
+   string stop_reason="";
+   if(!CTN_PendingPriceAllowed(_Symbol,ORDER_TYPE_BUY_STOP,upper_boundary,tick,stop_reason) ||
+      !CTN_PendingPriceAllowed(_Symbol,ORDER_TYPE_SELL_LIMIT,upper_boundary,tick,stop_reason) ||
+      !CTN_PendingPriceAllowed(_Symbol,ORDER_TYPE_SELL_STOP,lower_boundary,tick,stop_reason) ||
+      !CTN_PendingPriceAllowed(_Symbol,ORDER_TYPE_BUY_LIMIT,lower_boundary,tick,stop_reason))
+   {
+      PrintFormat("T1 запрещена: граница не соответствует SYMBOL_TRADE_STOPS_LEVEL: %s",
+                  stop_reason);
+      return false;
+   }
+
+   double estimated_margin=0.0;
+   bool margin_ok=
+      CTN_AddOrderMargin(_Symbol,ORDER_TYPE_BUY,buy_lots,tick.ask,estimated_margin) &&
+      CTN_AddOrderMargin(_Symbol,ORDER_TYPE_SELL,sell_lots,tick.bid,estimated_margin) &&
+      CTN_AddOrderMargin(_Symbol,ORDER_TYPE_BUY_STOP,small_lots,upper_boundary,estimated_margin) &&
+      CTN_AddOrderMargin(_Symbol,ORDER_TYPE_SELL_LIMIT,big_lots,upper_boundary,estimated_margin) &&
+      CTN_AddOrderMargin(_Symbol,ORDER_TYPE_SELL_STOP,small_lots,lower_boundary,estimated_margin) &&
+      CTN_AddOrderMargin(_Symbol,ORDER_TYPE_BUY_LIMIT,big_lots,lower_boundary,estimated_margin);
+   double free_margin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+   if(!margin_ok || !MathIsValidNumber(free_margin) || free_margin<0.0 ||
+      estimated_margin>free_margin)
+   {
+      PrintFormat("T1 запрещена: предварительная маржа всей конструкции не подтверждена. "
+                  "estimated=%.2f free=%.2f calculation_ok=%s",
+                  estimated_margin,free_margin,(margin_ok ? "true" : "false"));
+      return false;
+   }
+   PrintFormat("T1 preflight: estimated margin=%.2f, free margin=%.2f, stops level=%d points, freeze level=%d points.",
+               estimated_margin,free_margin,
+               (int)SymbolInfoInteger(_Symbol,SYMBOL_TRADE_STOPS_LEVEL),
+               (int)SymbolInfoInteger(_Symbol,SYMBOL_TRADE_FREEZE_LEVEL));
 
    ulong cycle_sequence=0;
    string cycle_id="";
@@ -3482,6 +3526,16 @@ bool CTN_CloseoutCancelPending(const ulong ticket)
       (ulong)OrderGetInteger(ORDER_MAGIC)!=InstanceMagic())
       return false;
 
+   MqlTick current_tick;
+   if(!SymbolInfoTick(_Symbol,current_tick) ||
+      CTN_PendingOrderInsideFreezeLevel(_Symbol,
+         (ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE),
+         OrderGetDouble(ORDER_PRICE_OPEN),current_tick))
+   {
+      PrintFormat("Финальное закрытие: удаление ордера %I64u отложено из-за freeze level/некорректной котировки.",
+                  ticket);
+      return false;
+   }
    bool requested=trade.OrderDelete(ticket);
    uint retcode=trade.ResultRetcode();
    if(OrderSelect(ticket))
