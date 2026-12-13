@@ -540,7 +540,7 @@ bool CTN_RecoveryCloseoutRequestResultConfirmed(const ulong cycle_id,
          parsed_order<=0 || (ulong)parsed_order!=result_order ||
          parsed_deal<0 || (ulong)parsed_deal!=result_deal ||
          parsed_retcode<0 || (uint)parsed_retcode!=retcode ||
-         StringFormat("%u",(uint)parsed_retcode)!=parts[9] ||
+         StringFormat("%u",(uint)parsed_retcode)!=parts[request_index+7] ||
          fields[8]!=IntegerToString((int)retcode) ||
          StringFormat("%I64u",(ulong)parsed_order)!=parts[request_index+5] ||
           StringFormat("%I64u",(ulong)parsed_deal)!=parts[request_index+6] ||
