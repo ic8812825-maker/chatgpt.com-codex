@@ -2938,10 +2938,13 @@ int OnInit()
       bool snapshot_sequence_matches=(!g_ctn_recovery_snapshot.present ||
                                       (g_ctn_recovery_snapshot.valid &&
                                        g_ctn_recovery_snapshot.cycle_id==completion_sequence));
+      double realized_accumulated=0.0,realized_target=0.0;
       if(identity_numbers_valid && completion_history_valid &&
          completion_sequence>0 && snapshot_sequence_matches &&
          CTN_IdentityValidateCommittedMarker(InstanceMagic(),_Symbol,completion_sequence) &&
-         CTN_FinancialLedgerTargetReached(InstanceMagic(),_Symbol,completion_sequence) &&
+         CTN_FinancialLedgerCurrentTargetReached(InstanceMagic(),_Symbol,
+                                                  completion_sequence,
+                                                  realized_accumulated,realized_target) &&
          CTN_RecoveryEnsureFinancialCompletionRecorded(completion_sequence,
                                       (g_ctn_recovery_snapshot.present ?
                                        g_ctn_recovery_snapshot.state : (int)cycle_state)))
@@ -3187,8 +3190,10 @@ bool CTN_PreflightFinancialCloseout(ulong &position_ids[],
 {
    ArrayResize(position_ids,0);
    ArrayResize(pending_tickets,0);
-   if(!CTN_FinancialLedgerTargetReached(InstanceMagic(),_Symbol,
-                                       g_cycle_identity_sequence))
+   double realized_accumulated=0.0,realized_target=0.0;
+   if(!CTN_FinancialLedgerCurrentTargetReached(InstanceMagic(),_Symbol,
+                                                g_cycle_identity_sequence,
+                                                realized_accumulated,realized_target))
       return false;
    if(cycle_state!=CYCLE_T2_ACTIVE &&
       cycle_state!=CYCLE_T3_WAITING &&
@@ -3576,24 +3581,6 @@ void OnTick()
                                     g_cycle_identity_sequence,accumulated,target))
       {
          EnterRecovery("финансовая история цикла неоднозначна или ledger не подтверждён");
-         return;
-      }
-      if(CTN_FinancialLedgerTargetReached(InstanceMagic(),_Symbol,
-                                             g_cycle_identity_sequence))
-      {
-         if(!CTN_ProcessFinancialCloseout())
-         {
-            if(CTN_HistoryAccessUncertain())
-               g_restore_waiting_for_history=true;
-            else
-               EnterRecovery("финансовый close-out не подтверждён: отмена, закрытие или историческая сверка неоднозначны");
-            return;
-         }
-         if(!CTN_FinalizeFinancialCycle())
-         {
-            EnterRecovery("торговая пустота подтверждена, но финансовое завершение/освобождение Cycle ID не завершено");
-            return;
-         }
          return;
       }
       if(accumulated>=target)
