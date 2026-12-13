@@ -66,18 +66,6 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
       PrintFormat("Следующая точка не размещена: нарушен stop level: %s",distance_reason);
       return false;
    }
-   double pair_margin=0.0;
-   bool margin_ok=CTN_AddOrderMargin(symbol,small_type,small_lots,price,pair_margin) &&
-                  CTN_AddOrderMargin(symbol,big_type,big_lots,price,pair_margin);
-   double free_margin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
-   if(!margin_ok || !MathIsValidNumber(free_margin) || free_margin<0.0 ||
-      pair_margin>free_margin)
-   {
-      PrintFormat("Следующая точка не размещена: недостаточная/нерассчитанная маржа пары. "
-                  "estimated=%.2f free=%.2f calculation_ok=%s",
-                  pair_margin,free_margin,(margin_ok ? "true" : "false"));
-      return false;
-   }
 
    string small_tag=CTN_PointSmallTag(next_generation);
    string big_tag=CTN_PointBigTag(next_generation);
@@ -120,6 +108,12 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
          g_ctn_order_inventory_ambiguous=false;
          g_ctn_order_intent_unresolved=false;
          g_ctn_order_candidate_ambiguous=false;
+      }
+      if(!CTN_OrderMarginFitsFree(symbol,small_type,small_lots,price))
+      {
+         PrintFormat("Заявка SMALL точки %d не отправлена: маржа не рассчитана или недостаточна.",
+                     next_generation);
+         return false;
       }
       if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SENT))
          return false;
@@ -176,6 +170,12 @@ bool CTN_PlaceNextPointPair(CTrade &trade,const string symbol,
          g_ctn_order_inventory_ambiguous=false;
          g_ctn_order_intent_unresolved=false;
          g_ctn_order_candidate_ambiguous=false;
+      }
+      if(!CTN_OrderMarginFitsFree(symbol,big_type,big_lots,price))
+      {
+         PrintFormat("Заявка BIG точки %d не отправлена: маржа не рассчитана или недостаточна.",
+                     next_generation);
+         return false;
       }
       if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SENT))
          return false;
