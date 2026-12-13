@@ -3715,21 +3715,33 @@ bool CTN_ReconcileCloseoutIntentsInRecovery()
          return false;
       if(!found || (phase!="INTENT" && phase!="PARTIAL_CONFIRMED")) continue;
 
+      // Durable attempt journal is the primary recovery source. The volatile
+      // callback registration is deliberately not required: it may race with
+      // TRADE_TRANSACTION_REQUEST delivery or be lost across terminal restart.
+      ulong attempt_id=0,attempt_order=0,attempt_deal=0;
+      string attempt_phase="";
       double before_volume=0.0,result_volume=0.0,recorded_remaining=0.0;
-      bool request_attempted=false,request_ok=false,result_found=false;
-      uint result_retcode=0,result_request_id=0;
-      ulong result_order=0,result_deal=0;
+      uint result_request_id=0,result_retcode=0;
       int result_state=0;
-      if(!CTN_RecoveryCloseoutReadResult(g_cycle_identity_sequence,position_ids[i],
-                                         before_volume,request_attempted,request_ok,
-                                         result_retcode,result_request_id,result_order,result_deal,
-                                         result_volume,recorded_remaining,
-                                         result_state,result_found))
+      bool attempt_found=false;
+      if(!CTN_RecoveryCloseoutAttemptReadLatestDetailed(
+            g_cycle_identity_sequence,position_ids[i],attempt_id,attempt_phase,
+            before_volume,result_request_id,attempt_order,attempt_deal,
+            result_retcode,result_volume,recorded_remaining,result_state,
+            attempt_found))
          return false;
-      // Без durable ответа с фактом отправки и broker order ticket нельзя
-      // приписывать закрывающие сделки старому X INTENT.
-      if(!result_found || !request_attempted || result_order==0 ||
-         result_volume<=0.0)
+
+      // INTENT without RESULT is the crash window around the broker request.
+      // Never infer its outcome and never resend the close request.
+      if(!attempt_found || attempt_phase=="INTENT")
+      {
+         unresolved=true;
+         continue;
+      }
+      if((attempt_phase!="RESULT" && attempt_phase!="RECONCILED") ||
+         result_request_id==0 || attempt_order==0 || result_volume<=0.0 ||
+         before_volume<=0.0 ||
+         MathAbs((before_volume-result_volume)-recorded_remaining)>tolerance)
       {
          unresolved=true;
          continue;
@@ -3757,18 +3769,21 @@ bool CTN_ReconcileCloseoutIntentsInRecovery()
       else if(remaining>tolerance)
          return false;
 
+      // If the request callback was durably logged, it must agree with the
+      // attempt tuple. Absence is acceptable because RESULT already contains
+      // request/order/deal correlation; malformed or conflicting evidence is not.
       bool request_callback_found=false;
       if(!CTN_RecoveryCloseoutRequestResultConfirmed(
-            g_cycle_identity_sequence,position_ids[i],1,result_request_id,
-            result_order,result_deal,result_retcode,result_volume,
-            request_callback_found) || !request_callback_found)
+            g_cycle_identity_sequence,position_ids[i],attempt_id,
+            result_request_id,attempt_order,attempt_deal,result_retcode,
+            result_volume,request_callback_found))
       {
          unresolved=true;
          continue;
       }
 
-      if(!CTN_RecoveryVerifyCloseoutBrokerResult(position_ids[i],result_order,
-                                                  result_deal,before_volume,
+      if(!CTN_RecoveryVerifyCloseoutBrokerResult(position_ids[i],attempt_order,
+                                                  attempt_deal,before_volume,
                                                   result_volume,recorded_remaining,
                                                   remaining))
       {
@@ -3776,31 +3791,61 @@ bool CTN_ReconcileCloseoutIntentsInRecovery()
          continue;
       }
 
+      // Re-read and compare the latest durable tuple before advancing phases.
+      // This also ensures a repeated RECONCILED pass is checked against current
+      // broker history rather than treated as permission to trade.
+      ulong confirm_attempt_id=0,confirm_order=0,confirm_deal=0;
+      string confirm_phase="";
+      double confirm_baseline=0.0,confirm_executed=0.0,confirm_remaining=0.0;
+      uint confirm_request_id=0,confirm_retcode=0;
+      int confirm_state=0;
+      bool confirm_found=false;
+      if(!CTN_RecoveryCloseoutAttemptReadLatestDetailed(
+            g_cycle_identity_sequence,position_ids[i],confirm_attempt_id,
+            confirm_phase,confirm_baseline,confirm_request_id,confirm_order,
+            confirm_deal,confirm_retcode,confirm_executed,confirm_remaining,
+            confirm_state,confirm_found) ||
+         !confirm_found || confirm_attempt_id!=attempt_id ||
+         confirm_phase!=attempt_phase || confirm_request_id!=result_request_id ||
+         confirm_order!=attempt_order || confirm_deal!=attempt_deal ||
+         confirm_retcode!=result_retcode ||
+         MathAbs(confirm_baseline-before_volume)>1.0e-8 ||
+         MathAbs(confirm_executed-result_volume)>1.0e-8 ||
+         MathAbs(confirm_remaining-recorded_remaining)>1.0e-8)
+         return false;
+
+      if(attempt_phase=="RESULT" &&
+         !CTN_RecoveryCloseoutWriteAttemptEvent(
+            g_cycle_identity_sequence,position_ids[i],attempt_id,"RECONCILED",
+            before_volume,result_request_id,attempt_order,attempt_deal,
+            result_retcode,result_volume,remaining,result_state))
+         return false;
+
       if(live_ticket==0)
       {
          if(!CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",
                                                  position_ids[i],"CLOSED",
                                                  result_state,result_retcode))
             return false;
-         PrintFormat("RECOVERY: X INTENT для POSITION_IDENTIFIER=%I64u подтверждён broker order=%I64u и закрывающими deals; повторный запрос не отправлялся.",
-                     position_ids[i],result_order);
+         PrintFormat("RECOVERY: попытка %I64u для POSITION_IDENTIFIER=%I64u подтверждена broker order=%I64u и closing deals; повторный запрос не отправлялся.",
+                     attempt_id,position_ids[i],attempt_order);
          continue;
       }
 
-      // Частичное исполнение доказано конкретным terminal order и всеми его
-      // closing deals. Оно фиксируется как terminal для этой попытки, но
-      // автоматическая следующая попытка закрытия здесь запрещена.
+      // A partial execution is reconciled, but a new attempt is intentionally
+      // not launched here. It requires a separate, explicitly implemented
+      // continuation protocol after this recovery stage is validated.
       if(recorded_remaining<=tolerance) return false;
       if(!CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",
                                               position_ids[i],"PARTIAL_CONFIRMED",
                                               result_state,result_retcode))
          return false;
-      PrintFormat("RECOVERY: частичное закрытие подтверждено: position_id=%I64u order=%I64u исполнено=%.8f остаток=%.8f. Новая попытка автоматически не отправляется.",
-                  position_ids[i],result_order,result_volume,recorded_remaining);
+      PrintFormat("RECOVERY: попытка %I64u частично подтверждена: position_id=%I64u order=%I64u исполнено=%.8f остаток=%.8f. Новая попытка автоматически не отправляется.",
+                  attempt_id,position_ids[i],attempt_order,result_volume,remaining);
       unresolved=true;
    }
    if(unresolved)
-      Print("RECOVERY: остались незавершённые или не полностью доказанные X INTENT. Автоматическое повторное закрытие запрещено.");
+      Print("RECOVERY: остались незавершённые или не полностью доказанные попытки close-out. Автоматическое повторное закрытие запрещено.");
    return true;
 }
 
