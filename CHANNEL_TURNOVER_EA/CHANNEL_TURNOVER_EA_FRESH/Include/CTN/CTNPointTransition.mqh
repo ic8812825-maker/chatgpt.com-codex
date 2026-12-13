@@ -1,6 +1,13 @@
 #ifndef CTN_POINT_TRANSITION_MQH
 #define CTN_POINT_TRANSITION_MQH
 
+#include "CTNMarket.mqh"
+#include "CTNInventory.mqh"
+#include "CTNIdentity.mqh"
+#include "CTNPositionBook.mqh"
+#include "CTNPointExecution.mqh"
+#include "CTNRotation.mqh"
+
 // Координатор завершения одной точки T4+.
 // Вызывается после исполнения обеих заявок пары; направление и target-point
 // выбираются внешним планировщиком, здесь они не переопределяются.
