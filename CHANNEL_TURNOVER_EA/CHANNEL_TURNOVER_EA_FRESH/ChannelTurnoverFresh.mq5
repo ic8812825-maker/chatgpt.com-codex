@@ -33,7 +33,7 @@ input uint   DeviationPoints     = 20;
 double CTN_ChannelStepPrice()
 {
    double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
-   if(point<=0.0 || CTN_ChannelStepPrice()<=0.0) return 0.0;
+   if(point<=0.0 || ChannelStep<=0.0) return 0.0;
    return ChannelStep*point;
 }
 
