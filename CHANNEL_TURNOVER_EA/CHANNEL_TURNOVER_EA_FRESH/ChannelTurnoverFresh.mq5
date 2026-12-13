@@ -3402,7 +3402,17 @@ bool CTN_CloseoutClosePosition(const ulong position_id)
    {
       if(remaining>tolerance) return false;
       if(found)
-         return (phase=="CLOSED" || phase=="ALREADY_CLOSED");
+      {
+         if(phase=="CLOSED" || phase=="ALREADY_CLOSED") return true;
+         // INTENT без live-позиции и с полностью закрытой историей означает,
+         // что брокер исполнил запрос до аварии, а терминал не успел записать
+         // terminal phase. Фиксируем доказанный результат без нового запроса.
+         if(phase=="INTENT")
+            return CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",
+                                                       position_id,"CLOSED",
+                                                       (int)cycle_state,0);
+         return false;
+      }
       if(!CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",position_id,
                                               "INTENT",(int)cycle_state,0))
          return false;
@@ -3410,7 +3420,11 @@ bool CTN_CloseoutClosePosition(const ulong position_id)
                                                  "ALREADY_CLOSED",(int)cycle_state,0);
    }
 
-   if(found && phase!="INTENT") return false;
+   // Существующий INTENT означает, что исход запроса мог быть частичным или
+   // неопределённым. Даже если остаток позиции виден, повторно закрывать его
+   // автоматически нельзя: baseline объёма на момент INTENT не сохранён.
+   // Оставляем позицию и цикл в RECOVERY для однозначной сверки.
+   if(found) return false;
    if(!PositionSelectByTicket(ticket) ||
       PositionGetString(POSITION_SYMBOL)!=_Symbol ||
       (ulong)PositionGetInteger(POSITION_MAGIC)!=InstanceMagic() ||
@@ -3418,8 +3432,7 @@ bool CTN_CloseoutClosePosition(const ulong position_id)
       MathAbs(PositionGetDouble(POSITION_VOLUME)-remaining)>tolerance)
       return false;
 
-   if(!found &&
-      !CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",position_id,
+   if(!CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",position_id,
                                            "INTENT",(int)cycle_state,0))
       return false;
 
