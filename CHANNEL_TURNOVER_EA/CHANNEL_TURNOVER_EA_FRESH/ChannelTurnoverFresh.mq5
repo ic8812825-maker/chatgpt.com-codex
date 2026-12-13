@@ -3294,11 +3294,21 @@ bool CTN_PreflightFinancialCloseout(ulong &position_ids[],
    if(first_boundary!=BOUNDARY_UP && first_boundary!=BOUNDARY_DOWN)
       return false;
 
+   // При финансовом close-out учитываем также fills незавершённой пары.
+   // Их POSITION_IDENTIFIER ещё может не иметь role-binding и, следовательно,
+   // не попасть в CTN.PX. Источник полного набора здесь — история текущего
+   // Cycle ID от зафиксированного cycle_start; ниже каждый fill будет сверен
+   // с ticket соответствующего ордера через CTN_ValidateCyclePointOrderInventory.
+   CTN_FINANCIAL_STATE closeout_financial_state;
+   if(!CTN_FinancialReadState(InstanceMagic(),_Symbol,
+                              g_cycle_identity_sequence,closeout_financial_state))
+      return false;
    ulong opening_orders[];
    int position_count=0;
-   if(!CTN_CollectCyclePositionInventoryExact(_Symbol,InstanceMagic(),
-                                               position_ids,opening_orders,
-                                               position_count))
+   if(!CTN_CollectCyclePositionInventory(_Symbol,InstanceMagic(),
+                                          closeout_financial_state.cycle_start,
+                                          position_ids,opening_orders,
+                                          position_count))
       return false;
    if(position_count<=0 ||
       !CTN_ValidateCyclePositionRoleBindings(position_ids,position_count))
