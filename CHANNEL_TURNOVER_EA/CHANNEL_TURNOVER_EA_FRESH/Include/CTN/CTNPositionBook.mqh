@@ -649,6 +649,7 @@ bool CTN_PositionIdentifierDealVolumes(const string symbol,const ulong magic,
       return false;
    }
 
+   bool history_valid=true;
    int entry_count=0;
    for(int i=0;i<HistoryDealsTotal();i++)
    {
@@ -656,38 +657,58 @@ bool CTN_PositionIdentifierDealVolumes(const string symbol,const ulong magic,
       if(deal==0)
       {
          g_ctn_history_access_uncertain=true;
-         return false;
+         history_valid=false;
+         break;
       }
       if((ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID)!=position_id ||
          HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol ||
          (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic)
-         return false;
+      {
+         history_valid=false;
+         break;
+      }
 
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      double volume=HistoryDealGetDouble(deal,DEAL_VOLUME);
+      if(!MathIsValidNumber(volume) || volume<=0.0)
+      {
+         history_valid=false;
+         break;
+      }
       if(entry==DEAL_ENTRY_INOUT)
       {
          g_ctn_order_inventory_ambiguous=true;
          g_ctn_order_candidate_ambiguous=true;
-         return false;
+         history_valid=false;
+         break;
       }
       if(entry==DEAL_ENTRY_IN)
       {
-         entry_volume+=HistoryDealGetDouble(deal,DEAL_VOLUME);
+         entry_volume+=volume;
          entry_count++;
       }
       else if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY)
-         exit_volume+=HistoryDealGetDouble(deal,DEAL_VOLUME);
+         exit_volume+=volume;
+      else
+      {
+         history_valid=false;
+         break;
+      }
    }
+
+   // HistorySelectByPosition меняет глобальную выборку истории. Восстанавливаем
+   // полную выборку даже при противоречивой записи, чтобы следующие проверки
+   // не работали случайно только с одной позицией.
+   bool selection_restored=HistorySelect(0,TimeCurrent());
+   if(!selection_restored)
+      g_ctn_history_access_uncertain=true;
+   if(!history_valid || !selection_restored)
+      return false;
+
    if(entry_count<=0 || entry_volume<=0.0 ||
       !MathIsValidNumber(entry_volume) || !MathIsValidNumber(exit_volume) ||
       exit_volume>entry_volume+1.0e-8)
       return false;
-
-   if(!HistorySelect(0,TimeCurrent()))
-   {
-      g_ctn_history_access_uncertain=true;
-      return false;
-   }
    return true;
 }
 

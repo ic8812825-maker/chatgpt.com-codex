@@ -3392,7 +3392,19 @@ bool CTN_PreflightFinancialCloseout(ulong &position_ids[],
 bool CTN_CloseoutCancelPending(const ulong ticket)
 {
    if(ticket==0) return false;
-   if(!OrderSelect(ticket)) return true;
+
+   // Отсутствие в активной книге не доказывает отмену: ордер мог исполниться.
+   // Принимаем только явное историческое состояние CANCELED.
+   if(!OrderSelect(ticket))
+   {
+      if(!HistoryOrderSelect(ticket))
+      {
+         g_ctn_history_access_uncertain=true;
+         return false;
+      }
+      ENUM_ORDER_STATE state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(ticket,ORDER_STATE);
+      return (state==ORDER_STATE_CANCELED);
+   }
 
    if(OrderGetString(ORDER_SYMBOL)!=_Symbol ||
       (ulong)OrderGetInteger(ORDER_MAGIC)!=InstanceMagic())
@@ -3405,6 +3417,23 @@ bool CTN_CloseoutCancelPending(const ulong ticket)
       PrintFormat("Финальное закрытие: отложенный ордер %I64u ещё активен; "
                   "OrderDelete=%s, retcode=%u. Повтор будет на следующем тике.",
                   ticket,(requested ? "true" : "false"),retcode);
+      return false;
+   }
+
+   // После запроса проверяем именно результат CANCELED. FILLED означает,
+   // что заявка успела исполниться; следующая сверка должна включить позицию.
+   if(!HistoryOrderSelect(ticket))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
+   ENUM_ORDER_STATE final_state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(ticket,ORDER_STATE);
+   if(final_state!=ORDER_STATE_CANCELED)
+   {
+      PrintFormat("Финальное закрытие: ордер %I64u исчез из активной книги, "
+                  "но историческое состояние не CANCELED (state=%d); "
+                  "успех не подтверждён, повторная сверка будет на следующем тике.",
+                  ticket,(int)final_state);
       return false;
    }
    return true;
