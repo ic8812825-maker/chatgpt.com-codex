@@ -2999,12 +2999,15 @@ int OnInit()
                                       (g_ctn_recovery_snapshot.valid &&
                                        g_ctn_recovery_snapshot.cycle_id==completion_sequence));
       double realized_accumulated=0.0,realized_target=0.0;
+      bool financial_history_valid=CTN_FinancialLedgerRefresh(
+         InstanceMagic(),_Symbol,completion_sequence,
+         realized_accumulated,realized_target);
+      bool target_was_reached=CTN_FinancialLedgerTargetReached(
+         InstanceMagic(),_Symbol,completion_sequence);
       if(identity_numbers_valid && completion_history_valid &&
          completion_sequence>0 && snapshot_sequence_matches &&
          CTN_IdentityValidateCommittedMarker(InstanceMagic(),_Symbol,completion_sequence) &&
-         CTN_FinancialLedgerCurrentTargetReached(InstanceMagic(),_Symbol,
-                                                  completion_sequence,
-                                                  realized_accumulated,realized_target) &&
+         financial_history_valid && target_was_reached &&
          CTN_RecoveryEnsureFinancialCompletionRecorded(completion_sequence,
                                       (g_ctn_recovery_snapshot.present ?
                                        g_ctn_recovery_snapshot.state : (int)cycle_state)))
