@@ -767,6 +767,13 @@ bool SendMarket(const ENUM_ORDER_TYPE type,const double lots,const string tag)
       PrintFormat("Рыночная операция %s отклонена: торговля запрещена терминалом/аккаунтом или режимом символа.",tag);
       return false;
    }
+   if(!CTN_VolumeLimitFits(_Symbol,
+      (type==ORDER_TYPE_BUY ? lots : 0.0),
+      (type==ORDER_TYPE_SELL ? lots : 0.0)))
+   {
+      PrintFormat("Рыночная операция %s отклонена: превышен SYMBOL_VOLUME_LIMIT.",tag);
+      return false;
+   }
    MqlTick current_tick;
    if(!SymbolInfoTick(_Symbol,current_tick) ||
       (type!=ORDER_TYPE_BUY && type!=ORDER_TYPE_SELL) ||
@@ -801,6 +808,13 @@ bool SendPending(const ENUM_ORDER_TYPE type,const double lots,
    if(!CTN_TradeEnvironmentAllowed() || !CTN_SymbolOrderAllowed(_Symbol,type))
    {
       PrintFormat("Отложенная заявка %s отклонена: торговля запрещена терминалом/аккаунтом или режимом символа.",tag);
+      return false;
+   }
+   if(!CTN_VolumeLimitFits(_Symbol,
+      (type==ORDER_TYPE_BUY_LIMIT || type==ORDER_TYPE_BUY_STOP ? lots : 0.0),
+      (type==ORDER_TYPE_SELL_LIMIT || type==ORDER_TYPE_SELL_STOP ? lots : 0.0)))
+   {
+      PrintFormat("Отложенная заявка %s отклонена: превышен SYMBOL_VOLUME_LIMIT.",tag);
       return false;
    }
    MqlTick current_tick;
@@ -1376,6 +1390,15 @@ bool BuildT1()
    if(buy_lots<=0.0 || sell_lots<=0.0 || small_lots<=0.0 || big_lots<=0.0)
    {
       Print("T1 запрещена: объём не соответствует шагу/минимуму/максимуму символа.");
+      return false;
+   }
+   // В обе стороны T1 создаёт по 2.70 лота: market + STOP + LIMIT.
+   // Учитываем также позиции и pending других экземпляров на этом символе.
+   if(!CTN_VolumeLimitFits(_Symbol,
+      buy_lots+small_lots+big_lots,
+      sell_lots+small_lots+big_lots))
+   {
+      Print("T1 запрещена до резервирования Cycle ID: суммарный объём превышает SYMBOL_VOLUME_LIMIT.");
       return false;
    }
 
