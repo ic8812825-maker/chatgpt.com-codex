@@ -3463,6 +3463,85 @@ bool CTN_CloseoutClosePosition(const ulong position_id)
                                               trade.ResultRetcode());
 }
 
+// Проверяет, что durable X RESULT действительно относится к закрывающему
+// ордеру этой позиции и что его исполнения полностью совпадают с ResultVolume.
+// Функция только читает историю и текущие заявки; торговых запросов не отправляет.
+bool CTN_RecoveryVerifyCloseoutBrokerResult(const ulong position_id,
+                                             const ulong result_order,
+                                             const ulong result_deal,
+                                             const double before_volume,
+                                             const double result_volume,
+                                             const double recorded_remaining,
+                                             const double current_remaining)
+{
+   if(position_id==0 || result_order==0 || result_volume<=0.0 ||
+      !MathIsValidNumber(before_volume) || before_volume<=0.0 ||
+      !MathIsValidNumber(recorded_remaining) || recorded_remaining<0.0 ||
+      !MathIsValidNumber(current_remaining) || current_remaining<0.0)
+      return false;
+   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+   if(MathAbs((before_volume-result_volume)-recorded_remaining)>tolerance ||
+      MathAbs(recorded_remaining-current_remaining)>tolerance)
+      return false;
+
+   if(!HistorySelect(0,TimeCurrent()))
+   {
+      CTN_MarkHistoryAccessUncertain();
+      return false;
+   }
+   if(!HistoryOrderSelect(result_order)) return false;
+   if(HistoryOrderGetString(result_order,ORDER_SYMBOL)!=_Symbol ||
+      (ulong)HistoryOrderGetInteger(result_order,ORDER_MAGIC)!=InstanceMagic() ||
+      (ulong)HistoryOrderGetInteger(result_order,ORDER_POSITION_ID)!=position_id)
+      return false;
+   ENUM_ORDER_TYPE order_type=(ENUM_ORDER_TYPE)HistoryOrderGetInteger(result_order,ORDER_TYPE);
+   if(order_type!=ORDER_TYPE_BUY && order_type!=ORDER_TYPE_SELL)
+      return false;
+   ENUM_ORDER_STATE order_state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(result_order,ORDER_STATE);
+   if(order_state!=ORDER_STATE_FILLED &&
+      order_state!=ORDER_STATE_PARTIAL &&
+      order_state!=ORDER_STATE_CANCELED &&
+      order_state!=ORDER_STATE_REJECTED &&
+      order_state!=ORDER_STATE_EXPIRED)
+      return false;
+
+   // Исторический terminal state не достаточен, если ticket всё ещё активен.
+   for(int i=OrdersTotal()-1;i>=0;i--)
+   {
+      ulong active_ticket=OrderGetTicket(i);
+      if(active_ticket==result_order) return false;
+   }
+
+   double order_exit_volume=0.0;
+   bool result_deal_found=(result_deal==0);
+   int matching_deals=0;
+   int total_deals=HistoryDealsTotal();
+   for(int i=0;i<total_deals;i++)
+   {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0) return false;
+      if((ulong)HistoryDealGetInteger(deal,DEAL_ORDER)!=result_order)
+         continue;
+      if(HistoryDealGetString(deal,DEAL_SYMBOL)!=_Symbol ||
+         (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=InstanceMagic() ||
+         (ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID)!=position_id)
+         return false;
+      ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY)
+         return false;
+      double volume=HistoryDealGetDouble(deal,DEAL_VOLUME);
+      if(!MathIsValidNumber(volume) || volume<=0.0) return false;
+      order_exit_volume+=volume;
+      matching_deals++;
+      if(deal==result_deal) result_deal_found=true;
+   }
+   if(matching_deals<=0 || !result_deal_found ||
+      MathAbs(order_exit_volume-result_volume)>tolerance)
+      return false;
+   return true;
+}
+
 // Read-only reconciliation для аварийного режима. Подтверждённое полное
 // закрытие после X INTENT фиксируется в журнале; открытый/частичный остаток
 // не закрывается повторно и остаётся в RECOVERY.
@@ -3494,6 +3573,26 @@ bool CTN_ReconcileCloseoutIntentsInRecovery()
          return false;
       if(!found || phase!="INTENT") continue;
 
+      double before_volume=0.0,result_volume=0.0,recorded_remaining=0.0;
+      bool request_attempted=false,request_ok=false,result_found=false;
+      uint result_retcode=0;
+      ulong result_order=0,result_deal=0;
+      int result_state=0;
+      if(!CTN_RecoveryCloseoutReadResult(g_cycle_identity_sequence,position_ids[i],
+                                         before_volume,request_attempted,request_ok,
+                                         result_retcode,result_order,result_deal,
+                                         result_volume,recorded_remaining,
+                                         result_state,result_found))
+         return false;
+      // Без durable ответа с фактом отправки и broker order ticket нельзя
+      // приписывать закрывающие сделки старому X INTENT.
+      if(!result_found || !request_attempted || result_order==0 ||
+         result_volume<=0.0)
+      {
+         unresolved=true;
+         continue;
+      }
+
       double entry_volume=0.0,exit_volume=0.0;
       if(!CTN_PositionIdentifierDealVolumes(_Symbol,InstanceMagic(),
                                             position_ids[i],
@@ -3504,28 +3603,48 @@ bool CTN_ReconcileCloseoutIntentsInRecovery()
 
       ulong live_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),
                                                             position_ids[i]);
-      if(live_ticket==0)
+      if(live_ticket!=0)
       {
-         if(remaining>tolerance) return false;
-         if(!CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",
-                                                 position_ids[i],"CLOSED",
-                                                 (int)cycle_state,0))
+         if(!PositionSelectByTicket(live_ticket) ||
+            PositionGetString(POSITION_SYMBOL)!=_Symbol ||
+            (ulong)PositionGetInteger(POSITION_MAGIC)!=InstanceMagic() ||
+            remaining<=tolerance ||
+            MathAbs(PositionGetDouble(POSITION_VOLUME)-remaining)>tolerance)
             return false;
-         PrintFormat("RECOVERY: X INTENT для POSITION_IDENTIFIER=%I64u подтверждён историей как полностью закрытый; повторный запрос не отправлялся.",
-                     position_ids[i]);
+      }
+      else if(remaining>tolerance)
+         return false;
+
+      if(!CTN_RecoveryVerifyCloseoutBrokerResult(position_ids[i],result_order,
+                                                  result_deal,before_volume,
+                                                  result_volume,recorded_remaining,
+                                                  remaining))
+      {
+         unresolved=true;
          continue;
       }
 
-      if(!PositionSelectByTicket(live_ticket) ||
-         PositionGetString(POSITION_SYMBOL)!=_Symbol ||
-         (ulong)PositionGetInteger(POSITION_MAGIC)!=InstanceMagic() ||
-         remaining<=tolerance ||
-         MathAbs(PositionGetDouble(POSITION_VOLUME)-remaining)>tolerance)
-         return false;
+      if(live_ticket==0)
+      {
+         if(!CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",
+                                                 position_ids[i],"CLOSED",
+                                                 result_state,result_retcode))
+            return false;
+         PrintFormat("RECOVERY: X INTENT для POSITION_IDENTIFIER=%I64u подтверждён broker order=%I64u и закрывающими deals; повторный запрос не отправлялся.",
+                     position_ids[i],result_order);
+         continue;
+      }
 
-      // Наличие остатка при старом INTENT не доказывает, что запрос брокера
-      // окончательно завершён. Без сохранённого request/deal correlation
-      // автоматическое закрытие остатка запрещено.
+      // Частичное исполнение доказано конкретным terminal order и всеми его
+      // closing deals. Оно фиксируется как terminal для этой попытки, но
+      // автоматическая следующая попытка закрытия здесь запрещена.
+      if(recorded_remaining<=tolerance) return false;
+      if(!CTN_RecoveryCloseoutWriteOperation(g_cycle_identity_sequence,"X",
+                                              position_ids[i],"PARTIAL_CONFIRMED",
+                                              result_state,result_retcode))
+         return false;
+      PrintFormat("RECOVERY: частичное закрытие подтверждено: position_id=%I64u order=%I64u исполнено=%.8f остаток=%.8f. Новая попытка автоматически не отправляется.",
+                  position_ids[i],result_order,result_volume,recorded_remaining);
       unresolved=true;
    }
    if(unresolved)
