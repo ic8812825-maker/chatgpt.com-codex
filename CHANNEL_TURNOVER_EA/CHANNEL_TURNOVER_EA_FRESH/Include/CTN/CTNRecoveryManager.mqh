@@ -228,7 +228,8 @@ bool CTN_RecoveryCloseoutTransitionAllowed(const string kind,
    {
       if(!found) return next_phase=="INTENT";
       if(previous_phase!="INTENT") return false;
-      return (next_phase=="CLOSED" || next_phase=="ALREADY_CLOSED");
+      return (next_phase=="CLOSED" || next_phase=="ALREADY_CLOSED" ||
+              next_phase=="PARTIAL_CONFIRMED");
    }
    return false;
 }
