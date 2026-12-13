@@ -8,7 +8,7 @@ bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magi
                                             int &position_count,const bool verify_live_inventory);
 
 // Финансовый ledger хранится в постоянном файловом sandbox: в тестере —
-// локально у агента, на графике — в CTN_StorageLocationFlag(). Terminal Global Variables
+// локально у агента, на графике — в FILE_COMMON. Terminal Global Variables
 // могут автоматически удаляться после длительного отсутствия доступа.
 // P_ACCUMULATED пересчитывается по уникальным deal ticket из истории.
 
