@@ -1,6 +1,8 @@
 #ifndef CTN_FINANCIAL_LEDGER_MQH
 #define CTN_FINANCIAL_LEDGER_MQH
 
+#include "CTNRecoveryManager.mqh"
+
 // Точный сборщик PositionBook объявлен здесь, поскольку ledger подключается раньше PositionBook.
 bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magic,
                                             ulong &position_ids[],
