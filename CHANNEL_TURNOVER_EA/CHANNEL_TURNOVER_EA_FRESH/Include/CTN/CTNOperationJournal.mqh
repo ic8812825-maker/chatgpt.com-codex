@@ -1,6 +1,8 @@
 #ifndef CTN_OPERATION_JOURNAL_MQH
 #define CTN_OPERATION_JOURNAL_MQH
 
+#include "CTNIdentity.mqh"
+
 // Журнал фиксирует локальную стадию каждой торговой операции.
 // SENT записывается и сбрасывается ДО вызова CTrade: после рестарта отсутствие
 // события при SENT считается неизвестным результатом, а не разрешением на повтор.
