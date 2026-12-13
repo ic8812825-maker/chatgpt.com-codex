@@ -73,6 +73,49 @@ ulong InstanceMagic()
 {
    return CTN_SymbolMagic(StrategyMagic,_Symbol);
 }
+void CTN_UpdateFinancialCalculationPanel()
+{
+   if(g_cycle_identity_sequence==0)
+   {
+      Comment("");
+      return;
+   }
+
+   CTN_FINANCIAL_STATE financial_state;
+   if(!CTN_FinancialReadState(InstanceMagic(),_Symbol,
+                              g_cycle_identity_sequence,financial_state) ||
+      !financial_state.loss_ready ||
+      !MathIsValidNumber(financial_state.initial_loss) ||
+      financial_state.initial_loss<=0.0)
+   {
+      Comment("ФИНАНСОВЫЙ РАСЧЁТ ЦИКЛА\nОжидание подтверждённой фиксации первоначального убытка T2.");
+      return;
+   }
+
+   double initial_loss=-MathAbs(financial_state.initial_loss);
+   double required_profit=2.0*MathAbs(financial_state.initial_loss);
+   double cycle_result=initial_loss+required_profit;
+   if(!MathIsValidNumber(required_profit) ||
+      !MathIsValidNumber(cycle_result) ||
+      required_profit<=0.0 || cycle_result<=0.0)
+   {
+      Comment("ФИНАНСОВЫЙ РАСЧЁТ ЦИКЛА\nRECOVERY: расчётные значения некорректны.");
+      return;
+   }
+
+   string currency=AccountInfoString(ACCOUNT_CURRENCY);
+   string status=(financial_state.target_reached ?
+                  "ЦЕЛЬ ДОСТИГНУТА — выполняется полное закрытие цикла" :
+                  "Цель рассчитывается по реализованному убытку T2");
+   string table="ФИНАНСОВЫЙ РАСЧЁТ ЦИКЛА #"+
+                StringFormat("%I64u",g_cycle_identity_sequence)+"\n";
+   table+="Первоначальный убыток | Необходимая прибыль | Итог цикла\n";
+   table+=DoubleToString(initial_loss,2)+" "+currency+" | +"+
+          DoubleToString(required_profit,2)+" "+currency+" | +"+
+          DoubleToString(cycle_result,2)+" "+currency+"\n";
+   table+=status;
+   Comment(table);
+}
 
 string InstanceLockKey()
 {
@@ -3839,6 +3882,7 @@ void OnTick()
                   _Symbol);
       return;
    }
+   CTN_UpdateFinancialCalculationPanel();
    if(g_restore_waiting_for_history && !CTN_ValidateRestoredTradingState()) return;
    if(g_ctn_recovery_log_failed)
    {
@@ -4015,5 +4059,6 @@ void OnDeinit(const int reason)
    CTN_RecoveryLogEvent("EA_DEINITIALIZED",g_cycle_identity_sequence,
                         (int)cycle_state,StringFormat("reason=%d",reason));
    ObjectDelete(0,CTN_ManualStartButtonName());
+   Comment("");
    ReleaseInstanceLock();
 }
