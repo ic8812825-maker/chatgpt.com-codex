@@ -213,6 +213,7 @@ bool CTN_RecoveryCloseoutAttemptReadLatestDetailed(
       long parsed_order=StringToInteger(parts[6]);
       long parsed_deal=StringToInteger(parts[7]);
       long parsed_retcode=StringToInteger(parts[8]);
+      long parsed_state=StringToInteger(fields[6]);
       double parsed_baseline=StringToDouble(parts[4]);
       double parsed_executed=StringToDouble(parts[9]);
       double parsed_remaining=StringToDouble(parts[10]);
@@ -225,6 +226,8 @@ bool CTN_RecoveryCloseoutAttemptReadLatestDetailed(
          parsed_deal<0 || StringFormat("%I64u",(ulong)parsed_deal)!=parts[7] ||
          parsed_retcode<0 || parsed_retcode>4294967295 ||
          StringFormat("%u",(uint)parsed_retcode)!=parts[8] ||
+         parsed_state<0 || parsed_state>2147483647 ||
+         IntegerToString((int)parsed_state)!=fields[6] ||
          !MathIsValidNumber(parsed_executed) || parsed_executed<0.0 ||
          DoubleToString(parsed_executed,8)!=parts[9] ||
          !MathIsValidNumber(parsed_remaining) || parsed_remaining<0.0 ||
@@ -246,7 +249,16 @@ bool CTN_RecoveryCloseoutAttemptReadLatestDetailed(
       {
          if(phase=="INTENT" && parts[3]!="RESULT") { ok=false; break; }
          if(phase=="RESULT" && parts[3]!="RECONCILED") { ok=false; break; }
-         if(phase=="RECONCILED" || parsed_baseline!=baseline) { ok=false; break; }
+         if(phase=="RESULT" &&
+            (parsed_request_id!=(long)request_id ||
+             (ulong)parsed_order!=order_ticket ||
+             (ulong)parsed_deal!=deal_ticket ||
+             (uint)parsed_retcode!=retcode ||
+             MathAbs(parsed_executed-executed_volume)>1.0e-8 ||
+             MathAbs(parsed_remaining-remaining_volume)>1.0e-8))
+         { ok=false; break; }
+         if(phase=="RECONCILED" || parsed_baseline!=baseline)
+         { ok=false; break; }
       }
       else if((ulong)parsed_id==attempt_id+1)
       {
