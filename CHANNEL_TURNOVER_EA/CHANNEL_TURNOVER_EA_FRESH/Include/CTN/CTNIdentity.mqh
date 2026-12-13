@@ -1,6 +1,8 @@
 #ifndef CTN_IDENTITY_MQH
 #define CTN_IDENTITY_MQH
 
+#include "CTNInventory.mqh"
+
 // Устойчивые идентификаторы T3–Tn. Счётчик хранится как целое <= 2^53-1,
 // поэтому его значение точно представимо в double. Ticket хранится десятичной
 // строкой в имени GV, а не преобразуется в double.
