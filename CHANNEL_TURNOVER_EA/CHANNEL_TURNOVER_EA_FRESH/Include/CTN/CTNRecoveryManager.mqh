@@ -1,6 +1,8 @@
 #ifndef CTN_RECOVERY_MANAGER_MQH
 #define CTN_RECOVERY_MANAGER_MQH
 
+#include "CTNIdentity.mqh"
+
 // Локальное устойчивое хранилище восстановления и append-only журнал.
 // В тестере файлы хранятся в локальной папке конкретного агента, чтобы
 // параллельные тесты не конфликтовали через общий FILE_COMMON. На графике
@@ -1265,8 +1267,8 @@ bool CTN_RecoveryBeginConfirmedCycle(const ulong magic,const string symbol,
    // подтверждения всех шести торговых объектов.
    if(!CTN_RecoveryInit(magic,symbol) ||
       !CTN_RecoverySnapshotMatches(true,cycle_id,checkpoint_sequence,state,
-                                    direction,t1,generation,previous_point,
-                                    latest_point,target_point))
+                                    direction,t1,generation,recovery_previous_point,
+                                    recovery_latest_point,recovery_target_point))
       return false;
 
    // Повторный вызов после рестарта идемпотентен только при совпадении
