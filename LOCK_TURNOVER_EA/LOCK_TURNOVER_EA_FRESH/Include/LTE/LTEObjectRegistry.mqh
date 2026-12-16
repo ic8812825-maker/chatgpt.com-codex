@@ -209,6 +209,8 @@ string LTE_ObjectRegistryPayload(const LTE_ObjectRegistryEntry &entry)
           entry.cycle_id + "\t" +
           entry.symbol + "\t" +
           (string)entry.magic + "\t" +
+          (string)entry.account_login + "\t" +
+          entry.account_server + "\t" +
           (string)entry.sequence + "\t" +
           LTE_ObjectTypeText(entry.object_type) + "\t" +
           (string)entry.object_id + "\t" +
