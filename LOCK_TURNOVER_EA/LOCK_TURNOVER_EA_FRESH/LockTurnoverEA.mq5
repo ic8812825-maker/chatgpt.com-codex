@@ -5,6 +5,7 @@
 #include "Include/LTE/LTETradeTransactionBridge.mqh"
 #include "Include/LTE/LTEGeometry.mqh"
 #include "Include/LTE/LTEPathModel.mqh"
+#include "Include/LTE/LTEAdaptiveLadder.mqh"
 #include "Include/LTE/LTETradeExecutor.mqh"
 #include "Include/LTE/LTEInitialLock.mqh"
 #include "Include/LTE/LTEInitialLockJournal.mqh"
