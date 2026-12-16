@@ -201,12 +201,8 @@ bool CTN_FinancialReadState(const ulong magic,const string symbol,
                             const ulong cycle_id,CTN_FINANCIAL_STATE &state)
 {
    string file=CTN_FinancialStateFile(magic,symbol,cycle_id);
-   if(!FileIsExist(file,CTN_StorageLocationFlag()))
-   {
-      CTN_LogDiagnostic("ERROR","FinancialLedger","ReadState","SNAPSHOT_FILE_NOT_FOUND",
-                        magic,symbol,cycle_id,0,0,0,StringFormat("file='%s'",file));
-      return false;
-   }
+   // Отсутствие файла допустимо при первом создании ledger нового цикла.
+   if(!FileIsExist(file,CTN_StorageLocationFlag())) return false;
    ResetLastError();
    int handle=FileOpen(file,FILE_READ|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle==INVALID_HANDLE)
