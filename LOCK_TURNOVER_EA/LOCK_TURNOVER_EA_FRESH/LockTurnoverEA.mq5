@@ -94,6 +94,80 @@ bool ValidateInputs()
    return true;
 }
 
+// Rebuild operation-journal outcomes from broker history after restart.
+// Ticket arrays are snapshotted before reconciliation because history selectors
+// used by the reconciliation helpers may change the terminal's current selection.
+bool LTE_ReconcileInitialLockHistory(const LTE_CycleIdentity &identity,
+                                     int &orders_checked,
+                                     string &error_message)
+{
+   orders_checked = 0;
+   error_message = "";
+   datetime history_end = TimeCurrent();
+   if(history_end <= 0 || !HistorySelect((datetime)0, history_end))
+   {
+      error_message = "Cannot select full broker history for initial-lock journal recovery.";
+      return false;
+   }
+
+   int history_count = HistoryOrdersTotal();
+   ulong history_tickets[];
+   if(ArrayResize(history_tickets, history_count) != history_count)
+   {
+      error_message = "Cannot allocate historical order list for initial-lock recovery.";
+      return false;
+   }
+   for(int i = 0; i < history_count; i++)
+   {
+      history_tickets[i] = HistoryOrderGetTicket(i);
+      if(history_tickets[i] == 0)
+      {
+         error_message = "Cannot read historical order ticket during initial-lock recovery.";
+         return false;
+      }
+   }
+
+   for(int i = 0; i < history_count; i++)
+   {
+      string reconcile_error = "";
+      if(!LTE_InitialLockReconcileBrokerOrder(identity, history_tickets[i], reconcile_error))
+      {
+         error_message = "Historical order " + (string)history_tickets[i] + ": " + reconcile_error;
+         return false;
+      }
+      orders_checked++;
+   }
+
+   int active_count = OrdersTotal();
+   ulong active_tickets[];
+   if(ArrayResize(active_tickets, active_count) != active_count)
+   {
+      error_message = "Cannot allocate active order list for initial-lock recovery.";
+      return false;
+   }
+   for(int i = 0; i < active_count; i++)
+   {
+      active_tickets[i] = OrderGetTicket(i);
+      if(active_tickets[i] == 0)
+      {
+         error_message = "Cannot read active order ticket during initial-lock recovery.";
+         return false;
+      }
+   }
+
+   for(int i = 0; i < active_count; i++)
+   {
+      string reconcile_error = "";
+      if(!LTE_InitialLockReconcileBrokerOrder(identity, active_tickets[i], reconcile_error))
+      {
+         error_message = "Active order " + (string)active_tickets[i] + ": " + reconcile_error;
+         return false;
+      }
+      orders_checked++;
+   }
+   return true;
+}
+
 int OnInit()
 {
    if(!ValidateInputs())
@@ -148,6 +222,26 @@ int OnInit()
          Print("LTE BROKER HISTORY BACKFILL COMPLETE. Registered ORDER events=",
                backfilled_orders, "; DEAL events=", backfilled_deals,
                ". No trading requests were sent.");
+      }
+
+      if(broker_history_backfill_ok)
+      {
+         int reconciled_orders = 0;
+         string operation_recovery_error = "";
+         if(!LTE_ReconcileInitialLockHistory(g_cycle_identity,
+                                             reconciled_orders,
+                                             operation_recovery_error))
+         {
+            g_state = LTE_RECOVERY;
+            g_initial_lock_preflight_done = true;
+            Print("LTE STARTUP RECOVERY: initial-lock journal could not be rebuilt from broker history. ",
+                  operation_recovery_error);
+         }
+         else
+         {
+            Print("LTE INITIAL-LOCK HISTORY RECONCILIATION COMPLETE. Orders checked=",
+                  reconciled_orders, ". Journal observations restored; no trade requests sent.");
+         }
       }
 
       LTE_InitialLockJournalSnapshot journal_snapshot;
