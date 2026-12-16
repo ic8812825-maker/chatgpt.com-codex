@@ -208,12 +208,28 @@ bool LTE_LogGeometryBaseline()
    double sell_loss_per_point =
       market.tick_value_loss * market.point / market.tick_size;
 
+   double realized_close_result = 0.0;
+   double break_even_flip_volume = 0.0;
+   string flip_solver_error = "";
+   if(!LTE_CalculateReturnBreakEvenFlip(
+         ProfitSideCloseLots, LossSideCloseLots,
+         InitialTriggerPoints, 1,
+         buy_money_per_point, buy_loss_per_point,
+         sell_profit_per_point, sell_loss_per_point,
+         realized_close_result, break_even_flip_volume,
+         flip_solver_error))
+   {
+      Print("LTE GEOMETRY: no positive break-even flip candidate: ",
+            flip_solver_error);
+      return false;
+   }
+
    Print("LTE GEOMETRY RESEARCH ONLY: realized partial-close result=",
-         DoubleToString(model.realized_close_result, 2),
+         DoubleToString(realized_close_result, 2),
          "; residual BUY=", DoubleToString(model.remaining_buy_volume, 8),
          "; residual SELL=", DoubleToString(model.remaining_sell_volume, 8),
-         "; theoretical return break-even flip BUY volume=",
-         DoubleToString(model.return_break_even_flip_volume, 8),
+         "; direction-aware return break-even flip BUY volume=",
+         DoubleToString(break_even_flip_volume, 8),
          ". Scenario path results follow; all are gross estimates before costs.");
 
    double scenario_displacements[5];
@@ -231,7 +247,7 @@ bool LTE_LogGeometryBaseline()
             InitialBuyLots, InitialSellLots,
             ProfitSideCloseLots, LossSideCloseLots,
             InitialTriggerPoints, 1,
-            model.return_break_even_flip_volume,
+            break_even_flip_volume,
             scenario_displacements[i],
             buy_money_per_point, buy_loss_per_point,
             sell_profit_per_point, sell_loss_per_point,
