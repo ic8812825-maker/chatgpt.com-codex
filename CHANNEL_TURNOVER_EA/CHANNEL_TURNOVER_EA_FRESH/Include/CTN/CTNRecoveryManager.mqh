@@ -100,24 +100,52 @@ bool CTN_RecoveryWriteSnapshot(const ulong magic,const string symbol,
    string complete=body+"checksum="+StringFormat("%u",CTN_RecoveryHash(body))+"\n";
 
    FileDelete(g_ctn_recovery_state_temp,CTN_StorageLocationFlag());
+   ResetLastError();
    int handle=FileOpen(g_ctn_recovery_state_temp,FILE_WRITE|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
-   if(handle==INVALID_HANDLE) return false;
+   if(handle==INVALID_HANDLE)
+   {
+      int err=GetLastError();
+      CTN_LogDiagnostic("CRITICAL","RecoveryManager","WriteSnapshot","TEMP_FILE_OPEN_FAILED",
+                        magic,symbol,cycle_id,generation,0,0,
+                        StringFormat("file='%s' temp='%s' error=%d description='%s' storage_flag=%d",
+                                     g_ctn_recovery_state_file,g_ctn_recovery_state_temp,
+                                     err,ErrorDescription(err),CTN_StorageLocationFlag()));
+      return false;
+   }
    uint written=FileWriteString(handle,complete);
    FileFlush(handle);
    ulong size=FileSize(handle);
    FileClose(handle);
    if(written==0 || size==0 || size<(ulong)StringLen(complete))
    {
+      CTN_LogDiagnostic("CRITICAL","RecoveryManager","WriteSnapshot","TEMP_FILE_WRITE_INCOMPLETE",
+                        magic,symbol,cycle_id,generation,0,0,
+                        StringFormat("temp='%s' written=%u expected_chars=%d file_size=%I64u",
+                                     g_ctn_recovery_state_temp,written,StringLen(complete),size));
       FileDelete(g_ctn_recovery_state_temp,CTN_StorageLocationFlag());
       return false;
    }
+   ResetLastError();
    if(!FileMove(g_ctn_recovery_state_temp,CTN_StorageLocationFlag(),
                 g_ctn_recovery_state_file,CTN_StorageLocationFlag()|FILE_REWRITE))
    {
+      int err=GetLastError();
+      CTN_LogDiagnostic("CRITICAL","RecoveryManager","WriteSnapshot","ATOMIC_FILE_MOVE_FAILED",
+                        magic,symbol,cycle_id,generation,0,0,
+                        StringFormat("temp='%s' target='%s' error=%d description='%s'",
+                                     g_ctn_recovery_state_temp,g_ctn_recovery_state_file,
+                                     err,ErrorDescription(err)));
       FileDelete(g_ctn_recovery_state_temp,CTN_StorageLocationFlag());
       return false;
    }
-   return FileIsExist(g_ctn_recovery_state_file,CTN_StorageLocationFlag());
+   if(!FileIsExist(g_ctn_recovery_state_file,CTN_StorageLocationFlag()))
+   {
+      CTN_LogDiagnostic("CRITICAL","RecoveryManager","WriteSnapshot","TARGET_FILE_MISSING_AFTER_MOVE",
+                        magic,symbol,cycle_id,generation,0,0,
+                        StringFormat("target='%s'",g_ctn_recovery_state_file));
+      return false;
+   }
+   return true;
 }
 
 bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
@@ -976,7 +1004,12 @@ bool CTN_RecoveryInit(const ulong magic,const string symbol)
    int handle=FileOpen(g_ctn_recovery_state_file,FILE_READ|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle==INVALID_HANDLE)
    {
+      int err=GetLastError();
       g_ctn_recovery_storage_corrupt=true;
+      CTN_LogDiagnostic("CRITICAL","RecoveryManager","RecoveryInit","SNAPSHOT_FILE_OPEN_FAILED",
+                        magic,symbol,0,0,0,0,
+                        StringFormat("file='%s' error=%d description='%s'",
+                                     g_ctn_recovery_state_file,err,ErrorDescription(err)));
       return false;
    }
    string content="";
@@ -991,6 +1024,9 @@ bool CTN_RecoveryInit(const ulong magic,const string symbol)
    if(checksum_pos<=0)
    {
       g_ctn_recovery_storage_corrupt=true;
+      CTN_LogDiagnostic("CRITICAL","RecoveryManager","RecoveryInit","SNAPSHOT_CHECKSUM_FIELD_MISSING",
+                        magic,symbol,0,0,0,0,
+                        StringFormat("file='%s' content_length=%d",g_ctn_recovery_state_file,StringLen(content)));
       return false;
    }
    string body=StringSubstr(content,0,checksum_pos);
@@ -1000,6 +1036,11 @@ bool CTN_RecoveryInit(const ulong magic,const string symbol)
    if(StringToInteger(checksum_line)!=(long)CTN_RecoveryHash(body))
    {
       g_ctn_recovery_storage_corrupt=true;
+      CTN_LogDiagnostic("CRITICAL","RecoveryManager","RecoveryInit","SNAPSHOT_CHECKSUM_MISMATCH",
+                        magic,symbol,0,0,0,0,
+                        StringFormat("file='%s' stored_checksum='%s' calculated_checksum=%u body_length=%d",
+                                     g_ctn_recovery_state_file,checksum_line,
+                                     CTN_RecoveryHash(body),StringLen(body)));
       return false;
    }
 
