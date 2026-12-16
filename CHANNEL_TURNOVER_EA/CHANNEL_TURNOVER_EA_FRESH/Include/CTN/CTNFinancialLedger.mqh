@@ -23,6 +23,7 @@ struct CTN_FINANCIAL_STATE
    ulong  cycle_id;
    datetime cycle_start;
    bool   loss_ready;
+   bool   initial_loss_event_logged;
    ulong  loser_position_id;
    double initial_loss;
    string t2_loss_deal_tickets;
@@ -78,6 +79,7 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
    body+="cycle_id="+StringFormat("%I64u",state.cycle_id)+"\n";
    body+="cycle_start="+StringFormat("%I64d",(long)state.cycle_start)+"\n";
    body+="loss_ready="+IntegerToString(state.loss_ready ? 1 : 0)+"\n";
+   body+="initial_loss_event_logged="+IntegerToString(state.initial_loss_event_logged ? 1 : 0)+"\n";
    body+="loser_position_id="+StringFormat("%I64u",state.loser_position_id)+"\n";
    body+="initial_loss="+DoubleToString(state.initial_loss,16)+"\n";
    body+="t2_loss_deal_tickets="+state.t2_loss_deal_tickets+"\n";
@@ -132,6 +134,7 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
                  verify.cycle_id==state.cycle_id &&
                  verify.cycle_start==state.cycle_start &&
                  verify.loss_ready==state.loss_ready &&
+                 verify.initial_loss_event_logged==state.initial_loss_event_logged &&
                  verify.loser_position_id==state.loser_position_id &&
                  verify.initial_loss==state.initial_loss &&
                  verify.t2_loss_deal_tickets==state.t2_loss_deal_tickets &&
@@ -192,6 +195,11 @@ bool CTN_FinancialReadState(const ulong magic,const string symbol,
    state.cycle_start=(datetime)StringToInteger(CTN_FinancialField(body,"cycle_start"));
    int ready=(int)StringToInteger(CTN_FinancialField(body,"loss_ready"));
    state.loss_ready=(ready==1);
+   // Optional field keeps existing V2 snapshots readable. If an older
+   // snapshot has loss_ready=true but no event marker, the event is retried.
+   string initial_event_flag=CTN_FinancialField(body,"initial_loss_event_logged");
+   int initial_event_value=(initial_event_flag=="" ? 0 : (int)StringToInteger(initial_event_flag));
+   state.initial_loss_event_logged=(initial_event_value==1);
    state.loser_position_id=(ulong)StringToInteger(CTN_FinancialField(body,"loser_position_id"));
    state.initial_loss=StringToDouble(CTN_FinancialField(body,"initial_loss"));
    state.t2_loss_deal_tickets=CTN_FinancialField(body,"t2_loss_deal_tickets");
@@ -207,7 +215,9 @@ bool CTN_FinancialReadState(const ulong magic,const string symbol,
    state.target_reached=(target_value==1);
    state.target_event_logged=(target_log_value==1);
 
-   return state.login==AccountInfoInteger(ACCOUNT_LOGIN) &&
+   return (initial_event_value==0 || initial_event_value==1) &&
+          (!state.initial_loss_event_logged || state.loss_ready) &&
+          state.login==AccountInfoInteger(ACCOUNT_LOGIN) &&
           state.server==AccountInfoString(ACCOUNT_SERVER) &&
           state.symbol==symbol && state.magic==magic &&
           state.cycle_id==cycle_id && state.cycle_start>0 &&
@@ -253,6 +263,7 @@ bool CTN_FinancialLedgerBegin(const ulong magic,const string symbol,
    state.cycle_id=cycle_id;
    state.cycle_start=TimeCurrent();
    state.loss_ready=false;
+   state.initial_loss_event_logged=false;
    state.loser_position_id=0;
    state.initial_loss=0.0;
    state.t2_loss_deal_tickets="";
@@ -272,58 +283,200 @@ bool CTN_FinancialLedgerFixInitialLoss(const ulong magic,const string symbol,
                                        const ulong cycle_id,const ulong loser_id)
 {
    CTN_FINANCIAL_STATE state;
-   if(!CTN_FinancialReadState(magic,symbol,cycle_id,state) || loser_id==0)
+   if(!CTN_FinancialReadState(magic,symbol,cycle_id,state))
+   {
+      PrintFormat("FINANCIAL LEDGER: не удалось прочитать исходный снимок T2. cycle_id=%I64u error=%d.",
+                  cycle_id,GetLastError());
       return false;
-   if(state.loss_ready)
-      return state.loser_position_id==loser_id &&
-             state.initial_loss>0.0 && StringLen(state.t2_loss_deal_tickets)>2;
+   }
+   if(loser_id==0 || magic==0 || symbol=="")
+   {
+      PrintFormat("FINANCIAL LEDGER: недопустимые параметры фиксации T2. magic=%I64u symbol=%s cycle_id=%I64u loser_position_id=%I64u.",
+                  magic,symbol,cycle_id,loser_id);
+      return false;
+   }
 
-   if(!HistorySelect(0,TimeCurrent())) return false;
+   // Получаем только историю конкретной позиции по неизменяемому
+   // POSITION_IDENTIFIER. Дата/время не используется для определения членства.
+   ResetLastError();
+   if(!HistorySelectByPosition(loser_id))
+   {
+      PrintFormat("FINANCIAL LEDGER: HistorySelectByPosition не подтвердил историю исходной позиции T2. position_id=%I64u error=%d.",
+                  loser_id,GetLastError());
+      return false;
+   }
+
    double gross=0.0,exit_volume=0.0,entry_volume=0.0;
    string boundary_tickets="|";
    int boundary_count=0;
    bool opening_deal_found=false;
-   for(int i=0;i<HistoryDealsTotal();i++)
+   int selected_deals=HistoryDealsTotal();
+   if(selected_deals<=0)
+   {
+      PrintFormat("FINANCIAL LEDGER: история позиции T2 пуста. position_id=%I64u deals=%d.",
+                  loser_id,selected_deals);
+      HistorySelect(0,TimeCurrent());
+      return false;
+   }
+
+   for(int i=0;i<selected_deals;i++)
    {
       ulong deal=HistoryDealGetTicket(i);
-      if(deal==0) continue;
-      if((ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID)!=loser_id ||
-         HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol) continue;
+      if(deal==0)
+      {
+         PrintFormat("FINANCIAL LEDGER: не удалось получить тикет сделки позиции T2. position_id=%I64u index=%d total=%d error=%d.",
+                     loser_id,i,selected_deals,GetLastError());
+         HistorySelect(0,TimeCurrent());
+         return false;
+      }
+      ulong deal_position=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
+      string deal_symbol=HistoryDealGetString(deal,DEAL_SYMBOL);
+      if(deal_position!=loser_id || deal_symbol!=symbol)
+      {
+         PrintFormat("FINANCIAL LEDGER: HistorySelectByPosition вернул постороннюю сделку. deal=%I64u position_id=%I64u expected_position_id=%I64u symbol=%s expected_symbol=%s.",
+                     deal,deal_position,loser_id,deal_symbol,symbol);
+         HistorySelect(0,TimeCurrent());
+         return false;
+      }
+
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      double volume=HistoryDealGetDouble(deal,DEAL_VOLUME);
+      if(!MathIsValidNumber(volume) || volume<=0.0)
+      {
+         PrintFormat("FINANCIAL LEDGER: недопустимый объём сделки исходной позиции. deal=%I64u volume=%.8f.",
+                     deal,volume);
+         HistorySelect(0,TimeCurrent());
+         return false;
+      }
+
       if(entry==DEAL_ENTRY_IN)
       {
-         if((ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic) return false;
+         if((ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic)
+         {
+            PrintFormat("FINANCIAL LEDGER: входная сделка исходной позиции имеет чужой Magic. deal=%I64u position_id=%I64u deal_magic=%I64u expected_magic=%I64u.",
+                        deal,loser_id,(ulong)HistoryDealGetInteger(deal,DEAL_MAGIC),magic);
+            HistorySelect(0,TimeCurrent());
+            return false;
+         }
          opening_deal_found=true;
-         entry_volume+=HistoryDealGetDouble(deal,DEAL_VOLUME);
+         entry_volume+=volume;
          continue;
       }
-      if(entry==DEAL_ENTRY_INOUT) return false;
-      if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY) continue;
-      // POSITION_IDENTIFIER уже привязывает выход к исходной позиции.
-      // Не фильтруем closing DEAL_MAGIC: ручной/внешний выход может иметь
-      // другой magic, но остаётся фактическим результатом именно этой позиции.
-      gross+=HistoryDealGetDouble(deal,DEAL_PROFIT);
-      exit_volume+=HistoryDealGetDouble(deal,DEAL_VOLUME);
+      if(entry==DEAL_ENTRY_INOUT)
+      {
+         PrintFormat("FINANCIAL LEDGER: встречное исполнение INOUT делает исходную позицию неоднозначной. deal=%I64u position_id=%I64u.",
+                     deal,loser_id);
+         HistorySelect(0,TimeCurrent());
+         return false;
+      }
+      if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY)
+      {
+         PrintFormat("FINANCIAL LEDGER: неизвестный тип сделки в истории исходной позиции. deal=%I64u entry=%d.",
+                     deal,(int)entry);
+         HistorySelect(0,TimeCurrent());
+         return false;
+      }
+
+      // Закрывающий DEAL_MAGIC намеренно не фильтруется: внешний/ручной
+      // выход остаётся частью результата той же позиции по POSITION_IDENTIFIER.
+      double profit=HistoryDealGetDouble(deal,DEAL_PROFIT);
+      if(!MathIsValidNumber(profit))
+      {
+         PrintFormat("FINANCIAL LEDGER: недопустимый DEAL_PROFIT закрывающей сделки. deal=%I64u.",
+                     deal);
+         HistorySelect(0,TimeCurrent());
+         return false;
+      }
+      string exact_ticket=StringFormat("|%I64u|",deal);
+      if(StringFind(boundary_tickets,exact_ticket)>=0)
+      {
+         PrintFormat("FINANCIAL LEDGER: повторный тикет закрывающей сделки в выборке. deal=%I64u.",
+                     deal);
+         HistorySelect(0,TimeCurrent());
+         return false;
+      }
+      gross+=profit;
+      exit_volume+=volume;
       boundary_tickets+=StringFormat("%I64u|",deal);
       boundary_count++;
    }
+
+   // Возвращаем общую историю для последующих проверок PositionBook.
+   ResetLastError();
+   bool history_restored=HistorySelect(0,TimeCurrent());
+   if(!history_restored)
+   {
+      PrintFormat("FINANCIAL LEDGER: не удалось восстановить общую выборку истории после анализа позиции T2. position_id=%I64u error=%d.",
+                  loser_id,GetLastError());
+      return false;
+   }
+
    double volume_step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
    double volume_tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
    if(!opening_deal_found || entry_volume<=0.0 ||
       MathAbs(exit_volume-entry_volume)>volume_tolerance ||
-      gross>=0.0 || boundary_count<=0) return false;
-
-   state.loss_ready=true;
-   state.loser_position_id=loser_id;
-   state.initial_loss=MathAbs(gross);
-   state.t2_loss_deal_tickets=boundary_tickets;
-   state.target_reached=false;
-   state.target_event_logged=false;
-   if(!CTN_FinancialWriteState(state)) return false;
-   if(!CTN_RecoveryLogEvent("INITIAL_T2_LOSS_FIXED",cycle_id,3,
-                            StringFormat("position_id=%I64u gross_loss=%.8f exit_deals=%d deal_tickets=%s",
-                                          loser_id,state.initial_loss,boundary_count,boundary_tickets)))
+      gross>=0.0 || boundary_count<=0)
+   {
+      PrintFormat("FINANCIAL LEDGER: строгая проверка исходного убытка T2 не пройдена. position_id=%I64u entry_found=%s entry_volume=%.8f exit_volume=%.8f tolerance=%.8f gross=%.8f exit_deals=%d.",
+                  loser_id,opening_deal_found ? "true" : "false",
+                  entry_volume,exit_volume,volume_tolerance,gross,boundary_count);
       return false;
+   }
+
+   // Повторный вызов не меняет уже зафиксированную границу: он доказывает,
+   // что POSITION_IDENTIFIER, gross loss и полный набор exit deal tickets
+   // совпадают с неизменяемым снимком.
+   if(state.loss_ready)
+   {
+      double loss_tolerance=MathMax(0.00000001,state.initial_loss*1.0e-10);
+      if(state.loser_position_id!=loser_id ||
+         MathAbs(state.initial_loss-MathAbs(gross))>loss_tolerance ||
+         state.t2_loss_deal_tickets!=boundary_tickets)
+      {
+         PrintFormat("FINANCIAL LEDGER: повторная сверка T2 не совпала с уже зафиксированной границей. position_id=%I64u stored_position_id=%I64u stored_loss=%.8f history_loss=%.8f stored_tickets=%s history_tickets=%s.",
+                     loser_id,state.loser_position_id,state.initial_loss,
+                     MathAbs(gross),state.t2_loss_deal_tickets,boundary_tickets);
+         return false;
+      }
+   }
+   else
+   {
+      state.loss_ready=true;
+      state.loser_position_id=loser_id;
+      state.initial_loss=MathAbs(gross);
+      state.t2_loss_deal_tickets=boundary_tickets;
+      state.target_reached=false;
+      state.target_event_logged=false;
+      state.initial_loss_event_logged=false;
+      if(!CTN_FinancialWriteState(state))
+      {
+         PrintFormat("FINANCIAL LEDGER: не удалось надёжно сохранить снимок первоначального убытка T2. position_id=%I64u loss=%.8f.",
+                     loser_id,state.initial_loss);
+         return false;
+      }
+   }
+
+   // Запись события и финансовый снимок — два отдельных устойчивых шага.
+   // Если журнал временно недоступен, следующий вызов повторно проверит
+   // те же deal tickets и продолжит с незавершённого шага, не теряя L.
+   if(!state.initial_loss_event_logged)
+   {
+      if(!CTN_RecoveryLogEvent("INITIAL_T2_LOSS_FIXED",cycle_id,3,
+                               StringFormat("position_id=%I64u gross_loss=%.8f exit_deals=%d deal_tickets=%s",
+                                            loser_id,state.initial_loss,boundary_count,boundary_tickets)))
+      {
+         PrintFormat("FINANCIAL LEDGER: убыток T2 сохранён, но событие INITIAL_T2_LOSS_FIXED не записано. Повтор требуется; position_id=%I64u loss=%.8f.",
+                     loser_id,state.initial_loss);
+         return false;
+      }
+      state.initial_loss_event_logged=true;
+      if(!CTN_FinancialWriteState(state))
+      {
+         PrintFormat("FINANCIAL LEDGER: событие T2 записано, но маркер его фиксации не сохранён. При повторе возможна дублирующая строка журнала; position_id=%I64u.",
+                     loser_id);
+         return false;
+      }
+   }
    return true;
 }
 
