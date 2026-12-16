@@ -103,7 +103,7 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
       CTN_LogDiagnostic("CRITICAL","FinancialLedger","WriteState","TEMP_FILE_OPEN_FAILED",
                         state.magic,state.symbol,state.cycle_id,0,0,0,
                         StringFormat("temp='%s' target='%s' error=%d description='%s' tester=%s storage_flag=%d",
-                                     temp,file,err,ErrorDescription(err),
+                                     temp,file,err,CTN_ErrorDescription(err),
                                      ((bool)MQLInfoInteger(MQL_TESTER) ? "true" : "false"),
                                      CTN_StorageLocationFlag()));
       PrintFormat("FINANCIAL LEDGER: FileOpen временного файла не выполнен. file=%s error=%d tester=%s.",
@@ -132,7 +132,7 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
       CTN_LogDiagnostic("CRITICAL","FinancialLedger","WriteState","ATOMIC_FILE_MOVE_FAILED",
                         state.magic,state.symbol,state.cycle_id,0,0,0,
                         StringFormat("source='%s' target='%s' error=%d description='%s'",
-                                     temp,file,err,ErrorDescription(err)));
+                                     temp,file,err,CTN_ErrorDescription(err)));
       PrintFormat("FINANCIAL LEDGER: FileMove временного файла не выполнен. source=%s target=%s error=%d.",
                   temp,file,err);
       FileDelete(temp,CTN_StorageLocationFlag());
@@ -156,7 +156,7 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
                         state.magic,state.symbol,state.cycle_id,0,0,0,
                         StringFormat("file='%s' exists=%s error=%d description='%s'",
                                      file,(FileIsExist(file,CTN_StorageLocationFlag()) ? "true" : "false"),
-                                     err,ErrorDescription(err)));
+                                     err,CTN_ErrorDescription(err)));
       PrintFormat("FINANCIAL LEDGER: контрольное чтение записанного снимка не прошло. file=%s exists=%s error=%d; проверьте формат, checksum и поля файла.",
                   file,FileIsExist(file,CTN_StorageLocationFlag()) ? "true" : "false",err);
       return false;
@@ -211,7 +211,7 @@ bool CTN_FinancialReadState(const ulong magic,const string symbol,
       CTN_LogDiagnostic("CRITICAL","FinancialLedger","ReadState","SNAPSHOT_FILE_OPEN_FAILED",
                         magic,symbol,cycle_id,0,0,0,
                         StringFormat("file='%s' error=%d description='%s'",
-                                     file,err,ErrorDescription(err)));
+                                     file,err,CTN_ErrorDescription(err)));
       return false;
    }
    string content="";
@@ -629,7 +629,7 @@ bool CTN_FinancialLedgerRefresh(const ulong magic,const string symbol,
       CTN_LogDiagnostic("CRITICAL","FinancialLedger","Refresh","FULL_HISTORY_SELECT_FAILED",
                         magic,symbol,cycle_id,0,0,0,
                         StringFormat("history_error=%d description='%s' registered_positions=%d",
-                                     history_error,ErrorDescription(history_error),registered_count));
+                                     history_error,CTN_ErrorDescription(history_error),registered_count));
       return false;
    }
 
