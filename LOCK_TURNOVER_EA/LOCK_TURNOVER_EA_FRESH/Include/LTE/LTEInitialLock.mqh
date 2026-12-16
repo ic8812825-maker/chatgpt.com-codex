@@ -515,7 +515,17 @@ bool LTE_VerifyInitialLockInventory(const LTE_CycleIdentity &identity,
                                     LTE_InventorySnapshot &inventory,
                                     string &error_message)
 {
-   error_message = "Comment-based inventory confirmation is disabled; use LTE_VerifyInitialLockRegistry for authoritative initial-lock reconciliation.";
+   LTE_ResetInventory(inventory);
+
+   if(!identity.valid ||
+      !MathIsValidNumber(expected_buy_volume) ||
+      !MathIsValidNumber(expected_sell_volume) ||
+      expected_buy_volume <= 0.0 ||
+      expected_sell_volume <= 0.0)
+      error_message = "Legacy comment-based verifier is disabled and received invalid identity/volume inputs.";
+   else
+      error_message = "Comment-based inventory confirmation is disabled; use LTE_VerifyInitialLockRegistry for authoritative initial-lock reconciliation.";
+
    plan.status = LTE_INITIAL_LOCK_RECOVERY;
    plan.last_error = error_message;
    return false;
