@@ -3,6 +3,7 @@
 #property description "LOCK TURNOVER EA: trade-event identity capture; order execution remains risk-gated."
 
 #include "Include/LTE/LTETradeTransactionBridge.mqh"
+#include "Include/LTE/LTETradeExecutor.mqh"
 
 // -----------------------------------------------------------------------------
 // LOCK TURNOVER EA — trade-event integration scaffold
@@ -131,8 +132,10 @@ int OnInit()
    if(!hedging_account)
       Print("LTE WARNING: lock strategy requires a hedging account. Trading is not implemented.");
 
+   Print("LTE EXECUTOR: request builder and OrderCheck preflight are connected; independent authorization gate remains CLOSED.");
+
    if(EnableTrading || REAL_TRADING_ALLOWED)
-      Print("LTE SAFETY: execution layer is absent; no trading request can be sent by this scaffold.");
+      Print("LTE SAFETY: execution authorization is not approved; no trading request can be sent.");
 
    return INIT_SUCCEEDED;
 }
@@ -194,7 +197,7 @@ void OnTick()
    // Next stages must add state reconciliation before any execution.
    if(!g_warning_printed && (EnableTrading || REAL_TRADING_ALLOWED))
    {
-      Print("LTE SAFETY BLOCK: trading execution is not implemented. No orders sent.");
+      Print("LTE SAFETY BLOCK: execution authorization is CLOSED. No orders sent.");
       g_warning_printed = true;
    }
 }
