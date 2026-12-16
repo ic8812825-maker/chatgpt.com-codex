@@ -197,13 +197,69 @@ bool LTE_InitialLockReconcileBrokerOrder(const LTE_CycleIdentity &identity,
       return true;
 
    int leg = LTE_InitialLockCommentLeg(comment, identity);
-   if(leg == 0)
-      return true;
    bool buy_leg = (leg > 0);
 
    bool found = false;
    LTE_OperationRecord previous;
-   if(!LTE_GetLastOperationRecord(identity, LTE_InitialLockOperationId(identity, buy_leg), found, previous, error_message))
+   if(leg == 0)
+   {
+      // If the broker has stripped or rewritten the comment, recover the leg
+      // only from an already-persisted exact order-ticket binding. Never infer
+      // BUY/SELL from order direction alone: other cycle stages may use both.
+      bool buy_found = false;
+      bool sell_found = false;
+      LTE_OperationRecord buy_record;
+      LTE_OperationRecord sell_record;
+      if(!LTE_GetLastOperationRecord(identity,
+                                     LTE_InitialLockOperationId(identity, true),
+                                     buy_found, buy_record, error_message))
+         return false;
+      if(!LTE_GetLastOperationRecord(identity,
+                                     LTE_InitialLockOperationId(identity, false),
+                                     sell_found, sell_record, error_message))
+         return false;
+
+      bool buy_ticket_match =
+         (buy_found && buy_record.order_ticket != 0 &&
+          buy_record.order_ticket == order_ticket);
+      bool sell_ticket_match =
+         (sell_found && sell_record.order_ticket != 0 &&
+          sell_record.order_ticket == order_ticket);
+      if(buy_ticket_match && sell_ticket_match)
+      {
+         error_message = "Broker order ticket is bound to both initial-lock legs.";
+         return false;
+      }
+      if(buy_ticket_match)
+      {
+         leg = 1;
+         buy_leg = true;
+      }
+      else if(sell_ticket_match)
+      {
+         leg = -1;
+         buy_leg = false;
+      }
+      else if(buy_found || sell_found)
+      {
+         error_message = "Same-symbol/magic broker order has no reliable initial-lock comment or exact journal ticket binding; ownership is ambiguous.";
+         return false;
+      }
+      else
+      {
+         // No initial-lock intent exists, so this is not an order that this
+         // journal can safely attribute.
+         return true;
+      }
+   }
+   else
+   {
+      buy_leg = (leg > 0);
+   }
+
+   if(!LTE_GetLastOperationRecord(identity,
+                                  LTE_InitialLockOperationId(identity, buy_leg),
+                                  found, previous, error_message))
       return false;
    if(!found)
    {
