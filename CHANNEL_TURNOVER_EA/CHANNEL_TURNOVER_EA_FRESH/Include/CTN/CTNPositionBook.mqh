@@ -257,7 +257,14 @@ bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magi
    ArrayResize(opening_orders,0);
    position_count=0;
    ulong sequence=CTN_GetCycleSequenceContext();
-   if(symbol=="" || magic==0 || sequence==0) return false;
+   if(symbol=="" || magic==0 || sequence==0)
+   {
+      CTN_LogDiagnostic("ERROR","PositionBook","CollectCycleInventoryExact","INVALID_SCOPE_OR_SEQUENCE",
+                        magic,symbol,sequence,0,0,0,
+                        StringFormat("symbol_empty=%s magic=%I64u sequence=%I64u",
+                                     (symbol=="" ? "true" : "false"),magic,sequence));
+      return false;
+   }
 
    string prefix=StringFormat("CTN.PX.%s.%I64u.",
                              CTN_InventoryScopeToken(magic,symbol),sequence);
@@ -268,11 +275,23 @@ bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magi
       if(StringFind(key,prefix)!=0) continue;
       string suffix=StringSubstr(key,prefix_len);
       long parsed=StringToInteger(suffix);
-      if(parsed<=0) return false;
-      ulong position_id=(ulong)parsed;
-      if(StringFormat("%I64u",position_id)!=suffix ||
-         GlobalVariableGet(key)!=1.0)
+      if(parsed<=0)
+      {
+         CTN_LogDiagnostic("CRITICAL","PositionBook","CollectCycleInventoryExact","INVALID_POSITION_INDEX_SUFFIX",
+                           magic,symbol,sequence,0,0,0,
+                           StringFormat("key='%s' suffix='%s' parsed=%I64d",key,suffix,parsed));
          return false;
+      }
+      ulong position_id=(ulong)parsed;
+      double index_marker=GlobalVariableGet(key);
+      if(StringFormat("%I64u",position_id)!=suffix || index_marker!=1.0)
+      {
+         CTN_LogDiagnostic("CRITICAL","PositionBook","CollectCycleInventoryExact","POSITION_INDEX_MARKER_INVALID",
+                           magic,symbol,sequence,0,0,position_id,
+                           StringFormat("key='%s' suffix='%s' marker=%.16f expected=1",
+                                        key,suffix,index_marker));
+         return false;
+      }
 
       // Индекс не должен содержать дубликатов, даже если его состояние
       // было повреждено внешним изменением терминальных Global Variables.
@@ -281,7 +300,11 @@ bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magi
 
       if(!HistorySelectByPosition(position_id))
       {
+         int err=GetLastError();
          g_ctn_history_access_uncertain=true;
+         CTN_LogDiagnostic("CRITICAL","PositionBook","CollectCycleInventoryExact","HISTORY_SELECT_BY_POSITION_FAILED",
+                           magic,symbol,sequence,0,0,position_id,
+                           StringFormat("error=%d description='%s'",err,ErrorDescription(err)));
          return false;
       }
 
@@ -317,7 +340,15 @@ bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magi
          opening_order=order_ticket;
          opening_found=true;
       }
-      if(!opening_found || opening_order==0) return false;
+      if(!opening_found || opening_order==0)
+      {
+         CTN_LogDiagnostic("CRITICAL","PositionBook","CollectCycleInventoryExact","OPENING_ORDER_NOT_FOUND",
+                           magic,symbol,sequence,0,0,position_id,
+                           StringFormat("opening_found=%s opening_order=%I64u deals=%d",
+                                        (opening_found ? "true" : "false"),opening_order,
+                                        HistoryDealsTotal()));
+         return false;
+      }
       // Обратная однозначность: один opening order не может создавать
       // несколько разных POSITION_IDENTIFIER в hedging-инвентаре.
       for(int j=0;j<position_count;j++)
@@ -339,7 +370,14 @@ bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magi
       position_count=next;
    }
 
-   if(position_count<=0) return false;
+   if(position_count<=0)
+   {
+      CTN_LogDiagnostic("ERROR","PositionBook","CollectCycleInventoryExact","EMPTY_CYCLE_POSITION_INDEX",
+                        magic,symbol,sequence,0,0,0,
+                        StringFormat("index_prefix='%s' global_variables=%d",
+                                     prefix,GlobalVariablesTotal()));
+      return false;
+   }
 
    // Любая открытая позиция этого экземпляра должна иметь индекс текущего
    // Cycle ID. В close-out эта проверка выполняется вызывающей функцией после
@@ -362,11 +400,21 @@ bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magi
       }
    }
    // Восстанавливаем общий набор истории для последующих проверок main/ledger.
+   ResetLastError();
    if(!HistorySelect(0,TimeCurrent()))
    {
+      int err=GetLastError();
       g_ctn_history_access_uncertain=true;
+      CTN_LogDiagnostic("CRITICAL","PositionBook","CollectCycleInventoryExact","RESTORE_FULL_HISTORY_FAILED",
+                        magic,symbol,sequence,0,0,0,
+                        StringFormat("error=%d description='%s' positions=%d",
+                                     err,ErrorDescription(err),position_count));
       return false;
    }
+   CTN_LogDiagnostic("INFO","PositionBook","CollectCycleInventoryExact","INVENTORY_CONFIRMED",
+                     magic,symbol,sequence,0,0,0,
+                     StringFormat("positions=%d verify_live_inventory=%s",
+                                  position_count,(verify_live_inventory ? "true" : "false")));
    return true;
 }
 
