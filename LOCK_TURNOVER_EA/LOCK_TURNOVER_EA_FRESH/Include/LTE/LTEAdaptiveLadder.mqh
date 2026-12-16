@@ -423,4 +423,90 @@ bool LTE_LadderScoreStageCandidate(const LTE_LadderPosition &positions[],
    return true;
 }
 
+
+struct LTE_LadderSelection
+{
+   int    candidates_examined;
+   int    feasible_candidates;
+   int    best_candidate_index;
+   double best_worst_case_equity;
+   double best_case_equity;
+   bool   valid;
+};
+
+// Выбирает лучший вариант из конечного набора векторов, подготовленного
+// вызывающим кодом. Входная матрица хранится плоско:
+// candidate_close_volumes[candidate * position_count + position].
+// Жёсткий max_candidates ограничивает вычислительную работу. Набор не
+// генерируется здесь: функция не делает скрытых предположений о геометрии.
+bool LTE_LadderSelectBoundedCandidate(const LTE_LadderPosition &positions[],
+                                      const int position_count,
+                                      const LTE_LadderState &state,
+                                      const double &candidate_close_volumes[],
+                                      const int candidate_count,
+                                      const int max_candidates,
+                                      const double volume_step,
+                                      const double minimum_volume,
+                                      const ENUM_POSITION_TYPE flip_side,
+                                      const double flip_volume,
+                                      const double &scenario_prices[],
+                                      const int scenario_count,
+                                      double &selected_close_volumes[],
+                                      LTE_LadderStageScore &selected_score,
+                                      LTE_LadderSelection &selection)
+{
+   ZeroMemory(selection);
+   ZeroMemory(selected_score);
+   if(position_count<=0 || candidate_count<=0 || max_candidates<=0 ||
+      candidate_count>max_candidates ||
+      ArraySize(positions)<position_count ||
+      ArraySize(candidate_close_volumes)<candidate_count*position_count ||
+      scenario_count<=0 || ArraySize(scenario_prices)<scenario_count)
+      return false;
+
+   if(ArrayResize(selected_close_volumes,position_count)!=position_count)
+      return false;
+
+   double candidate_vector[];
+   if(ArrayResize(candidate_vector,position_count)!=position_count)
+      return false;
+
+   for(int candidate=0;candidate<candidate_count;candidate++)
+   {
+      for(int p=0;p<position_count;p++)
+         candidate_vector[p]=candidate_close_volumes[candidate*position_count+p];
+
+      LTE_LadderStageScore candidate_score;
+      if(!LTE_LadderScoreStageCandidate(positions,candidate_vector,
+                                        position_count,state,
+                                        volume_step,minimum_volume,
+                                        flip_side,flip_volume,
+                                        scenario_prices,scenario_count,
+                                        candidate_score))
+         return false;
+
+      selection.candidates_examined++;
+      if(!candidate_score.valid)
+         continue;
+
+      selection.feasible_candidates++;
+      bool better=(!selection.valid ||
+                   candidate_score.worst_case_equity>selection.best_worst_case_equity+1e-8 ||
+                   (MathAbs(candidate_score.worst_case_equity-selection.best_worst_case_equity)<=1e-8 &&
+                    candidate_score.best_case_equity>selection.best_case_equity+1e-8));
+      if(!better)
+         continue;
+
+      for(int p=0;p<position_count;p++)
+         selected_close_volumes[p]=candidate_vector[p];
+      selected_score=candidate_score;
+      selection.best_candidate_index=candidate;
+      selection.best_worst_case_equity=candidate_score.worst_case_equity;
+      selection.best_case_equity=candidate_score.best_case_equity;
+      selection.valid=true;
+   }
+
+   return selection.valid;
+}
+
 #endif // __LTE_ADAPTIVE_LADDER_MQH__
