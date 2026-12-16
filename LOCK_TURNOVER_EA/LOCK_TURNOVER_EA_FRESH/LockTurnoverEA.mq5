@@ -102,6 +102,30 @@ int OnInit()
    g_cycle_identity_ready = false;
    g_initial_lock_preflight_done = false;
    LTE_ResetInitialLockPlan(g_initial_lock_plan);
+
+   if(CycleId != "")
+   {
+      string identity_error = "";
+      long identity_created = (long)TimeCurrent();
+      if(identity_created <= 0)
+         identity_created = (long)TimeLocal();
+
+      if(!LTE_InitCycleIdentity(CycleId, _Symbol, StrategyMagic,
+                                identity_created, g_cycle_identity,
+                                identity_error))
+      {
+         Print("LTE IDENTITY ERROR: ", identity_error);
+         return INIT_PARAMETERS_INCORRECT;
+      }
+      g_cycle_identity_ready = true;
+      Print("LTE cycle identity capture enabled. Cycle ID=", CycleId,
+            "; Symbol=", _Symbol, "; Magic=", StrategyMagic);
+   }
+   else
+   {
+      Print("LTE cycle identity capture disabled: set CycleId to an approved 8-24 character token.");
+   }
+
    if(g_cycle_identity_ready)
    {
       LTE_InitialLockJournalSnapshot journal_snapshot;
@@ -130,29 +154,6 @@ int OnInit()
                "; Reason=", journal_snapshot.explanation);
       }
    }
-   if(CycleId != "")
-   {
-      string identity_error = "";
-      long identity_created = (long)TimeCurrent();
-      if(identity_created <= 0)
-         identity_created = (long)TimeLocal();
-
-      if(!LTE_InitCycleIdentity(CycleId, _Symbol, StrategyMagic,
-                                identity_created, g_cycle_identity,
-                                identity_error))
-      {
-         Print("LTE IDENTITY ERROR: ", identity_error);
-         return INIT_PARAMETERS_INCORRECT;
-      }
-      g_cycle_identity_ready = true;
-      Print("LTE cycle identity capture enabled. Cycle ID=", CycleId,
-            "; Symbol=", _Symbol, "; Magic=", StrategyMagic);
-   }
-   else
-   {
-      Print("LTE cycle identity capture disabled: set CycleId to an approved 8-24 character token.");
-   }
-
    long margin_mode = AccountInfoInteger(ACCOUNT_MARGIN_MODE);
    bool hedging_account = (margin_mode == ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
 
