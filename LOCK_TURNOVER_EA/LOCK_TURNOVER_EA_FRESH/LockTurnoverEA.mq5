@@ -487,10 +487,45 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
       }
    }
 
-   if(captured)
+   // A broker may strip the Cycle ID comment. In that case the deal is
+   // not claimed by the object registry, but its exact source-order ticket
+   // can still match one immutable initial-lock journal leg. Re-run the
+   // inventory verifier for that exact binding instead of waiting for restart.
+   bool verify_initial_lock = captured;
+   if(!verify_initial_lock && source_order != 0)
    {
-      Print("LTE OBJECT REGISTRY: broker identifiers captured for deal ",
-            trans.deal, "; Cycle ID=", CycleId);
+      bool buy_journal_found = false;
+      bool sell_journal_found = false;
+      LTE_OperationRecord buy_journal_record;
+      LTE_OperationRecord sell_journal_record;
+      string binding_error = "";
+
+      if(!LTE_GetLastOperationRecord(g_cycle_identity,
+                                     LTE_InitialLockOperationId(g_cycle_identity, true),
+                                     buy_journal_found, buy_journal_record, binding_error) ||
+         !LTE_GetLastOperationRecord(g_cycle_identity,
+                                     LTE_InitialLockOperationId(g_cycle_identity, false),
+                                     sell_journal_found, sell_journal_record, binding_error))
+      {
+         g_state = LTE_RECOVERY;
+         Print("LTE RECOVERY REQUIRED: cannot inspect exact initial-lock order binding after deal event. ",
+               binding_error);
+         return;
+      }
+
+      verify_initial_lock =
+         (buy_journal_found && buy_journal_record.order_ticket == source_order) ||
+         (sell_journal_found && sell_journal_record.order_ticket == source_order);
+   }
+
+   if(verify_initial_lock)
+   {
+      if(captured)
+         Print("LTE OBJECT REGISTRY: broker identifiers captured for deal ",
+               trans.deal, "; Cycle ID=", CycleId);
+      else
+         Print("LTE INITIAL-LOCK DEAL: exact journal order ticket matched despite missing broker comment. Order=",
+               source_order, "; Deal=", trans.deal);
 
       double observed_buy = 0.0;
       double observed_sell = 0.0;
