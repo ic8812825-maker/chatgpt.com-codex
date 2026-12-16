@@ -216,8 +216,25 @@ bool LTE_InitialLockReconcileBrokerOrder(const LTE_CycleIdentity &identity,
       return false;
    }
 
+   ENUM_ORDER_TYPE broker_type = (ENUM_ORDER_TYPE)(active ?
+      OrderGetInteger(ORDER_TYPE) : HistoryOrderGetInteger(order_ticket, ORDER_TYPE));
+   double broker_initial_volume = (active ?
+      OrderGetDouble(ORDER_VOLUME_INITIAL) : HistoryOrderGetDouble(order_ticket, ORDER_VOLUME_INITIAL));
+   if(broker_type != (buy_leg ? ORDER_TYPE_BUY : ORDER_TYPE_SELL))
+   {
+      error_message = "Broker order direction does not match the journaled initial-lock leg.";
+      return false;
+   }
+   if(!MathIsValidNumber(broker_initial_volume) || broker_initial_volume <= 0.0 ||
+      MathAbs(broker_initial_volume - previous.requested_volume) > 0.00000001)
+   {
+      error_message = "Broker order initial volume differs from the immutable PREPARED request volume.";
+      return false;
+   }
+
    LTE_InitialLockDealTotals totals;
-   if(!LTE_SummarizeInitialLockEntryDeals(identity, totals, error_message))
+   if(!LTE_SummarizeInitialLockOrderEntryDeals(identity, order_ticket,
+                                               buy_leg, totals, error_message))
       return false;
    double executed = (buy_leg ? totals.buy_volume : totals.sell_volume);
    double weighted_price = (buy_leg ? totals.buy_volume_price : totals.sell_volume_price);
