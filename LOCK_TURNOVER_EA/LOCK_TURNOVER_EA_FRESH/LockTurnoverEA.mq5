@@ -227,8 +227,8 @@ void OnTick()
       }
       else
       {
-         g_initial_lock_plan.status = LTE_INITIAL_LOCK_RECOVERY;
-         Print("LTE INITIAL LOCK PREFLIGHT BLOCKED: ", plan_error);
+         g_initial_lock_plan.status = LTE_INITIAL_LOCK_BLOCKED;
+         Print("LTE INITIAL LOCK PREFLIGHT BLOCKED (NO TRADE WAS SENT): ", plan_error);
       }
    }
 
