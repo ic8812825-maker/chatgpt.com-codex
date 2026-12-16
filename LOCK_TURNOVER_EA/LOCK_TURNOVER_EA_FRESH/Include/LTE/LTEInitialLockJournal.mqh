@@ -56,10 +56,15 @@ bool LTE_InitialLockPrepareJournal(const LTE_CycleIdentity &identity,
    }
 
    LTE_OperationRecord record;
-   ZeroMemory(record);
    record.operation_id = LTE_InitialLockOperationId(identity, true);
    record.operation_type = "INITIAL_LOCK_BUY";
    record.status = LTE_OP_PREPARED;
+   record.request_id = 0;
+   record.order_ticket = 0;
+   record.deal_ticket = 0;
+   record.executed_volume = 0.0;
+   record.executed_price = 0.0;
+   record.server_retcode = 0;
    record.requested_volume = plan.buy_request.volume;
    record.requested_price = plan.buy_request.price;
    record.event_time = (long)TimeCurrent();
@@ -109,10 +114,11 @@ bool LTE_InitialLockAppendLegStatus(const LTE_CycleIdentity &identity,
    }
 
    LTE_OperationRecord record;
-   ZeroMemory(record);
    record.operation_id = LTE_InitialLockOperationId(identity, buy_leg);
    record.operation_type = buy_leg ? "INITIAL_LOCK_BUY" : "INITIAL_LOCK_SELL";
    record.status = next_status;
+   record.requested_volume = 0.0;
+   record.requested_price = 0.0;
    record.request_id = request_id;
    record.order_ticket = order_ticket;
    record.deal_ticket = deal_ticket;
