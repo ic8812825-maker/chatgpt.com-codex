@@ -291,6 +291,27 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
       return false;
    }
 
+   double request_tolerance = 0.00000001;
+   if(MathAbs(buy_leg_record.requested_volume - expected_buy_volume) > request_tolerance ||
+      MathAbs(sell_leg_record.requested_volume - expected_sell_volume) > request_tolerance)
+   {
+      plan.status = LTE_INITIAL_LOCK_RECOVERY;
+      plan.last_error = "Expected inventory volumes differ from immutable PREPARED BUY/SELL journal volumes.";
+      error_message = plan.last_error;
+      return false;
+   }
+
+   if(buy_leg_record.executed_volume < 0.0 ||
+      sell_leg_record.executed_volume < 0.0 ||
+      buy_leg_record.executed_volume > buy_leg_record.requested_volume + request_tolerance ||
+      sell_leg_record.executed_volume > sell_leg_record.requested_volume + request_tolerance)
+   {
+      plan.status = LTE_INITIAL_LOCK_RECOVERY;
+      plan.last_error = "Journaled cumulative execution is outside the immutable initial-lock request volumes.";
+      error_message = plan.last_error;
+      return false;
+   }
+
    LTE_ObjectRegistryEntry entries[];
    int entry_count = 0;
    int unresolved_order_links = 0;
