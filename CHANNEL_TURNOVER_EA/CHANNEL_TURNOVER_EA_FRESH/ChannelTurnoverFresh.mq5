@@ -87,6 +87,15 @@ string CTN_PositionSideText(const ENUM_POSITION_TYPE type)
    return (type==POSITION_TYPE_BUY ? "BUY" : "SELL");
 }
 
+string CTN_PositionRoleShort(const string comment)
+{
+   if(StringFind(comment,"INITIAL_BUY")>=0) return "T1 BUY";
+   if(StringFind(comment,"INITIAL_SELL")>=0) return "T1 SELL";
+   if(StringFind(comment,"POINT:BIG")>=0) return "LIMIT";
+   if(StringFind(comment,"POINT:SMALL")>=0) return "STOP";
+   return "";
+}
+
 string CTN_OrderTypeText(const ENUM_ORDER_TYPE type)
 {
    switch(type)
@@ -95,8 +104,8 @@ string CTN_OrderTypeText(const ENUM_ORDER_TYPE type)
       case ORDER_TYPE_SELL_STOP:      return "SELL STOP";
       case ORDER_TYPE_BUY_LIMIT:      return "BUY LIMIT";
       case ORDER_TYPE_SELL_LIMIT:     return "SELL LIMIT";
-      case ORDER_TYPE_BUY_STOP_LIMIT: return "BUY STOP LIMIT";
-      case ORDER_TYPE_SELL_STOP_LIMIT:return "SELL STOP LIMIT";
+      case ORDER_TYPE_BUY_STOP_LIMIT: return "BUY STOP-LIMIT";
+      case ORDER_TYPE_SELL_STOP_LIMIT:return "SELL STOP-LIMIT";
       default:                        return "OTHER";
    }
 }
@@ -115,11 +124,11 @@ void CTN_UpdateFinancialCalculationPanel()
       if(PositionGetString(POSITION_SYMBOL)!=_Symbol ||
          (ulong)PositionGetInteger(POSITION_MAGIC)!=magic)
          continue;
-      string role=PositionGetString(POSITION_COMMENT);
-      if(StringLen(role)>12) role=StringSubstr(role,0,12);
-      string item=StringFormat("%s %.2f %s",
-                               CTN_PositionSideText((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)),
-                               PositionGetDouble(POSITION_VOLUME),role);
+
+      string role=CTN_PositionRoleShort(PositionGetString(POSITION_COMMENT));
+      string item=CTN_PositionSideText((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE))+
+                  " "+DoubleToString(PositionGetDouble(POSITION_VOLUME),2);
+      if(role!="") item+=" ["+role+"]";
       int n=ArraySize(position_rows);
       if(ArrayResize(position_rows,n+1)!=n+1) break;
       position_rows[n]=item;
@@ -132,11 +141,10 @@ void CTN_UpdateFinancialCalculationPanel()
       if(OrderGetString(ORDER_SYMBOL)!=_Symbol ||
          (ulong)OrderGetInteger(ORDER_MAGIC)!=magic)
          continue;
-      string item=StringFormat("%s %.2f @ %.*f",
-                               CTN_OrderTypeText((ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE)),
-                               OrderGetDouble(ORDER_VOLUME_CURRENT),
-                               (int)SymbolInfoInteger(_Symbol,SYMBOL_DIGITS),
-                               OrderGetDouble(ORDER_PRICE_OPEN));
+
+      string item=CTN_OrderTypeText((ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE))+
+                  " "+DoubleToString(OrderGetDouble(ORDER_VOLUME_CURRENT),2)+
+                  " @"+DoubleToString(OrderGetDouble(ORDER_PRICE_OPEN),_Digits);
       int n=ArraySize(order_rows);
       if(ArrayResize(order_rows,n+1)!=n+1) break;
       order_rows[n]=item;
@@ -145,15 +153,19 @@ void CTN_UpdateFinancialCalculationPanel()
    int rows=ArraySize(position_rows);
    if(ArraySize(order_rows)>rows) rows=ArraySize(order_rows);
    if(rows<1) rows=1;
-   string table="СОСТОЯНИЕ ТОРГОВОГО ЦИКЛА\n";
-   table+="Текущий T | Открытые позиции       | Отложенные ордера\n";
-   table+="----------+-------------------------+--------------------------------\n";
+
+   // Comment() использует пропорциональный шрифт, поэтому не имитируем
+   // псевдографическую таблицу пробелами фиксированной ширины. Короткие
+   // значения и одинаковые разделители сохраняют читаемость на разных DPI.
+   string table="СОСТОЯНИЕ ЦИКЛА\n";
+   table+="Текущий T | Открытые позиции | Ордера\n";
+   table+="----------------------------------------\n";
    for(int row=0;row<rows;row++)
    {
       string point=(row==0 ? current_t : "");
-      string position=(row<ArraySize(position_rows) ? position_rows[row] : "");
-      string order=(row<ArraySize(order_rows) ? order_rows[row] : "");
-      table+=StringFormat("%-9s | %-23s | %s\n",point,position,order);
+      string position=(row<ArraySize(position_rows) ? position_rows[row] : "—");
+      string order=(row<ArraySize(order_rows) ? order_rows[row] : "—");
+      table+=point+" | "+position+" | "+order+"\n";
    }
 
    if(g_cycle_identity_sequence==0)
@@ -169,7 +181,7 @@ void CTN_UpdateFinancialCalculationPanel()
       !MathIsValidNumber(financial_state.initial_loss) ||
       financial_state.initial_loss<=0.0)
    {
-      table+="\nФИНАНСОВЫЙ РАСЧЁТ ЦИКЛА\nОжидание подтверждённой фиксации первоначального убытка T2.";
+      table+="\nФИНАНСОВЫЙ РАСЧЁТ ЦИКЛА\nОжидание подтверждённого убытка T2.";
       Comment(table);
       return;
    }
@@ -181,21 +193,20 @@ void CTN_UpdateFinancialCalculationPanel()
       !MathIsValidNumber(cycle_result) ||
       required_profit<=0.0 || cycle_result<=0.0)
    {
-      table+="\nФИНАНСОВЫЙ РАСЧЁТ ЦИКЛА\nRECOVERY: расчётные значения некорректны.";
+      table+="\nФИНАНСОВЫЙ РАСЧЁТ ЦИКЛА\nRECOVERY: некорректные значения.";
       Comment(table);
       return;
    }
 
    string currency=AccountInfoString(ACCOUNT_CURRENCY);
    string status=(financial_state.target_reached ?
-                  "ЦЕЛЬ ДОСТИГНУТА — выполняется полное закрытие цикла" :
-                  "Цель рассчитывается по реализованному убытку T2");
+                  "ЦЕЛЬ ДОСТИГНУТА — закрытие цикла" :
+                  "Цель рассчитывается по убытку T2");
    table+="\nФИНАНСОВЫЙ РАСЧЁТ ЦИКЛА #"+
           StringFormat("%I64u",g_cycle_identity_sequence)+"\n";
-   table+="Первоначальный убыток | Необходимая прибыль | Итог цикла\n";
-   table+=DoubleToString(initial_loss,2)+" "+currency+" | +"+
-          DoubleToString(required_profit,2)+" "+currency+" | +"+
-          DoubleToString(cycle_result,2)+" "+currency+"\n";
+   table+="Первоначальный убыток: "+DoubleToString(initial_loss,2)+" "+currency+"\n";
+   table+="Необходимая прибыль: +"+DoubleToString(required_profit,2)+" "+currency+"\n";
+   table+="Итог цикла: +"+DoubleToString(cycle_result,2)+" "+currency+"\n";
    table+=status;
    Comment(table);
 }
