@@ -3,6 +3,7 @@
 #property description "LOCK TURNOVER EA: trade-event identity capture; order execution remains risk-gated."
 
 #include "Include/LTE/LTETradeTransactionBridge.mqh"
+#include "Include/LTE/LTEGeometry.mqh"
 #include "Include/LTE/LTETradeExecutor.mqh"
 #include "Include/LTE/LTEInitialLock.mqh"
 #include "Include/LTE/LTEInitialLockJournal.mqh"
@@ -168,10 +169,60 @@ bool LTE_ReconcileInitialLockHistory(const LTE_CycleIdentity &identity,
    return true;
 }
 
+// Research-only geometry diagnostic. Existing input values are not approved
+// trade settings; this calculates the return break-even flip volume and the
+// continuation slope without submitting or modifying any broker request.
+bool LTE_LogGeometryBaseline()
+{
+   LTE_MarketSnapshot market;
+   string market_error = "";
+   if(!LTE_LoadMarketSnapshot(_Symbol, market, market_error))
+   {
+      Print("LTE GEOMETRY: calculation unavailable: ", market_error);
+      return false;
+   }
+
+   double buy_money_per_point =
+      market.tick_value_profit * market.point / market.tick_size;
+   double sell_money_per_point =
+      market.tick_value_loss * market.point / market.tick_size;
+
+   LTE_GeometryResult model;
+   string geometry_error = "";
+   if(!LTE_CalculatePartialFlipGeometry(
+         InitialBuyLots, InitialSellLots,
+         ProfitSideCloseLots, LossSideCloseLots,
+         InitialTriggerPoints, 0.0,
+         buy_money_per_point, sell_money_per_point,
+         model, geometry_error))
+   {
+      Print("LTE GEOMETRY: calculation rejected: ", geometry_error);
+      return false;
+   }
+
+   double continuation_at_return_break_even =
+      model.continuation_profit_per_point +
+      model.return_break_even_flip_volume * buy_money_per_point;
+
+   Print("LTE GEOMETRY RESEARCH ONLY: realized partial-close result=",
+         DoubleToString(model.realized_close_result, 2),
+         "; residual BUY=", DoubleToString(model.remaining_buy_volume, 8),
+         "; residual SELL=", DoubleToString(model.remaining_sell_volume, 8),
+         "; return break-even flip BUY volume=",
+         DoubleToString(model.return_break_even_flip_volume, 8),
+         "; continuation P/L per point at return break-even flip=",
+         DoubleToString(continuation_at_return_break_even, 8),
+         ". Costs/slippage and executable volume-step rounding are not included. ",
+         "No parameter is approved and no trade was sent.");
+   return true;
+}
+
 int OnInit()
 {
    if(!ValidateInputs())
       return INIT_PARAMETERS_INCORRECT;
+
+   LTE_LogGeometryBaseline();
 
    g_cycle_identity_ready = false;
    g_initial_lock_preflight_done = false;
