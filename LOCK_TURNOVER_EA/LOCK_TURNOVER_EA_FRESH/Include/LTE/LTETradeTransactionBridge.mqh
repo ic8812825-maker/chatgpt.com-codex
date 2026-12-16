@@ -268,15 +268,25 @@ bool LTE_BackfillTradeHistory(const LTE_CycleIdentity &identity,
 
    // Register historical orders first so DEAL -> ORDER links can resolve.
    int history_orders = HistoryOrdersTotal();
+   ulong history_order_tickets[];
+   if(ArrayResize(history_order_tickets, history_orders) != history_orders)
+   {
+      error_message = "Cannot allocate historical order ticket snapshot.";
+      return false;
+   }
    for(int i = 0; i < history_orders; i++)
    {
-      ulong ticket = HistoryOrderGetTicket(i);
-      if(ticket == 0)
+      history_order_tickets[i] = HistoryOrderGetTicket(i);
+      if(history_order_tickets[i] == 0)
       {
          error_message = "Cannot read historical order ticket during backfill.";
          return false;
       }
+   }
 
+   for(int i = 0; i < history_orders; i++)
+   {
+      ulong ticket = history_order_tickets[i];
       bool captured = false;
       string capture_error = "";
       if(!LTE_CaptureTradeOrder(ticket, identity, captured, capture_error))
@@ -312,15 +322,25 @@ bool LTE_BackfillTradeHistory(const LTE_CycleIdentity &identity,
 
    // Deals are processed only after their source orders have been indexed.
    int history_deals = HistoryDealsTotal();
+   ulong history_deal_tickets[];
+   if(ArrayResize(history_deal_tickets, history_deals) != history_deals)
+   {
+      error_message = "Cannot allocate historical deal ticket snapshot.";
+      return false;
+   }
    for(int i = 0; i < history_deals; i++)
    {
-      ulong ticket = HistoryDealGetTicket(i);
-      if(ticket == 0)
+      history_deal_tickets[i] = HistoryDealGetTicket(i);
+      if(history_deal_tickets[i] == 0)
       {
          error_message = "Cannot read historical deal ticket during backfill.";
          return false;
       }
+   }
 
+   for(int i = 0; i < history_deals; i++)
+   {
+      ulong ticket = history_deal_tickets[i];
       bool captured = false;
       string capture_error = "";
       if(!LTE_CaptureTradeDeal(ticket, identity, captured, capture_error))
