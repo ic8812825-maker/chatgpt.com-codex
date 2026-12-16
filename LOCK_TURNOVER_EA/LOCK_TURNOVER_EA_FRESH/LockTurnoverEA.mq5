@@ -1,6 +1,8 @@
 #property strict
 #property version   "1.00"
-#property description "LOCK TURNOVER EA: isolated research scaffold; trade execution is not implemented."
+#property description "LOCK TURNOVER EA: trade-event identity capture; order execution remains risk-gated."
+
+#include "Include\\LTE\\LTETradeTransactionBridge.mqh"
 
 // -----------------------------------------------------------------------------
 // LOCK TURNOVER EA — safe initial scaffold
@@ -11,6 +13,7 @@
 input bool   EnableTrading       = false;
 input bool   REAL_TRADING_ALLOWED = false;
 input ulong  StrategyMagic       = 16122026;
+input string CycleId             = ""; // Required to capture this cycle's broker object IDs.
 input double InitialBuyLots      = 1.00;
 input double InitialSellLots     = 1.00;
 input double ProfitSideCloseLots = 0.80;
@@ -42,6 +45,8 @@ enum ENUM_LTE_STATE
 
 ENUM_LTE_STATE g_state = LTE_IDLE;
 bool g_warning_printed = false;
+LTE_CycleIdentity g_cycle_identity;
+bool g_cycle_identity_ready = false;
 
 // Validate only static configuration here. Broker-specific volume-step,
 // tick-value, margin and execution checks belong to the execution layer.
@@ -89,6 +94,30 @@ int OnInit()
    if(!ValidateInputs())
       return INIT_PARAMETERS_INCORRECT;
 
+   g_cycle_identity_ready = false;
+   if(CycleId != "")
+   {
+      string identity_error = "";
+      long identity_created = (long)TimeCurrent();
+      if(identity_created <= 0)
+         identity_created = (long)TimeLocal();
+
+      if(!LTE_InitCycleIdentity(CycleId, _Symbol, StrategyMagic,
+                                identity_created, g_cycle_identity,
+                                identity_error))
+      {
+         Print("LTE IDENTITY ERROR: ", identity_error);
+         return INIT_PARAMETERS_INCORRECT;
+      }
+      g_cycle_identity_ready = true;
+      Print("LTE cycle identity capture enabled. Cycle ID=", CycleId,
+            "; Symbol=", _Symbol, "; Magic=", StrategyMagic);
+   }
+   else
+   {
+      Print("LTE cycle identity capture disabled: set CycleId to an approved 8-24 character token.");
+   }
+
    long margin_mode = AccountInfoInteger(ACCOUNT_MARGIN_MODE);
    bool hedging_account = (margin_mode == ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
 
@@ -111,6 +140,30 @@ int OnInit()
 void OnDeinit(const int reason)
 {
    Print("LOCK TURNOVER EA deinitialized. Reason=", reason);
+}
+
+void OnTradeTransaction(const MqlTradeTransaction &trans,
+                        const MqlTradeRequest &request,
+                        const MqlTradeResult &result)
+{
+   if(!g_cycle_identity_ready || trans.type != TRADE_TRANSACTION_DEAL_ADD ||
+      trans.deal == 0)
+      return;
+
+   bool captured = false;
+   string bridge_error = "";
+   if(!LTE_CaptureTradeDeal(trans.deal, g_cycle_identity,
+                            captured, bridge_error))
+   {
+      g_state = LTE_RECOVERY;
+      Print("LTE RECOVERY REQUIRED: trade event could not be registered. Deal=",
+            trans.deal, "; Reason=", bridge_error);
+      return;
+   }
+
+   if(captured)
+      Print("LTE OBJECT REGISTRY: broker identifiers captured for deal ",
+            trans.deal, "; Cycle ID=", CycleId);
 }
 
 void OnTick()
