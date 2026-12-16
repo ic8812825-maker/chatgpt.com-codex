@@ -363,63 +363,60 @@ bool CTN_PlaceNextPointPair(CTrade &trade_context,const string symbol,
       }
    }
 
-   // Отправляем STOP, затем немедленно LIMIT. Между ними нет повторной
-   // проверки маржи/лимитов, которая могла бы заблокировать второй запрос
-   // из-за изменения свободной маржи после принятия первой заявки.
-   if(small_missing &&
-      !CTN_SendNextPointOrder(trade_context,symbol,magic,next_generation,
-                              small_tag,1,small_type,small_lots,price,small_ticket))
-   {
-      // Сервер мог принять STOP, хотя локальная запись ticket/identity не удалась.
-      // Если ticket известен, немедленно пытаемся безопасно снять именно его.
-      // При наличии fill или неопределённой истории отмена запрещена: RECOVERY
-      // выполнит повторную сверку и не допустит слепой повторной отправки пары.
-      if(small_ticket!=0)
-      {
-         if(CTN_CancelNewPointOrder(trade_context,small_ticket))
-         {
-            if(CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_CANCELLED))
-               PrintFormat("T%d: STOP ticket=%I64u принят сервером, но не зарегистрирован; отменён и проверен. LIMIT не отправлялся.",
-                           next_generation,small_ticket);
-            else
-               PrintFormat("T%d: STOP ticket=%I64u отменён и проверен, но journal не подтвердил CANCELLED; требуется RECOVERY. LIMIT не отправлялся.",
-                           next_generation,small_ticket);
-         }
-         else
-            PrintFormat("T%d: STOP ticket=%I64u не удалось безопасно отменить после ошибки регистрации; требуется RECOVERY. LIMIT не отправлялся.",
-                        next_generation,small_ticket);
-      }
-      return false;
-   }
-
+   // Сначала устанавливаем LIMIT (позицию разворота), затем STOP
+   // (позицию продолжения). Так при сбое первого запроса не остаётся
+   // одинокого STOP, который мог бы открыть продолжение без парного LIMIT.
+   // Обе ноги уже прошли совместный preflight; между запросами нет повторной
+   // проверки маржи/лимитов, которая могла бы заблокировать вторую заявку.
    if(big_missing &&
       !CTN_SendNextPointOrder(trade_context,symbol,magic,next_generation,
                               big_tag,2,big_type,big_lots,price,big_ticket))
    {
-      uint limit_retcode=trade_context.ResultRetcode();
-      // Только однозначный отказ сервера разрешает компенсирующую отмену
-      // уже принятого STOP. TIMEOUT/CONNECTION/неопределённый ответ требуют
-      // сверки истории: отмена вслепую могла бы оставить исполненный LIMIT.
-      if(small_missing && small_ticket!=0 &&
-         CTN_PointOrderRejectedDefinitively(limit_retcode))
+      if(big_ticket!=0)
       {
-         CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_REJECTED);
-         if(CTN_CancelNewPointOrder(trade_context,small_ticket))
+         if(CTN_CancelNewPointOrder(trade_context,big_ticket))
          {
-            if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_CANCELLED))
-               PrintFormat("T%d: STOP ticket=%I64u отменён сервером, но journal не подтвердил CANCELLED; требуется RECOVERY.",
-                           next_generation,small_ticket);
+            if(CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_CANCELLED))
+               PrintFormat("T%d: LIMIT ticket=%I64u принят сервером, но не зарегистрирован; отменён и проверен. STOP не отправлялся.",
+                           next_generation,big_ticket);
             else
-               PrintFormat("T%d: LIMIT получил окончательный отказ retcode=%u; ранее установленный STOP ticket=%I64u отменён и проверен.",
-                           next_generation,limit_retcode,small_ticket);
+               PrintFormat("T%d: LIMIT ticket=%I64u отменён и проверен, но journal не подтвердил CANCELLED; требуется RECOVERY. STOP не отправлялся.",
+                           next_generation,big_ticket);
          }
          else
-            PrintFormat("T%d: LIMIT получил окончательный отказ retcode=%u, но STOP ticket=%I64u не удалось безопасно отменить; требуется RECOVERY.",
-                        next_generation,limit_retcode,small_ticket);
+            PrintFormat("T%d: LIMIT ticket=%I64u не удалось безопасно отменить после ошибки регистрации; требуется RECOVERY. STOP не отправлялся.",
+                        next_generation,big_ticket);
+      }
+      return false;
+   }
+
+   if(small_missing &&
+      !CTN_SendNextPointOrder(trade_context,symbol,magic,next_generation,
+                              small_tag,1,small_type,small_lots,price,small_ticket))
+   {
+      uint stop_retcode=trade_context.ResultRetcode();
+      // При доказанном отказе STOP отменяем уже установленный LIMIT, если
+      // он ещё не исполнялся. Неопределённый ответ требует RECOVERY и
+      // сверки истории: вслепую отменять потенциально исполненную ногу нельзя.
+      if(CTN_PointOrderRejectedDefinitively(stop_retcode))
+      {
+         CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_REJECTED);
+         if(big_ticket!=0 && CTN_CancelNewPointOrder(trade_context,big_ticket))
+         {
+            if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_CANCELLED))
+               PrintFormat("T%d: STOP получил окончательный отказ retcode=%u; LIMIT ticket=%I64u отменён, но journal не подтвердил CANCELLED. Требуется RECOVERY.",
+                           next_generation,stop_retcode,big_ticket);
+            else
+               PrintFormat("T%d: STOP получил окончательный отказ retcode=%u; LIMIT ticket=%I64u отменён и проверен.",
+                           next_generation,stop_retcode,big_ticket);
+         }
+         else
+            PrintFormat("T%d: STOP получил окончательный отказ retcode=%u, но LIMIT ticket=%I64u не удалось безопасно отменить; требуется RECOVERY.",
+                        next_generation,stop_retcode,big_ticket);
       }
       else
-         PrintFormat("T%d: STOP ticket=%I64u принят, LIMIT не подтверждён (retcode=%u). Ответ не является доказанным отказом; STOP не отменяется вслепую, требуется RECOVERY и сверка истории.",
-                     next_generation,small_ticket,limit_retcode);
+         PrintFormat("T%d: LIMIT ticket=%I64u установлен, STOP не подтверждён (retcode=%u). Ответ не является доказанным отказом; требуется RECOVERY и сверка истории.",
+                     next_generation,big_ticket,stop_retcode);
       return false;
    }
 
