@@ -276,15 +276,58 @@ bool CTN_OrderIntentExists(const ulong magic,const string symbol,const string ta
 bool CTN_StoreOrderTicket(const ulong magic,const string symbol,
                           const string tag,const ulong ticket)
 {
-   if(ticket==0) return false;
+   if(ticket==0)
+   {
+      CTN_LogDiagnostic("ERROR","Inventory","StoreOrderTicket","ZERO_TICKET",
+                        magic,symbol,CTN_GetCycleSequenceContext(),0,0,0,
+                        StringFormat("tag='%s'",tag));
+      return false;
+   }
    string prefix=CTN_OrderTicketPrefix(magic,symbol,tag);
-   if(prefix=="") return false;
+   if(prefix=="")
+   {
+      CTN_LogDiagnostic("ERROR","Inventory","StoreOrderTicket","EMPTY_TICKET_PREFIX",
+                        magic,symbol,CTN_GetCycleSequenceContext(),0,ticket,0,
+                        StringFormat("tag='%s'",tag));
+      return false;
+   }
    string key=prefix+StringFormat("%I64u",ticket);
-   if(StringLen(key)>63 ||
-      !CTN_InventoryEnsureIdentity(magic,symbol,tag,CTN_GetCycleSequenceContext()) ||
-      GlobalVariableSet(key,1.0)==0) return false;
+   if(StringLen(key)>63)
+   {
+      CTN_LogDiagnostic("ERROR","Inventory","StoreOrderTicket","GLOBAL_VARIABLE_KEY_TOO_LONG",
+                        magic,symbol,CTN_GetCycleSequenceContext(),0,ticket,0,
+                        StringFormat("tag='%s' key='%s' key_length=%d",tag,key,StringLen(key)));
+      return false;
+   }
+   if(!CTN_InventoryEnsureIdentity(magic,symbol,tag,CTN_GetCycleSequenceContext()))
+   {
+      CTN_LogDiagnostic("CRITICAL","Inventory","StoreOrderTicket","ORDER_IDENTITY_WRITE_FAILED",
+                        magic,symbol,CTN_GetCycleSequenceContext(),0,ticket,0,
+                        StringFormat("tag='%s' key='%s' last_error=%d",tag,key,GetLastError()));
+      return false;
+   }
+   ResetLastError();
+   datetime modified=GlobalVariableSet(key,1.0);
+   int set_error=GetLastError();
+   if(modified==0)
+   {
+      CTN_LogDiagnostic("CRITICAL","Inventory","StoreOrderTicket","TICKET_GLOBAL_VARIABLE_SET_FAILED",
+                        magic,symbol,CTN_GetCycleSequenceContext(),0,ticket,0,
+                        StringFormat("tag='%s' key='%s' set_result=%I64d error=%d",
+                                     tag,key,(long)modified,set_error));
+      return false;
+   }
    GlobalVariablesFlush();
-   return (GlobalVariableCheck(key) && GlobalVariableGet(key)==1.0);
+   if(!GlobalVariableCheck(key) || GlobalVariableGet(key)!=1.0)
+   {
+      CTN_LogDiagnostic("CRITICAL","Inventory","StoreOrderTicket","TICKET_GLOBAL_VARIABLE_READBACK_FAILED",
+                        magic,symbol,CTN_GetCycleSequenceContext(),0,ticket,0,
+                        StringFormat("tag='%s' key='%s' exists=%s actual=%.16f",
+                                     tag,key,(GlobalVariableCheck(key) ? "true" : "false"),
+                                     (GlobalVariableCheck(key) ? GlobalVariableGet(key) : -1.0)));
+      return false;
+   }
+   return true;
 }
 
 ulong CTN_FindOrderTicketByComment(const ulong magic,const string symbol,
