@@ -169,6 +169,11 @@ bool LTE_ParseOperationRecordFields(string &fields[],
            MathIsValidNumber(record.executed_price));
 }
 
+bool LTE_IsAllowedOperationStatusChange(const bool found,
+                                        const LTE_OPERATION_STATUS previous,
+                                        const LTE_OPERATION_STATUS next,
+                                        const bool reconciliation_confirmed);
+
 // Returns the complete latest row for an operation. This is used during
 // restart reconciliation so later status rows cannot erase original intent.
 bool LTE_GetLastOperationRecord(const LTE_CycleIdentity &identity,
