@@ -410,6 +410,10 @@ struct LTE_InitialLockDealTotals
    double sell_volume_price;
    int buy_deal_count;
    int sell_deal_count;
+   ulong buy_latest_deal_ticket;
+   ulong sell_latest_deal_ticket;
+   long buy_latest_deal_time_msc;
+   long sell_latest_deal_time_msc;
 };
 
 bool LTE_SummarizeInitialLockEntryDeals(
@@ -423,6 +427,10 @@ bool LTE_SummarizeInitialLockEntryDeals(
    totals.sell_volume_price = 0.0;
    totals.buy_deal_count = 0;
    totals.sell_deal_count = 0;
+   totals.buy_latest_deal_ticket = 0;
+   totals.sell_latest_deal_ticket = 0;
+   totals.buy_latest_deal_time_msc = 0;
+   totals.sell_latest_deal_time_msc = 0;
    error_message = "";
 
    if(!identity.valid)
@@ -547,6 +555,12 @@ bool LTE_SummarizeInitialLockEntryDeals(
          totals.buy_volume += volume;
          totals.buy_volume_price += volume * price;
          totals.buy_deal_count++;
+         long deal_time_msc = HistoryDealGetInteger(deal, DEAL_TIME_MSC);
+         if(deal_time_msc > totals.buy_latest_deal_time_msc)
+         {
+            totals.buy_latest_deal_time_msc = deal_time_msc;
+            totals.buy_latest_deal_ticket = deal;
+         }
       }
       else
       {
@@ -558,6 +572,12 @@ bool LTE_SummarizeInitialLockEntryDeals(
          totals.sell_volume += volume;
          totals.sell_volume_price += volume * price;
          totals.sell_deal_count++;
+         long deal_time_msc = HistoryDealGetInteger(deal, DEAL_TIME_MSC);
+         if(deal_time_msc > totals.sell_latest_deal_time_msc)
+         {
+            totals.sell_latest_deal_time_msc = deal_time_msc;
+            totals.sell_latest_deal_ticket = deal;
+         }
       }
    }
 
