@@ -375,6 +375,144 @@ bool LTE_ObjectRegistrySameLinks(const LTE_ObjectRegistryEntry &a,
            a.related_position_id == b.related_position_id);
 }
 
+
+bool LTE_ObjectRegistrySameOwner(const LTE_ObjectRegistryEntry &a,
+                                 const LTE_ObjectRegistryEntry &b)
+{
+   return (a.cycle_id == b.cycle_id &&
+           a.symbol == b.symbol &&
+           a.magic == b.magic &&
+           a.account_login == b.account_login &&
+           a.account_server == b.account_server);
+}
+
+// Validates edges without guessing ownership. Missing targets are counted as
+// unresolved; a caller must not leave RECOVERY while either count is non-zero.
+bool LTE_ObjectRegistryValidateGraph(const LTE_ObjectRegistryEntry &entries[],
+                                     const int entry_count,
+                                     int &unresolved_order_links,
+                                     int &unresolved_position_links,
+                                     string &error_message)
+{
+   error_message = "";
+   unresolved_order_links = 0;
+   unresolved_position_links = 0;
+
+   for(int i = 0; i < entry_count; i++)
+   {
+      if(entries[i].object_type != LTE_OBJECT_DEAL)
+         continue;
+
+      bool order_found = false;
+      for(int j = 0; j < entry_count; j++)
+      {
+         if(entries[j].object_type != LTE_OBJECT_ORDER ||
+            entries[j].object_id != entries[i].related_order_id)
+            continue;
+
+         if(!LTE_ObjectRegistrySameOwner(entries[i], entries[j]))
+         {
+            error_message = "DEAL -> ORDER edge crosses cycle/symbol/magic/account ownership.";
+            return false;
+         }
+         order_found = true;
+         break;
+      }
+      if(!order_found)
+         unresolved_order_links++;
+
+      if(entries[i].related_position_id == 0)
+         continue;
+
+      bool position_found = false;
+      for(int j = 0; j < entry_count; j++)
+      {
+         if(entries[j].object_type != LTE_OBJECT_POSITION ||
+            entries[j].object_id != entries[i].related_position_id)
+            continue;
+
+         if(!LTE_ObjectRegistrySameOwner(entries[i], entries[j]))
+         {
+            error_message = "DEAL -> POSITION edge crosses cycle/symbol/magic/account ownership.";
+            return false;
+         }
+         position_found = true;
+         break;
+      }
+      if(!position_found)
+         unresolved_position_links++;
+   }
+   return true;
+}
+
+// Returns only records belonging to the requested Cycle ID + Symbol + Magic.
+// The complete account-wide journal is parsed under the lock before filtering.
+bool LTE_ObjectRegistryLoadCycle(const LTE_CycleIdentity &identity,
+                                 LTE_ObjectRegistryEntry &cycle_entries[],
+                                 int &cycle_entry_count,
+                                 int &unresolved_order_links,
+                                 int &unresolved_position_links,
+                                 string &error_message)
+{
+   error_message = "";
+   cycle_entry_count = 0;
+   unresolved_order_links = 0;
+   unresolved_position_links = 0;
+   ArrayResize(cycle_entries, 0);
+
+   if(!identity.valid || !LTE_IsSafeIdentityToken(identity.cycle_id) ||
+      identity.symbol == "" || identity.magic == 0)
+   {
+      error_message = "Cycle load requires a valid Cycle ID, symbol and magic.";
+      return false;
+   }
+
+   int lock_handle = INVALID_HANDLE;
+   if(!LTE_ObjectRegistryAcquire(identity, lock_handle, error_message))
+      return false;
+
+   LTE_ObjectRegistryEntry all_entries[];
+   int all_count = 0;
+   ulong last_sequence = 0;
+   bool loaded = LTE_ObjectRegistryLoadUnlocked(identity, all_entries,
+                                                 all_count, last_sequence,
+                                                 error_message);
+   if(!loaded)
+   {
+      LTE_ObjectRegistryRelease(lock_handle);
+      return false;
+   }
+
+   if(!LTE_ObjectRegistryValidateGraph(all_entries, all_count,
+                                       unresolved_order_links,
+                                       unresolved_position_links,
+                                       error_message))
+   {
+      LTE_ObjectRegistryRelease(lock_handle);
+      return false;
+   }
+
+   for(int i = 0; i < all_count; i++)
+   {
+      if(all_entries[i].cycle_id != identity.cycle_id ||
+         all_entries[i].symbol != identity.symbol ||
+         all_entries[i].magic != identity.magic)
+         continue;
+
+      if(ArrayResize(cycle_entries, cycle_entry_count + 1) != cycle_entry_count + 1)
+      {
+         error_message = "Cannot allocate cycle registry view.";
+         LTE_ObjectRegistryRelease(lock_handle);
+         return false;
+      }
+      cycle_entries[cycle_entry_count] = all_entries[i];
+      cycle_entry_count++;
+   }
+
+   LTE_ObjectRegistryRelease(lock_handle);
+   return true;
+}
+
 bool LTE_ObjectRegistryRegister(const LTE_CycleIdentity &identity,
                                 const LTE_OBJECT_TYPE object_type,
                                 const ulong object_id,
