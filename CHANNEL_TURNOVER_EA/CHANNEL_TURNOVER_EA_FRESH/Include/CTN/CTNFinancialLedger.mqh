@@ -503,7 +503,12 @@ bool CTN_FinancialLedgerRefresh(const ulong magic,const string symbol,
    target=0.0;
    CTN_FINANCIAL_STATE state;
    if(!CTN_FinancialReadState(magic,symbol,cycle_id,state) || !state.loss_ready)
+   {
+      CTN_LogDiagnostic("ERROR","FinancialLedger","Refresh","LEDGER_STATE_MISSING_OR_LOSS_NOT_FIXED",
+                        magic,symbol,cycle_id,0,0,0,
+                        "Financial snapshot unavailable or initial T2 loss is not fixed");
       return false;
+   }
    // PositionBook является единственным источником состава позиций цикла.
    // Здесь исключается только отдельно зафиксированная убыточная нога T2;
    // все остальные закрывающие сделки сопоставляются по POSITION_IDENTIFIER.
@@ -514,20 +519,49 @@ bool CTN_FinancialLedgerRefresh(const ulong magic,const string symbol,
                                               registered_positions,
                                               registered_opening_orders,
                                               registered_count,true))
+   {
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","Refresh","EXACT_CYCLE_INVENTORY_FAILED",
+                        magic,symbol,cycle_id,0,0,0,
+                        StringFormat("registered_count=%d history_uncertain=%s inventory_ambiguous=%s",
+                                     registered_count,
+                                     (g_ctn_history_access_uncertain ? "true" : "false"),
+                                     (g_ctn_order_inventory_ambiguous ? "true" : "false")));
       return false;
+   }
    // HistorySelectByPosition внутри точного сборщика меняет выбранный набор
    // сделок. Для финансового пересчёта заново выбираем всю историю; членство
    // в цикле далее определяется только POSITION_IDENTIFIER, не датой.
-   if(!HistorySelect(0,TimeCurrent())) return false;
+   ResetLastError();
+   if(!HistorySelect(0,TimeCurrent()))
+   {
+      int history_error=GetLastError();
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","Refresh","FULL_HISTORY_SELECT_FAILED",
+                        magic,symbol,cycle_id,0,0,0,
+                        StringFormat("history_error=%d description='%s' registered_positions=%d",
+                                     history_error,ErrorDescription(history_error),registered_count));
+      return false;
+   }
 
    ulong cycle_positions[];
    for(int i=0;i<registered_count;i++)
    {
       ulong position_id=registered_positions[i];
-      if(position_id==0) return false;
+      if(position_id==0)
+      {
+         CTN_LogDiagnostic("CRITICAL","FinancialLedger","Refresh","ZERO_POSITION_ID_IN_REGISTERED_INVENTORY",
+                           magic,symbol,cycle_id,0,0,0,
+                           StringFormat("inventory_index=%d registered_count=%d",i,registered_count));
+         return false;
+      }
       if(position_id==state.loser_position_id) continue;
       int n=ArraySize(cycle_positions);
-      if(ArrayResize(cycle_positions,n+1)!=n+1) return false;
+      if(ArrayResize(cycle_positions,n+1)!=n+1)
+      {
+         CTN_LogDiagnostic("CRITICAL","FinancialLedger","Refresh","CYCLE_POSITION_ARRAY_RESIZE_FAILED",
+                           magic,symbol,cycle_id,0,0,position_id,
+                           StringFormat("old_size=%d requested_size=%d",n,n+1));
+         return false;
+      }
       cycle_positions[n]=position_id;
    }
 
@@ -553,14 +587,29 @@ bool CTN_FinancialLedgerRefresh(const ulong magic,const string symbol,
          // к позиции текущего цикла или помечено Magic этой стратегии.
          if(position_id==state.loser_position_id || belongs_to_cycle ||
             has_strategy_magic)
+         {
+            CTN_LogDiagnostic("CRITICAL","FinancialLedger","Refresh","INOUT_DEAL_MAKES_CYCLE_AMBIGUOUS",
+                              magic,symbol,cycle_id,0,deal,position_id,
+                              StringFormat("deal_entry=%d deal_magic=%I64u belongs_to_cycle=%s",
+                                           (int)entry,(ulong)HistoryDealGetInteger(deal,DEAL_MAGIC),
+                                           (belongs_to_cycle ? "true" : "false")));
             return false;
+         }
          continue;
       }
       if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY) continue;
       if(position_id==state.loser_position_id)
       {
          string exact_ticket=StringFormat("|%I64u|",deal);
-         if(StringFind(state.t2_loss_deal_tickets,exact_ticket)<0) return false;
+         if(StringFind(state.t2_loss_deal_tickets,exact_ticket)<0)
+         {
+            CTN_LogDiagnostic("CRITICAL","FinancialLedger","Refresh","UNREGISTERED_T2_BOUNDARY_DEAL",
+                              magic,symbol,cycle_id,0,deal,position_id,
+                              StringFormat("stored_boundary_tickets='%s' deal_profit=%.8f",
+                                           state.t2_loss_deal_tickets,
+                                           HistoryDealGetDouble(deal,DEAL_PROFIT)));
+            return false;
+         }
          boundary_seen++;
          boundary_gross+=HistoryDealGetDouble(deal,DEAL_PROFIT);
          continue;
@@ -569,7 +618,15 @@ bool CTN_FinancialLedgerRefresh(const ulong magic,const string symbol,
       {
          // Закрывающая сделка с Magic стратегии, которую нельзя связать с
          // открытием этого цикла, делает финансовую историю неоднозначной.
-         if(has_strategy_magic) return false;
+         if(has_strategy_magic)
+         {
+            CTN_LogDiagnostic("CRITICAL","FinancialLedger","Refresh","STRATEGY_EXIT_DEAL_NOT_IN_CYCLE_INVENTORY",
+                              magic,symbol,cycle_id,0,deal,position_id,
+                              StringFormat("deal_magic=%I64u deal_profit=%.8f",
+                                           (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC),
+                                           HistoryDealGetDouble(deal,DEAL_PROFIT)));
+            return false;
+         }
          continue;
       }
       accumulated+=HistoryDealGetDouble(deal,DEAL_PROFIT);
@@ -581,9 +638,28 @@ bool CTN_FinancialLedgerRefresh(const ulong magic,const string symbol,
    stored_boundary_count--;
    if(boundary_seen<=0 || boundary_seen!=stored_boundary_count ||
       MathAbs(MathAbs(boundary_gross)-state.initial_loss)>MathMax(0.00000001,state.initial_loss*1.0e-10))
+   {
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","Refresh","T2_BOUNDARY_RECONCILIATION_MISMATCH",
+                        magic,symbol,cycle_id,0,0,state.loser_position_id,
+                        StringFormat("boundary_seen=%d stored_boundary_count=%d boundary_gross=%.8f initial_loss=%.8f boundary_tickets='%s'",
+                                     boundary_seen,stored_boundary_count,boundary_gross,
+                                     state.initial_loss,state.t2_loss_deal_tickets));
       return false;
+   }
    target=2.0*MathAbs(state.initial_loss);
-   return MathIsValidNumber(accumulated) && MathIsValidNumber(target) && target>0.0;
+   if(!MathIsValidNumber(accumulated) || !MathIsValidNumber(target) || target<=0.0)
+   {
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","Refresh","INVALID_FINANCIAL_TOTALS",
+                        magic,symbol,cycle_id,0,0,0,
+                        StringFormat("accumulated=%.12f target=%.12f initial_loss=%.12f",
+                                     accumulated,target,state.initial_loss));
+      return false;
+   }
+   CTN_LogDiagnostic("INFO","FinancialLedger","Refresh","FINANCIAL_TOTALS_REBUILT",
+                     magic,symbol,cycle_id,0,0,0,
+                     StringFormat("accumulated=%.8f target=%.8f registered_positions=%d boundary_deals=%d",
+                                  accumulated,target,registered_count,boundary_seen));
+   return true;
 }
 
 
