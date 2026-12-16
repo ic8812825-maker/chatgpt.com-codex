@@ -603,10 +603,15 @@ bool CTN_RegisterPositionOrigin(const string symbol,const ulong magic,
    string direction_key=CTN_PositionOriginScalarKey("T",magic,symbol,position_id);
    string volume_key=CTN_PositionOriginScalarKey("V",magic,symbol,position_id);
    if(generation_key=="" || direction_key=="" || volume_key=="") return false;
-   if(GlobalVariableCheck(generation_key) || GlobalVariableCheck(direction_key) ||
-      GlobalVariableCheck(volume_key))
+   bool generation_exists=GlobalVariableCheck(generation_key);
+   bool direction_exists=GlobalVariableCheck(direction_key);
+   bool volume_exists=GlobalVariableCheck(volume_key);
+   if(generation_exists || direction_exists || volume_exists)
    {
-      if(!CTN_PositionOriginMatches(symbol,magic,position_id,generation,order))
+      if(!generation_exists || !direction_exists || !volume_exists ||
+         (int)GlobalVariableGet(generation_key)!=generation ||
+         (int)GlobalVariableGet(direction_key)!=(int)direction ||
+         MathAbs(GlobalVariableGet(volume_key)-initial_volume)>tolerance)
          return false;
    }
    else
