@@ -1890,8 +1890,8 @@ bool CTN_ValidateSurvivorRole(const int generation)
 
 bool CTN_CompleteT3Rotation()
 {
-   // В T3 исполняется новая пара. Из прежней тройки закрываются BIG и SMALL,
-   // а первоначальная сохранённая позиция остаётся открытой.
+   // В T3 закрываются Carry=T1 survivor и T2 STOP/SMALL;
+   // T2 LIMIT/BIG сохраняется и становится Carry следующего поколения.
    ulong big_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointBigTag(3));
    ulong small_order=CTN_LoadOrderTicket(CTN_SymbolMagic(StrategyMagic,_Symbol),_Symbol,CTN_PointSmallTag(3));
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
