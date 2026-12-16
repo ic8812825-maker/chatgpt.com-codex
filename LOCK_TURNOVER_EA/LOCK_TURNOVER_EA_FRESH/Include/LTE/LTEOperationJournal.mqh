@@ -1,0 +1,273 @@
+#ifndef LTE_OPERATION_JOURNAL_MQH
+#define LTE_OPERATION_JOURNAL_MQH
+
+#include "LTEIdentity.mqh"
+
+// Append-only operation journal. This module performs file I/O only.
+// It never sends, modifies or closes a trading request.
+
+enum LTE_OPERATION_STATUS
+{
+   LTE_OP_PREPARED = 0,
+   LTE_OP_SENT,
+   LTE_OP_UNKNOWN,
+   LTE_OP_CONFIRMED,
+   LTE_OP_REJECTED
+};
+
+struct LTE_OperationRecord
+{
+   string operation_id;
+   string operation_type;
+   LTE_OPERATION_STATUS status;
+   ulong request_id;
+   ulong order_ticket;
+   ulong deal_ticket;
+   double requested_volume;
+   double executed_volume;
+   double requested_price;
+   double executed_price;
+   uint server_retcode;
+   long event_time;
+};
+
+bool LTE_IsSafeJournalToken(const string value)
+{
+   if(StringLen(value) < 1 || StringLen(value) > 48)
+      return false;
+
+   for(int i = 0; i < StringLen(value); i++)
+   {
+      ushort ch = StringGetCharacter(value, i);
+      bool digit = (ch >= 48 && ch <= 57);
+      bool upper = (ch >= 65 && ch <= 90);
+      bool lower = (ch >= 97 && ch <= 122);
+      bool dash = (ch == 45);
+      bool underscore = (ch == 95);
+      if(!digit && !upper && !lower && !dash && !underscore)
+         return false;
+   }
+   return true;
+}
+
+string LTE_OperationStatusText(const LTE_OPERATION_STATUS status)
+{
+   switch(status)
+   {
+      case LTE_OP_PREPARED:  return "PREPARED";
+      case LTE_OP_SENT:      return "SENT";
+      case LTE_OP_UNKNOWN:   return "UNKNOWN";
+      case LTE_OP_CONFIRMED: return "CONFIRMED";
+      case LTE_OP_REJECTED:  return "REJECTED";
+      default:               return "INVALID";
+   }
+}
+
+bool LTE_ParseOperationStatus(const string value,
+                              LTE_OPERATION_STATUS &status)
+{
+   if(value == "PREPARED") status = LTE_OP_PREPARED;
+   else if(value == "SENT") status = LTE_OP_SENT;
+   else if(value == "UNKNOWN") status = LTE_OP_UNKNOWN;
+   else if(value == "CONFIRMED") status = LTE_OP_CONFIRMED;
+   else if(value == "REJECTED") status = LTE_OP_REJECTED;
+   else return false;
+   return true;
+}
+
+string LTE_JournalFileName(const LTE_CycleIdentity &identity)
+{
+   if(!identity.valid)
+      return "";
+   return "LTE_JOURNAL_" +
+          IntegerToString((long)identity.magic) + "_" +
+          identity.cycle_id + ".log";
+}
+
+bool LTE_ReadLastOperationStatus(const int handle,
+                                 const string operation_id,
+                                 bool &found,
+                                 LTE_OPERATION_STATUS &last_status,
+                                 string &error_message)
+{
+   found = false;
+   last_status = LTE_OP_PREPARED;
+   error_message = "";
+
+   if(!FileSeek(handle, 0, SEEK_SET))
+   {
+      error_message = "Cannot seek journal to beginning.";
+      return false;
+   }
+
+   while(!FileIsEnding(handle))
+   {
+      string line = FileReadString(handle);
+      if(line == "")
+         continue;
+
+      string fields[];
+      ushort separator = 9; // TAB
+      int count = StringSplit(line, separator, fields);
+      if(count != 13)
+      {
+         error_message = "Malformed journal row detected; append blocked.";
+         return false;
+      }
+
+      if(fields[1] != operation_id)
+         continue;
+
+      LTE_OPERATION_STATUS parsed;
+      if(!LTE_ParseOperationStatus(fields[3], parsed))
+      {
+         error_message = "Unknown operation status in journal; append blocked.";
+         return false;
+      }
+
+      found = true;
+      last_status = parsed;
+   }
+
+   return true;
+}
+
+bool LTE_IsAllowedOperationStatusChange(const bool found,
+                                        const LTE_OPERATION_STATUS previous,
+                                        const LTE_OPERATION_STATUS next,
+                                        const bool reconciliation_confirmed)
+{
+   if(!found)
+      return (next == LTE_OP_PREPARED);
+
+   if(previous == LTE_OP_PREPARED)
+      return (next == LTE_OP_SENT);
+
+   if(previous == LTE_OP_SENT)
+      return (next == LTE_OP_UNKNOWN ||
+              next == LTE_OP_CONFIRMED ||
+              next == LTE_OP_REJECTED);
+
+   if(previous == LTE_OP_UNKNOWN)
+      return (reconciliation_confirmed &&
+              (next == LTE_OP_CONFIRMED || next == LTE_OP_REJECTED));
+
+   // CONFIRMED and REJECTED are terminal states. No later append may
+   // silently rewrite the recorded outcome.
+   return false;
+}
+
+bool LTE_AppendOperationRecord(const LTE_CycleIdentity &identity,
+                               const LTE_OperationRecord &record,
+                               const bool reconciliation_confirmed,
+                               string &error_message)
+{
+   error_message = "";
+
+   if(!identity.valid)
+   {
+      error_message = "Invalid cycle identity.";
+      return false;
+   }
+   if(!LTE_IsSafeJournalToken(record.operation_id) ||
+      !LTE_IsSafeJournalToken(record.operation_type))
+   {
+      error_message = "Operation ID/type contains unsafe characters.";
+      return false;
+   }
+   if(record.event_time <= 0)
+   {
+      error_message = "Operation event time must be positive.";
+      return false;
+   }
+   if(record.requested_volume < 0.0 ||
+      record.executed_volume < 0.0 ||
+      record.requested_price < 0.0 ||
+      record.executed_price < 0.0)
+   {
+      error_message = "Journal numeric values cannot be negative.";
+      return false;
+   }
+
+   string status_text = LTE_OperationStatusText(record.status);
+   if(status_text == "INVALID")
+   {
+      error_message = "Invalid operation status.";
+      return false;
+   }
+
+   string filename = LTE_JournalFileName(identity);
+   if(filename == "")
+   {
+      error_message = "Cannot construct journal filename.";
+      return false;
+   }
+
+   int handle = FileOpen(filename,
+                         FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(handle == INVALID_HANDLE)
+   {
+      error_message = "Cannot open common operation journal. Error=" +
+                      IntegerToString(GetLastError());
+      return false;
+   }
+
+   bool found = false;
+   LTE_OPERATION_STATUS previous = LTE_OP_PREPARED;
+   bool read_ok = LTE_ReadLastOperationStatus(handle,
+                                              record.operation_id,
+                                              found,
+                                              previous,
+                                              error_message);
+   if(!read_ok)
+   {
+      FileClose(handle);
+      return false;
+   }
+
+   if(!LTE_IsAllowedOperationStatusChange(found,
+                                          previous,
+                                          record.status,
+                                          reconciliation_confirmed))
+   {
+      error_message = "Illegal journal status transition; record not appended.";
+      FileClose(handle);
+      return false;
+   }
+
+   if(!FileSeek(handle, 0, SEEK_END))
+   {
+      error_message = "Cannot seek journal to end.";
+      FileClose(handle);
+      return false;
+   }
+
+   string line =
+      identity.cycle_id + "\t" +
+      record.operation_id + "\t" +
+      record.operation_type + "\t" +
+      status_text + "\t" +
+      (string)record.request_id + "\t" +
+      (string)record.order_ticket + "\t" +
+      (string)record.deal_ticket + "\t" +
+      DoubleToString(record.requested_volume, 8) + "\t" +
+      DoubleToString(record.executed_volume, 8) + "\t" +
+      DoubleToString(record.requested_price, 12) + "\t" +
+      DoubleToString(record.executed_price, 12) + "\t" +
+      (string)record.server_retcode + "\t" +
+      (string)record.event_time + "\r\n";
+
+   uint written = FileWriteString(handle, line);
+   FileFlush(handle);
+   FileClose(handle);
+
+   if(written != StringLen(line))
+   {
+      error_message = "Journal write was incomplete.";
+      return false;
+   }
+
+   return true;
+}
+
+#endif // LTE_OPERATION_JOURNAL_MQH
