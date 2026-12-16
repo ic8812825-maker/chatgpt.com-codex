@@ -252,6 +252,18 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
       return false;
    }
 
+   // A BUY+SELL lock requires two independently maintained positions.
+   // Netting accounts merge opposite-side exposure and cannot prove that
+   // both initial-lock legs remain open as separate inventory.
+   long margin_mode = AccountInfoInteger(ACCOUNT_MARGIN_MODE);
+   if(margin_mode != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
+   {
+      error_message = "Initial-lock inventory cannot be confirmed: account is not in RETAIL_HEDGING mode.";
+      plan.status = LTE_INITIAL_LOCK_RECOVERY;
+      plan.last_error = error_message;
+      return false;
+   }
+
    LTE_ObjectRegistryEntry entries[];
    int entry_count = 0;
    bool graph_complete = false;
