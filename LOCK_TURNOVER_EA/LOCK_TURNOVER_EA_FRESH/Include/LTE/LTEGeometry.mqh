@@ -24,8 +24,9 @@ bool LTE_CalculatePartialFlipGeometry(const double initial_buy_volume,
                                       const double loss_close_volume,
                                       const double trigger_points,
                                       const double selected_flip_volume,
-                                      const double money_per_point_buy_lot,
-                                      const double money_per_point_sell_lot,
+                                      const double money_per_point_buy_profit,
+                                      const double money_per_point_buy_loss,
+                                      const double money_per_point_sell_loss,
                                       LTE_GeometryResult &model,
                                       string &error_message)
 {
@@ -46,13 +47,15 @@ bool LTE_CalculatePartialFlipGeometry(const double initial_buy_volume,
       !MathIsValidNumber(loss_close_volume) ||
       !MathIsValidNumber(trigger_points) ||
       !MathIsValidNumber(selected_flip_volume) ||
-      !MathIsValidNumber(money_per_point_buy_lot) ||
-      !MathIsValidNumber(money_per_point_sell_lot) ||
+      !MathIsValidNumber(money_per_point_buy_profit) ||
+      !MathIsValidNumber(money_per_point_buy_loss) ||
+      !MathIsValidNumber(money_per_point_sell_loss) ||
       initial_buy_volume <= 0.0 || initial_sell_volume <= 0.0 ||
       profit_close_volume < 0.0 || loss_close_volume < 0.0 ||
       trigger_points <= 0.0 || selected_flip_volume < 0.0 ||
-      money_per_point_buy_lot <= 0.0 ||
-      money_per_point_sell_lot <= 0.0)
+      money_per_point_buy_profit <= 0.0 ||
+      money_per_point_buy_loss <= 0.0 ||
+      money_per_point_sell_loss <= 0.0)
    {
       error_message = "Geometry inputs contain invalid, non-finite or non-positive values.";
       return false;
@@ -69,11 +72,11 @@ bool LTE_CalculatePartialFlipGeometry(const double initial_buy_volume,
    model.remaining_sell_volume = initial_sell_volume - loss_close_volume;
 
    model.realized_close_result =
-      profit_close_volume * trigger_points * money_per_point_buy_lot -
-      loss_close_volume * trigger_points * money_per_point_sell_lot;
+      profit_close_volume * trigger_points * money_per_point_buy_profit -
+      loss_close_volume * trigger_points * money_per_point_sell_loss;
 
    double loss_per_flip_lot_at_return =
-      trigger_points * money_per_point_sell_lot;
+      trigger_points * money_per_point_buy_loss;
    if(loss_per_flip_lot_at_return <= 0.0)
    {
       error_message = "Cannot calculate return loss per flip lot.";
@@ -91,12 +94,12 @@ bool LTE_CalculatePartialFlipGeometry(const double initial_buy_volume,
 
    // Slope of total P/L for each additional point of upward continuation.
    model.continuation_profit_per_point =
-      model.remaining_buy_volume * money_per_point_buy_lot -
-      model.remaining_sell_volume * money_per_point_sell_lot;
+      model.remaining_buy_volume * money_per_point_buy_profit -
+      model.remaining_sell_volume * money_per_point_sell_loss;
 
    model.continuation_result_per_point_at_selected_volume =
       model.continuation_profit_per_point +
-      selected_flip_volume * money_per_point_buy_lot;
+      selected_flip_volume * money_per_point_buy_profit;
 
    model.return_result_at_selected_volume =
       model.realized_close_result -
