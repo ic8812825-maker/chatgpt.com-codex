@@ -99,13 +99,11 @@ string LTE_ObjectRegistryBaseName(const LTE_CycleIdentity &identity)
       identity.symbol == "" || identity.magic == 0)
       return "";
 
-   // One shared registry per Symbol + Magic prevents the same broker ID
-   // being silently assigned to two Cycle IDs using the same strategy key.
+   // One account-wide registry prevents the same broker object ID from
+   // being assigned to different symbols, magic numbers or cycle IDs.
    return "LTE_OBJECT_REGISTRY_V1_" +
-          (string)identity.magic + "_" +
           (string)AccountInfoInteger(ACCOUNT_LOGIN) + "_" +
-          LTE_ObjectRegistryEncodeSymbol(AccountInfoString(ACCOUNT_SERVER)) + "_" +
-          LTE_ObjectRegistryEncodeSymbol(identity.symbol);
+          LTE_ObjectRegistryEncodeSymbol(AccountInfoString(ACCOUNT_SERVER));
 }
 
 string LTE_ObjectRegistryFileName(const LTE_CycleIdentity &identity)
@@ -164,8 +162,8 @@ bool LTE_ObjectRegistryValidEntry(const LTE_ObjectRegistryEntry &entry,
    error_message = "";
    if(entry.version != LTE_OBJECT_REGISTRY_VERSION ||
       !LTE_IsSafeIdentityToken(entry.cycle_id) ||
-      entry.symbol != identity.symbol ||
-      entry.magic != identity.magic ||
+      entry.symbol == "" ||
+      entry.magic == 0 ||
       entry.account_login != (long)AccountInfoInteger(ACCOUNT_LOGIN) ||
       entry.account_server != AccountInfoString(ACCOUNT_SERVER))
    {
@@ -509,6 +507,8 @@ bool LTE_ObjectRegistryFind(const LTE_CycleIdentity &identity,
    for(int i = 0; i < count; i++)
    {
       if(entries[i].cycle_id == identity.cycle_id &&
+         entries[i].symbol == identity.symbol &&
+         entries[i].magic == identity.magic &&
          entries[i].object_type == object_type &&
          entries[i].object_id == object_id)
       {
