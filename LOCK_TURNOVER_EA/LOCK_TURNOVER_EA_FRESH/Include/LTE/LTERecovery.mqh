@@ -101,7 +101,14 @@ bool LTE_ValidateCheckpoint(const LTE_RecoveryCheckpoint &checkpoint,
       checkpoint.pending_buy_volume < 0.0 ||
       checkpoint.pending_sell_volume < 0.0 ||
       checkpoint.max_drawdown_money < 0.0 ||
-      checkpoint.max_drawdown_percent < 0.0)
+      checkpoint.max_drawdown_percent < 0.0 ||
+      !MathIsValidNumber(checkpoint.buy_volume) ||
+      !MathIsValidNumber(checkpoint.sell_volume) ||
+      !MathIsValidNumber(checkpoint.pending_buy_volume) ||
+      !MathIsValidNumber(checkpoint.pending_sell_volume) ||
+      !MathIsValidNumber(checkpoint.peak_net_equity) ||
+      !MathIsValidNumber(checkpoint.max_drawdown_money) ||
+      !MathIsValidNumber(checkpoint.max_drawdown_percent))
    {
       error_message = "Checkpoint contains negative inventory/risk values.";
       return false;
@@ -147,10 +154,26 @@ bool LTE_SaveRecoveryCheckpoint(const LTE_CycleIdentity &identity,
    if(!LTE_ValidateCheckpoint(checkpoint, identity, error_message))
       return false;
 
+   string filename = LTE_CheckpointFileName(identity);
+   if(FileIsExist(filename, FILE_COMMON))
+   {
+      LTE_RecoveryCheckpoint previous;
+      string previous_error = "";
+      if(!LTE_LoadLatestRecoveryCheckpoint(identity, previous, previous_error))
+      {
+         error_message = "Existing checkpoint cannot be trusted: " + previous_error;
+         return false;
+      }
+      if(sequence <= previous.sequence)
+      {
+         error_message = "Checkpoint sequence must increase monotonically.";
+         return false;
+      }
+   }
+
    string payload = LTE_CheckpointPayload(checkpoint);
    string line = payload + "\t" +
                  (string)LTE_ChecksumText(payload) + "\r\n";
-   string filename = LTE_CheckpointFileName(identity);
    int handle = FileOpen(filename,
                          FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
    if(handle == INVALID_HANDLE)
