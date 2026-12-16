@@ -42,6 +42,29 @@ bool CTN_CancelNewPointOrder(CTrade &trade_context,const ulong ticket)
            !CTN_OrderHasAnyFill(ticket));
 }
 
+bool CTN_PointOrderRejectedDefinitively(const uint retcode)
+{
+   return (retcode==TRADE_RETCODE_REJECT ||
+           retcode==TRADE_RETCODE_INVALID ||
+           retcode==TRADE_RETCODE_INVALID_VOLUME ||
+           retcode==TRADE_RETCODE_INVALID_PRICE ||
+           retcode==TRADE_RETCODE_INVALID_STOPS ||
+           retcode==TRADE_RETCODE_TRADE_DISABLED ||
+           retcode==TRADE_RETCODE_MARKET_CLOSED ||
+           retcode==TRADE_RETCODE_NO_MONEY ||
+           retcode==TRADE_RETCODE_INVALID_EXPIRATION ||
+           retcode==TRADE_RETCODE_INVALID_FILL ||
+           retcode==TRADE_RETCODE_ONLY_REAL ||
+           retcode==TRADE_RETCODE_LIMIT_ORDERS ||
+           retcode==TRADE_RETCODE_LIMIT_VOLUME ||
+           retcode==TRADE_RETCODE_INVALID_ORDER ||
+           retcode==TRADE_RETCODE_LIMIT_POSITIONS ||
+           retcode==TRADE_RETCODE_LONG_ONLY ||
+           retcode==TRADE_RETCODE_SHORT_ONLY ||
+           retcode==TRADE_RETCODE_CLOSE_ONLY ||
+           retcode==TRADE_RETCODE_HEDGE_PROHIBITED);
+}
+
 bool CTN_SendNextPointOrder(CTrade &trade_context,const string symbol,
                               const ulong magic,const int generation,
                               const string tag,const int slot,
@@ -319,8 +342,30 @@ bool CTN_PlaceNextPointPair(CTrade &trade_context,const string symbol,
       !CTN_SendNextPointOrder(trade_context,symbol,magic,next_generation,
                               big_tag,2,big_type,big_lots,price,big_ticket))
    {
-      PrintFormat("T%d: STOP ticket=%I64u уже был принят, но LIMIT не подтверждён. Пара неполная; цикл должен перейти в RECOVERY, ротация запрещена.",
-                  next_generation,small_ticket);
+      uint limit_retcode=trade_context.ResultRetcode();
+      // Только однозначный отказ сервера разрешает компенсирующую отмену
+      // уже принятого STOP. TIMEOUT/CONNECTION/неопределённый ответ требуют
+      // сверки истории: отмена вслепую могла бы оставить исполненный LIMIT.
+      if(small_missing && small_ticket!=0 &&
+         CTN_PointOrderRejectedDefinitively(limit_retcode))
+      {
+         CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_REJECTED);
+         if(CTN_CancelNewPointOrder(trade_context,small_ticket))
+         {
+            if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_CANCELLED))
+               PrintFormat("T%d: STOP ticket=%I64u отменён сервером, но journal не подтвердил CANCELLED; требуется RECOVERY.",
+                           next_generation,small_ticket);
+            else
+               PrintFormat("T%d: LIMIT получил окончательный отказ retcode=%u; ранее установленный STOP ticket=%I64u отменён и проверен.",
+                           next_generation,limit_retcode,small_ticket);
+         }
+         else
+            PrintFormat("T%d: LIMIT получил окончательный отказ retcode=%u, но STOP ticket=%I64u не удалось безопасно отменить; требуется RECOVERY.",
+                        next_generation,limit_retcode,small_ticket);
+      }
+      else
+         PrintFormat("T%d: STOP ticket=%I64u принят, LIMIT не подтверждён (retcode=%u). Ответ не является доказанным отказом; STOP не отменяется вслепую, требуется RECOVERY и сверка истории.",
+                     next_generation,small_ticket,limit_retcode);
       return false;
    }
 
