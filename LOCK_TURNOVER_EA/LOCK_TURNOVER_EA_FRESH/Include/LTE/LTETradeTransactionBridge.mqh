@@ -31,15 +31,13 @@ bool LTE_CaptureTradeOrder(const ulong order_ticket,
       return false;
    }
 
-   if(!OrderSelect(order_ticket))
+   // An ORDER_ADD notification should refer to an active order. If the
+   // terminal has already moved it to history, use the historical record.
+   bool active_order = OrderSelect(order_ticket);
+   if(!active_order && !HistoryOrderSelect(order_ticket))
    {
-      // An ORDER_ADD notification should refer to an active order. If the
-      // terminal has already moved it to history, use the historical record.
-      if(!HistoryOrderSelect(order_ticket))
-      {
-         error_message = "Cannot select broker order " + (string)order_ticket + ".";
-         return false;
-      }
+      error_message = "Cannot select broker order " + (string)order_ticket + ".";
+      return false;
    }
 
    string symbol = "";
@@ -47,7 +45,7 @@ bool LTE_CaptureTradeOrder(const ulong order_ticket,
    ulong magic = 0;
    long setup_time_msc = 0;
 
-   if(OrderSelect(order_ticket))
+   if(active_order)
    {
       symbol = OrderGetString(ORDER_SYMBOL);
       comment = OrderGetString(ORDER_COMMENT);
