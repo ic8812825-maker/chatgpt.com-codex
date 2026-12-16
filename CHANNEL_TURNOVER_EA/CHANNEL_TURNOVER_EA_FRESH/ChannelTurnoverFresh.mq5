@@ -1989,7 +1989,7 @@ void ProcessT3()
    if(!pair_filled) return;
    if(!CTN_CompleteT3Rotation())
    {
-      EnterRecovery("на T3 не подтверждена ротация: закрытие прежних BIG/SMALL, сохранение исходной позиции и итоговая тройка");
+      EnterRecovery("на T3 не подтверждена ротация: закрытие T1 Carry и T2 STOP, сохранение T2 LIMIT и итоговая тройка");
       return;
    }
 
