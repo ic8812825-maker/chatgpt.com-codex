@@ -713,10 +713,10 @@ bool LTE_LadderGenerateAndSelectJointStage(const LTE_LadderPosition &positions[]
                                                    flip_volume,scenario_prices,
                                                    scenario_count,candidate_close,
                                                    candidate_score,candidate_selection);
-      if(!found || !candidate_selection.valid)
-         continue;
       selection.candidates_examined+=candidate_selection.candidates_examined;
       selection.feasible_candidates+=candidate_selection.feasible_candidates;
+      if(!found || !candidate_selection.valid)
+         continue;
       bool better=(!selection.valid ||
                    candidate_score.worst_case_equity>selection.best_worst_case_equity+1e-8 ||
                    (MathAbs(candidate_score.worst_case_equity-selection.best_worst_case_equity)<=1e-8 &&
