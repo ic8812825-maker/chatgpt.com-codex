@@ -4293,6 +4293,58 @@ bool CTN_FinalizeFinancialCycle()
    return true;
 }
 
+// Повторно завершает только T2, если обе выбранные заявки уже полностью
+// исполнены, а противоположная пара достоверно отменена. ProcessT2 повторно
+// сверяет точные POSITION_IDENTIFIER и использует сохранённый close-intent.
+bool CTN_ReconcileT2CloseInRecovery()
+{
+   if(!EnableTrading || first_boundary==BOUNDARY_NONE ||
+      g_cycle_identity_sequence==0)
+      return false;
+   if(CTN_ValidatePositionBookGeneration(2,3))
+      return false;
+
+   ulong magic=InstanceMagic();
+   ulong up_stop=CTN_LoadOrderTicket(magic,_Symbol,TAG_UP_BUY_STOP);
+   ulong up_limit=CTN_LoadOrderTicket(magic,_Symbol,TAG_UP_SELL_LIMIT);
+   ulong dn_stop=CTN_LoadOrderTicket(magic,_Symbol,TAG_DN_SELL_STOP);
+   ulong dn_limit=CTN_LoadOrderTicket(magic,_Symbol,TAG_DN_BUY_LIMIT);
+   ulong selected_small=(first_boundary==BOUNDARY_UP ? up_stop : dn_stop);
+   ulong selected_big=(first_boundary==BOUNDARY_UP ? up_limit : dn_limit);
+   ulong opposite_one=(first_boundary==BOUNDARY_UP ? dn_stop : up_stop);
+   ulong opposite_two=(first_boundary==BOUNDARY_UP ? dn_limit : up_limit);
+   if(selected_small==0 || selected_big==0 ||
+      opposite_one==0 || opposite_two==0 ||
+      g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
+      return false;
+
+   double small_lots=CTN_NormalizeVolume(_Symbol,ContinuationLots);
+   double big_lots=CTN_NormalizeVolume(_Symbol,ReversalLots);
+   if(!CTN_OrderIsFullyFilled(selected_small,small_lots,_Symbol) ||
+      !CTN_OrderIsFullyFilled(selected_big,big_lots,_Symbol) ||
+      !CTN_OrderIsAlreadyCancelled(opposite_one) ||
+      !CTN_OrderIsAlreadyCancelled(opposite_two))
+      return false;
+
+   cycle_state=CYCLE_T2_PROCESSING;
+   ProcessT2();
+   if(cycle_state==CYCLE_T2_ACTIVE)
+   {
+      // T2 может быть доведена до согласованной тройки, но RECOVERY остаётся
+      // защёлкнутым: автоматический переход к T3 здесь не выполняется.
+      cycle_state=CYCLE_RECOVERY;
+      if(!SaveState())
+         Print("RECOVERY: T2 закрытие и тройка подтверждены, но checkpoint RECOVERY не удалось повторно сохранить.");
+      else
+         Print("RECOVERY: закрытие исходной убыточной позиции T2 и тройка подтверждены; цикл остаётся остановленным.");
+      return true;
+   }
+
+   cycle_state=CYCLE_RECOVERY;
+   SaveState();
+   return false;
+}
+
 // В RECOVERY не создаём новые точки и не продолжаем цикл. Но если обе
 // заявки уже полностью исполнены, разрешаем завершить ТОЛЬКО обязательную
 // ротацию текущей точки. Повторный вызов безопасен: закрытия адресованы
@@ -4411,7 +4463,11 @@ void OnTick()
       // Продолжение цикла и размещение следующей пары здесь запрещены.
       if(pending_orders_clear && !CTN_HistoryAccessUncertain() &&
          EnableTrading)
-         CTN_ReconcileFilledRotationInRecovery();
+      {
+         CTN_ReconcileT2CloseInRecovery();
+         if(!CTN_HistoryAccessUncertain() && !CTN_OrderInventoryAmbiguous())
+            CTN_ReconcileFilledRotationInRecovery();
+      }
 
       // Финансовый close-out сверяется отдельно; чужие/неоднозначные позиции
       // не затрагиваются.
