@@ -28,20 +28,20 @@ bool CTN_IdentityWriteValue(const string key,const double value)
    const int key_length=StringLen(key);
    if(key_length>63)
    {
-      PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=KEY_TOO_LONG key='%s' key_length=%d max_length=63 value=%.16f",
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=KEY_TOO_LONG key='%s' key_length=%d max_length=63 value=%.16f",
                   key,key_length,value);
       return false;
    }
    if(!MathIsValidNumber(value))
    {
-      PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=INVALID_NUMBER key='%s' value=%.16f",
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=INVALID_NUMBER key='%s' value=%.16f",
                   key,value);
       return false;
    }
 
    ResetLastError();
    bool exists=GlobalVariableCheck(key);
-   int check_error=GetLastError();
+
    if(exists)
    {
       ResetLastError();
@@ -49,28 +49,24 @@ bool CTN_IdentityWriteValue(const string key,const double value)
       int get_error=GetLastError();
       if(get_error!=0)
       {
-         PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=READ_EXISTING_FAILED key='%s' key_length=%d stored=%.16f expected=%.16f terminal_error=%d terminal_description='%s'",
+         if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=READ_EXISTING_FAILED key='%s' key_length=%d stored=%.16f expected=%.16f terminal_error=%d terminal_description='%s'",
                      key,key_length,stored,value,get_error,CTN_ErrorDescription(get_error));
          return false;
       }
       if(stored!=value)
       {
-         PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=IMMUTABLE_VALUE_CONFLICT key='%s' key_length=%d stored=%.16f expected=%.16f difference=%.16f",
+         if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=IMMUTABLE_VALUE_CONFLICT key='%s' key_length=%d stored=%.16f expected=%.16f difference=%.16f",
                      key,key_length,stored,value,stored-value);
          return false;
       }
       return true;
    }
-   if(check_error!=0)
-      PrintFormat("IDENTITY STORAGE WARN stage=WriteValue reason=CHECK_KEY_RETURNED_ERROR key='%s' terminal_error=%d terminal_description='%s'",
-                  key,check_error,CTN_ErrorDescription(check_error));
-
    ResetLastError();
    datetime modified=GlobalVariableSet(key,value);
    int set_error=GetLastError();
    if(modified==0)
    {
-      PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=GLOBAL_VARIABLE_SET_FAILED key='%s' key_length=%d value=%.16f set_result=%I64d terminal_error=%d terminal_description='%s' variables_total=%d",
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=GLOBAL_VARIABLE_SET_FAILED key='%s' key_length=%d value=%.16f set_result=%I64d terminal_error=%d terminal_description='%s' variables_total=%d",
                   key,key_length,value,(long)modified,set_error,CTN_ErrorDescription(set_error),GlobalVariablesTotal());
       return false;
    }
@@ -80,7 +76,7 @@ bool CTN_IdentityWriteValue(const string key,const double value)
    int verify_check_error=GetLastError();
    if(!confirmed)
    {
-      PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=VERIFY_KEY_MISSING key='%s' key_length=%d expected=%.16f set_result=%I64d terminal_error=%d terminal_description='%s' verify_error=%d verify_description='%s'",
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=VERIFY_KEY_MISSING key='%s' key_length=%d expected=%.16f set_result=%I64d terminal_error=%d terminal_description='%s' verify_error=%d verify_description='%s'",
                   key,key_length,value,(long)modified,set_error,CTN_ErrorDescription(set_error),
                   verify_check_error,CTN_ErrorDescription(verify_check_error));
       return false;
@@ -90,7 +86,7 @@ bool CTN_IdentityWriteValue(const string key,const double value)
    int verify_get_error=GetLastError();
    if(verify_get_error!=0 || actual!=value)
    {
-      PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=VERIFY_VALUE_MISMATCH key='%s' key_length=%d actual=%.16f expected=%.16f get_error=%d get_description='%s'",
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=VERIFY_VALUE_MISMATCH key='%s' key_length=%d actual=%.16f expected=%.16f get_error=%d get_description='%s'",
                   key,key_length,actual,value,verify_get_error,CTN_ErrorDescription(verify_get_error));
       return false;
    }
@@ -662,42 +658,42 @@ bool CTN_IdentityReadActiveCycle(const ulong magic,const string symbol,
    cycle_id="";
    if(!CTN_IdentityEnsureScope(magic,symbol))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=ENSURE_SCOPE_FAILED magic=%I64u symbol='%s'",magic,symbol);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=ENSURE_SCOPE_FAILED magic=%I64u symbol='%s'",magic,symbol);
       return false;
    }
    string pending_key=CTN_IdentityPendingKey(magic,symbol);
    if(GlobalVariableCheck(pending_key))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=PENDING_CYCLE_MARKER_EXISTS key='%s' value=%.16f",pending_key,GlobalVariableGet(pending_key));
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=PENDING_CYCLE_MARKER_EXISTS key='%s' value=%.16f",pending_key,GlobalVariableGet(pending_key));
       return false;
    }
    string active_key=CTN_IdentityActiveKey(magic,symbol);
    if(!CTN_IdentityReadInteger(active_key,cycle_sequence))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=ACTIVE_SEQUENCE_UNREADABLE key='%s'",active_key);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=ACTIVE_SEQUENCE_UNREADABLE key='%s'",active_key);
       return false;
    }
    string counter_key=CTN_IdentityCounterKey(magic,symbol);
    if(!GlobalVariableCheck(counter_key))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=COUNTER_KEY_MISSING key='%s' active_sequence=%I64u",counter_key,cycle_sequence);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=COUNTER_KEY_MISSING key='%s' active_sequence=%I64u",counter_key,cycle_sequence);
       return false;
    }
    double counter_value=GlobalVariableGet(counter_key);
    if(counter_value!=(double)cycle_sequence)
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=COUNTER_SEQUENCE_MISMATCH key='%s' counter=%.16f active=%I64u",counter_key,counter_value,cycle_sequence);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=COUNTER_SEQUENCE_MISMATCH key='%s' counter=%.16f active=%I64u",counter_key,counter_value,cycle_sequence);
       return false;
    }
    if(!CTN_IdentityValidateCommittedMarker(magic,symbol,cycle_sequence))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=COMMITTED_MARKER_INVALID magic=%I64u symbol='%s' sequence=%I64u",magic,symbol,cycle_sequence);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=COMMITTED_MARKER_INVALID magic=%I64u symbol='%s' sequence=%I64u",magic,symbol,cycle_sequence);
       return false;
    }
    cycle_id=StringFormat("C%I64u.%s.%I64u",magic,CTN_KeyFingerprint(symbol),cycle_sequence);
    if(cycle_id=="")
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=EMPTY_CYCLE_ID magic=%I64u symbol='%s' sequence=%I64u",magic,symbol,cycle_sequence);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=EMPTY_CYCLE_ID magic=%I64u symbol='%s' sequence=%I64u",magic,symbol,cycle_sequence);
       return false;
    }
    return true;
@@ -843,23 +839,23 @@ bool CTN_IdentityEnsureOperation(const ulong magic,const string symbol,
    operation_id="";
    if(generation<3)
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=GENERATION_BELOW_3 generation=%d leg=%d tag='%s'",generation,leg,tag);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=GENERATION_BELOW_3 generation=%d leg=%d tag='%s'",generation,leg,tag);
       return false;
    }
    if(leg!=1 && leg!=2)
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=INVALID_LEG leg=%d generation=%d tag='%s'",leg,generation,tag);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=INVALID_LEG leg=%d generation=%d tag='%s'",leg,generation,tag);
       return false;
    }
    if(tag=="")
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=EMPTY_TAG generation=%d leg=%d",generation,leg);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=EMPTY_TAG generation=%d leg=%d",generation,leg);
       return false;
    }
    ulong sequence=0;
    if(!CTN_IdentityReadActiveCycle(magic,symbol,sequence,cycle_id))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=READ_ACTIVE_CYCLE_FAILED magic=%I64u symbol='%s' generation=%d leg=%d tag='%s'",magic,symbol,generation,leg,tag);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=READ_ACTIVE_CYCLE_FAILED magic=%I64u symbol='%s' generation=%d leg=%d tag='%s'",magic,symbol,generation,leg,tag);
       return false;
    }
    string leg_code=(leg==1 ? "S" : "B");
@@ -870,64 +866,64 @@ bool CTN_IdentityEnsureOperation(const ulong magic,const string symbol,
    string operation_prefix=CTN_IdentityOperationPrefix(magic,symbol,sequence,generation,leg_code);
    if(!CTN_IdentityEnsureMarker(point_prefix+".v",(double)generation))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=POINT_MARKER_FAILED key='%s' expected=%d",point_prefix+".v",generation);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=POINT_MARKER_FAILED key='%s' expected=%d",point_prefix+".v",generation);
       return false;
    }
    if(!CTN_IdentityEnsureMarker(pair_prefix+".v",1.0))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=PAIR_MARKER_FAILED key='%s'",pair_prefix+".v");
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=PAIR_MARKER_FAILED key='%s'",pair_prefix+".v");
       return false;
    }
    ulong magic_high=(magic>>32),magic_low=(magic & 0xFFFFFFFF);
    if(!CTN_IdentityEnsureMarker(operation_prefix+".v",1.0))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=OPERATION_VERSION_FAILED key='%s'",operation_prefix+".v");
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=OPERATION_VERSION_FAILED key='%s'",operation_prefix+".v");
       return false;
    }
    if(!CTN_IdentityEnsureMarker(operation_prefix+".g",(double)generation))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=GENERATION_MARKER_FAILED key='%s' expected=%d",operation_prefix+".g",generation);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=GENERATION_MARKER_FAILED key='%s' expected=%d",operation_prefix+".g",generation);
       return false;
    }
    if(!CTN_IdentityEnsureMarker(operation_prefix+".l",(double)leg))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=LEG_MARKER_FAILED key='%s' expected=%d",operation_prefix+".l",leg);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=LEG_MARKER_FAILED key='%s' expected=%d",operation_prefix+".l",leg);
       return false;
    }
    if(!CTN_IdentityEnsureMarker(operation_prefix+".sh",(double)scope_hash))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=SCOPE_HASH_MARKER_FAILED key='%s' expected=%u",operation_prefix+".sh",scope_hash);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=SCOPE_HASH_MARKER_FAILED key='%s' expected=%u",operation_prefix+".sh",scope_hash);
       return false;
    }
    if(!CTN_IdentityEnsureMarker(operation_prefix+".mh",(double)magic_high))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=MAGIC_HIGH_MARKER_FAILED key='%s'",operation_prefix+".mh");
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=MAGIC_HIGH_MARKER_FAILED key='%s'",operation_prefix+".mh");
       return false;
    }
    if(!CTN_IdentityEnsureMarker(operation_prefix+".ml",(double)magic_low))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=MAGIC_LOW_MARKER_FAILED key='%s'",operation_prefix+".ml");
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=MAGIC_LOW_MARKER_FAILED key='%s'",operation_prefix+".ml");
       return false;
    }
    if(!CTN_IdentityWriteText(operation_prefix,"s",symbol))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=SYMBOL_TEXT_FAILED prefix='%s' symbol='%s'",operation_prefix,symbol);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=SYMBOL_TEXT_FAILED prefix='%s' symbol='%s'",operation_prefix,symbol);
       return false;
    }
    if(!CTN_IdentityWriteText(operation_prefix,"t",tag))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=TAG_TEXT_FAILED prefix='%s' tag='%s'",operation_prefix,tag);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=TAG_TEXT_FAILED prefix='%s' tag='%s'",operation_prefix,tag);
       return false;
    }
    if(!CTN_IdentityEnsureMarker(operation_prefix+".ok",1.0))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=OPERATION_COMMIT_MARKER_FAILED key='%s'",operation_prefix+".ok");
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=EnsureOperation reason=OPERATION_COMMIT_MARKER_FAILED key='%s'",operation_prefix+".ok");
       return false;
    }
    point_id=StringFormat("%s/P%d",cycle_id,generation);
    pair_id=point_id+"/PAIR";
    operation_id=pair_id+(leg==1 ? "/SMALL" : "/BIG");
-   PrintFormat("IDENTITY DIAG OK stage=EnsureOperation cycle='%s' sequence=%I64u generation=%d leg=%s tag='%s' operation_id='%s'",
+   if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG OK stage=EnsureOperation cycle='%s' sequence=%I64u generation=%d leg=%s tag='%s' operation_id='%s'",
                cycle_id,sequence,generation,leg_name,tag,operation_id);
    return true;
 }
@@ -937,18 +933,18 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
                                  const string tag,const ulong ticket)
 {
    string leg_name=(leg==1 ? "SMALL/STOP" : (leg==2 ? "BIG/LIMIT" : "INVALID"));
-   PrintFormat("IDENTITY DIAG BEGIN stage=BindOrderTicket magic=%I64u symbol='%s' generation=%d leg=%d(%s) tag='%s' ticket=%I64u",
+   if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG BEGIN stage=BindOrderTicket magic=%I64u symbol='%s' generation=%d leg=%d(%s) tag='%s' ticket=%I64u",
                magic,symbol,generation,leg,leg_name,tag,ticket);
    if(ticket==0)
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=ZERO_TICKET generation=%d leg=%s tag='%s'",generation,leg_name,tag);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=ZERO_TICKET generation=%d leg=%s tag='%s'",generation,leg_name,tag);
       return false;
    }
    ulong sequence=0;
    string cycle_id;
    if(!CTN_IdentityReadActiveCycle(magic,symbol,sequence,cycle_id))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=READ_ACTIVE_CYCLE_FAILED magic=%I64u symbol='%s' generation=%d leg=%s ticket=%I64u",magic,symbol,generation,leg_name,ticket);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=READ_ACTIVE_CYCLE_FAILED magic=%I64u symbol='%s' generation=%d leg=%s ticket=%I64u",magic,symbol,generation,leg_name,ticket);
       return false;
    }
    string leg_code=(leg==1 ? "S" : "B");
@@ -956,12 +952,12 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
    string point_id,pair_id,operation_id,verified_cycle_id;
    if(!CTN_IdentityEnsureOperation(magic,symbol,generation,leg,tag,verified_cycle_id,point_id,pair_id,operation_id))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=ENSURE_OPERATION_FAILED sequence=%I64u generation=%d leg=%s tag='%s' operation_prefix='%s'",sequence,generation,leg_name,tag,operation_prefix);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=ENSURE_OPERATION_FAILED sequence=%I64u generation=%d leg=%s tag='%s' operation_prefix='%s'",sequence,generation,leg_name,tag,operation_prefix);
       return false;
    }
    if(verified_cycle_id!=cycle_id)
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=CYCLE_ID_MISMATCH active='%s' operation='%s' sequence=%I64u generation=%d leg=%s",cycle_id,verified_cycle_id,sequence,generation,leg_name);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=CYCLE_ID_MISMATCH active='%s' operation='%s' sequence=%I64u generation=%d leg=%s",cycle_id,verified_cycle_id,sequence,generation,leg_name);
       return false;
    }
    ulong ticket_high=(ticket>>32),ticket_low=(ticket & 0xFFFFFFFF);
@@ -971,24 +967,24 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
       double marker=GlobalVariableGet(ticket_prefix);
       if(marker!=1.0)
       {
-         PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=OPERATION_TICKET_MARKER_MISMATCH key='%s' stored=%.16f expected=1",ticket_prefix,marker);
+         if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=OPERATION_TICKET_MARKER_MISMATCH key='%s' stored=%.16f expected=1",ticket_prefix,marker);
          return false;
       }
       string high_key=operation_prefix+".th",low_key=operation_prefix+".tlo";
       if(!GlobalVariableCheck(high_key))
       {
-         PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=OPERATION_TICKET_HIGH_MISSING key='%s' ticket=%I64u",high_key,ticket);
+         if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=OPERATION_TICKET_HIGH_MISSING key='%s' ticket=%I64u",high_key,ticket);
          return false;
       }
       if(!GlobalVariableCheck(low_key))
       {
-         PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=OPERATION_TICKET_LOW_MISSING key='%s' ticket=%I64u",low_key,ticket);
+         if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=OPERATION_TICKET_LOW_MISSING key='%s' ticket=%I64u",low_key,ticket);
          return false;
       }
       double stored_high=GlobalVariableGet(high_key),stored_low=GlobalVariableGet(low_key);
       if(stored_high!=(double)ticket_high || stored_low!=(double)ticket_low)
       {
-         PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=OPERATION_TICKET_CONFLICT ticket=%I64u stored_high=%.0f expected_high=%.0f stored_low=%.0f expected_low=%.0f generation=%d leg=%s",
+         if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=OPERATION_TICKET_CONFLICT ticket=%I64u stored_high=%.0f expected_high=%.0f stored_low=%.0f expected_low=%.0f generation=%d leg=%s",
                      ticket,stored_high,(double)ticket_high,stored_low,(double)ticket_low,generation,leg_name);
          return false;
       }
@@ -997,18 +993,18 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
    {
       if(!CTN_IdentityWriteValue(operation_prefix+".th",(double)ticket_high))
       {
-         PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=WRITE_TICKET_HIGH_FAILED key='%s' value=%.0f",operation_prefix+".th",(double)ticket_high);
+         if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=WRITE_TICKET_HIGH_FAILED key='%s' value=%.0f",operation_prefix+".th",(double)ticket_high);
          return false;
       }
       if(!CTN_IdentityWriteValue(operation_prefix+".tlo",(double)ticket_low))
       {
-         PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=WRITE_TICKET_LOW_FAILED key='%s' value=%.0f",operation_prefix+".tlo",(double)ticket_low);
+         if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=WRITE_TICKET_LOW_FAILED key='%s' value=%.0f",operation_prefix+".tlo",(double)ticket_low);
          return false;
       }
       GlobalVariablesFlush();
       if(!CTN_IdentityEnsureMarker(ticket_prefix,1.0))
       {
-         PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=CREATE_OPERATION_TICKET_MARKER_FAILED key='%s'",ticket_prefix);
+         if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=CREATE_OPERATION_TICKET_MARKER_FAILED key='%s'",ticket_prefix);
          return false;
       }
    }
@@ -1023,7 +1019,7 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
       double marker=GlobalVariableGet(reverse_key);
       if(marker!=1.0)
       {
-         PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_MARKER_MISMATCH key='%s' stored=%.16f expected=1",reverse_key,marker);
+         if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_MARKER_MISMATCH key='%s' stored=%.16f expected=1",reverse_key,marker);
          return false;
       }
       for(int i=0;i<4;i++)
@@ -1031,13 +1027,13 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
          string key=reverse_prefix+"."+fields[i];
          if(!GlobalVariableCheck(key))
          {
-            PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_FIELD_MISSING field=%s key='%s' index=%d",fields[i],key,i);
+            if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_FIELD_MISSING field=%s key='%s' index=%d",fields[i],key,i);
             return false;
          }
          double stored=GlobalVariableGet(key);
          if(stored!=values[i])
          {
-            PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_FIELD_MISMATCH field=%s key='%s' stored=%.16f expected=%.16f index=%d",fields[i],key,stored,values[i],i);
+            if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_FIELD_MISMATCH field=%s key='%s' stored=%.16f expected=%.16f index=%d",fields[i],key,stored,values[i],i);
             return false;
          }
       }
@@ -1049,55 +1045,55 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
          string key=reverse_prefix+"."+fields[i];
          if(!CTN_IdentityWriteValue(key,values[i]))
          {
-            PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=WRITE_REVERSE_FIELD_FAILED field=%s key='%s' value=%.16f index=%d",fields[i],key,values[i],i);
+            if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=WRITE_REVERSE_FIELD_FAILED field=%s key='%s' value=%.16f index=%d",fields[i],key,values[i],i);
             return false;
          }
       }
    }
    if(!CTN_IdentityWriteValue(reverse_prefix+".mh",(double)(magic>>32)))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=WRITE_REVERSE_MAGIC_HIGH_FAILED key='%s'",reverse_prefix+".mh");
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=WRITE_REVERSE_MAGIC_HIGH_FAILED key='%s'",reverse_prefix+".mh");
       return false;
    }
    if(!CTN_IdentityWriteValue(reverse_prefix+".ml",(double)(magic & 0xFFFFFFFF)))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=WRITE_REVERSE_MAGIC_LOW_FAILED key='%s'",reverse_prefix+".ml");
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=WRITE_REVERSE_MAGIC_LOW_FAILED key='%s'",reverse_prefix+".ml");
       return false;
    }
    if(!CTN_IdentityWriteText(reverse_prefix,"s",symbol))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=WRITE_REVERSE_SYMBOL_FAILED prefix='%s' symbol='%s'",reverse_prefix,symbol);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=WRITE_REVERSE_SYMBOL_FAILED prefix='%s' symbol='%s'",reverse_prefix,symbol);
       return false;
    }
    GlobalVariablesFlush();
    string magic_high_key=reverse_prefix+".mh",magic_low_key=reverse_prefix+".ml";
    if(!GlobalVariableCheck(magic_high_key))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_MAGIC_HIGH_MISSING key='%s'",magic_high_key);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_MAGIC_HIGH_MISSING key='%s'",magic_high_key);
       return false;
    }
    if(!GlobalVariableCheck(magic_low_key))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_MAGIC_LOW_MISSING key='%s'",magic_low_key);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_MAGIC_LOW_MISSING key='%s'",magic_low_key);
       return false;
    }
    double stored_magic_high=GlobalVariableGet(magic_high_key),stored_magic_low=GlobalVariableGet(magic_low_key);
    if(stored_magic_high!=(double)(magic>>32))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_MAGIC_HIGH_MISMATCH key='%s' stored=%.16f expected=%.16f",magic_high_key,stored_magic_high,(double)(magic>>32));
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_MAGIC_HIGH_MISMATCH key='%s' stored=%.16f expected=%.16f",magic_high_key,stored_magic_high,(double)(magic>>32));
       return false;
    }
    if(stored_magic_low!=(double)(magic & 0xFFFFFFFF))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_MAGIC_LOW_MISMATCH key='%s' stored=%.16f expected=%.16f",magic_low_key,stored_magic_low,(double)(magic & 0xFFFFFFFF));
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_MAGIC_LOW_MISMATCH key='%s' stored=%.16f expected=%.16f",magic_low_key,stored_magic_low,(double)(magic & 0xFFFFFFFF));
       return false;
    }
    if(!CTN_IdentityEnsureMarker(reverse_key,1.0))
    {
-      PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_COMMIT_MARKER_FAILED key='%s'",reverse_key);
+      if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=REVERSE_COMMIT_MARKER_FAILED key='%s'",reverse_key);
       return false;
    }
-   PrintFormat("IDENTITY DIAG OK stage=BindOrderTicket cycle='%s' sequence=%I64u generation=%d leg=%s tag='%s' ticket=%I64u operation_id='%s' reverse_key='%s'",
+   if(CTN_VERBOSE_DIAGNOSTICS) PrintFormat("IDENTITY DIAG OK stage=BindOrderTicket cycle='%s' sequence=%I64u generation=%d leg=%s tag='%s' ticket=%I64u operation_id='%s' reverse_key='%s'",
                cycle_id,sequence,generation,leg_name,tag,ticket,operation_id,reverse_prefix);
    return true;
 }
