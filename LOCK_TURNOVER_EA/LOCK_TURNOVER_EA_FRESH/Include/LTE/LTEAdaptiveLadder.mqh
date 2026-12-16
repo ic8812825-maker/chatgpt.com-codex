@@ -786,6 +786,7 @@ bool LTE_LadderRunAdaptiveSequence(const LTE_LadderPosition &initial_positions[]
       ArraySize(stage_flip_sides)<stage_count ||
       ArraySize(stage_flip_min_volumes)<stage_count ||
       ArraySize(stage_flip_max_volumes)<stage_count ||
+      scenario_count>2147483000/stage_count ||
       ArraySize(scenario_prices_by_stage)<stage_count*scenario_count)
       return false;
 
@@ -836,6 +837,8 @@ bool LTE_LadderRunAdaptiveSequence(const LTE_LadderPosition &initial_positions[]
          return false;
 
       int close_offset=ArraySize(stage_close_volumes);
+      if(working_count>2147483000-close_offset)
+         return false;
       if(ArrayResize(stage_close_volumes,close_offset+working_count)!=
          close_offset+working_count)
          return false;
