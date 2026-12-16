@@ -509,4 +509,98 @@ bool LTE_LadderSelectBoundedCandidate(const LTE_LadderPosition &positions[],
    return selection.valid;
 }
 
+
+ 
+// Генерирует полный дискретный набор частичных закрытий по шагу брокера
+// и выбирает лучший вариант. Если полный набор превышает max_candidates,
+// функция прекращает расчёт без выборочного пропуска комбинаций.
+// Поэтому результат всегда относится ко всему перебранному пространству.
+bool LTE_LadderGenerateAndSelectStage(const LTE_LadderPosition &positions[],
+                                      const int position_count,
+                                      const LTE_LadderState &state,
+                                      const int max_candidates,
+                                      const double volume_step,
+                                      const double minimum_volume,
+                                      const ENUM_POSITION_TYPE flip_side,
+                                      const double flip_volume,
+                                      const double &scenario_prices[],
+                                      const int scenario_count,
+                                      double &selected_close_volumes[],
+                                      LTE_LadderStageScore &selected_score,
+                                      LTE_LadderSelection &selection)
+{
+   ZeroMemory(selection);
+   ZeroMemory(selected_score);
+   if(position_count<=0 || ArraySize(positions)<position_count ||
+      max_candidates<=0 || !LTE_LadderFinite(volume_step) ||
+      !LTE_LadderFinite(minimum_volume) || volume_step<=0.0 ||
+      minimum_volume<=0.0 || scenario_count<=0 ||
+      ArraySize(scenario_prices)<scenario_count)
+      return false;
+
+   int choices[];
+   int digits[];
+   if(ArrayResize(choices,position_count)!=position_count ||
+      ArrayResize(digits,position_count)!=position_count)
+      return false;
+
+   int combination_count=1;
+   for(int p=0;p<position_count;p++)
+   {
+      if(!LTE_LadderFinite(positions[p].volume) ||
+         positions[p].volume<=0.0 ||
+         !LTE_LadderVolumeOnStep(positions[p].volume,volume_step,minimum_volume))
+         return false;
+
+      double raw_steps=positions[p].volume/volume_step;
+      if(raw_steps>(double)2147483000)
+         return false;
+      int full_steps=(int)MathRound(raw_steps);
+      if(MathAbs(raw_steps-(double)full_steps)>1e-7 || full_steps<1)
+         return false;
+
+      // Для каждой позиции возможны нулевое закрытие и любое целое
+      // количество шагов вплоть до полного закрытия.
+      choices[p]=full_steps+1;
+      digits[p]=0;
+      if(choices[p]>max_candidates/combination_count)
+         return false; // Полный перебор не помещается в заданный предел.
+      combination_count*=choices[p];
+   }
+
+   if(combination_count<=0 ||
+      combination_count>2147483000/position_count)
+      return false;
+
+   double candidate_matrix[];
+   if(ArrayResize(candidate_matrix,combination_count*position_count)!=
+      combination_count*position_count)
+      return false;
+
+   for(int candidate=0;candidate<combination_count;candidate++)
+   {
+      for(int p=0;p<position_count;p++)
+         candidate_matrix[candidate*position_count+p]=
+            (double)digits[p]*volume_step;
+
+      // Счётчик с основанием choices[p]: каждая комбинация встречается
+      // ровно один раз, включая нулевое и полное закрытие.
+      for(int p=0;p<position_count;p++)
+      {
+         digits[p]++;
+         if(digits[p]<choices[p])
+            break;
+         digits[p]=0;
+      }
+   }
+
+   return LTE_LadderSelectBoundedCandidate(positions,position_count,state,
+                                            candidate_matrix,combination_count,
+                                            max_candidates,volume_step,
+                                            minimum_volume,flip_side,flip_volume,
+                                            scenario_prices,scenario_count,
+                                            selected_close_volumes,
+                                            selected_score,selection);
+}
+
 #endif // __LTE_ADAPTIVE_LADDER_MQH__
