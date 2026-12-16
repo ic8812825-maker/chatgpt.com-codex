@@ -150,4 +150,63 @@ bool LTE_EvaluateFlipPathScenario(const double initial_buy_volume,
    return true;
 }
 
+
+bool LTE_CalculateReturnBreakEvenFlip(const double profit_close_volume,
+                                      const double loss_close_volume,
+                                      const double trigger_points,
+                                      const int trigger_direction,
+                                      const double buy_profit_per_point,
+                                      const double buy_loss_per_point,
+                                      const double sell_profit_per_point,
+                                      const double sell_loss_per_point,
+                                      double &realized_close_result,
+                                      double &break_even_flip_volume,
+                                      string &error_message)
+{
+   realized_close_result = 0.0;
+   break_even_flip_volume = 0.0;
+   error_message = "";
+
+   if((trigger_direction != 1 && trigger_direction != -1) ||
+      !MathIsValidNumber(profit_close_volume) ||
+      !MathIsValidNumber(loss_close_volume) ||
+      !MathIsValidNumber(trigger_points) ||
+      profit_close_volume <= 0.0 || loss_close_volume <= 0.0 ||
+      trigger_points <= 0.0 ||
+      buy_profit_per_point <= 0.0 || buy_loss_per_point <= 0.0 ||
+      sell_profit_per_point <= 0.0 || sell_loss_per_point <= 0.0)
+   {
+      error_message = "Invalid inputs for directional break-even flip calculation.";
+      return false;
+   }
+
+   if(trigger_direction > 0)
+   {
+      realized_close_result =
+         profit_close_volume * trigger_points * buy_profit_per_point -
+         loss_close_volume * trigger_points * sell_loss_per_point;
+      break_even_flip_volume =
+         realized_close_result / (trigger_points * buy_loss_per_point);
+   }
+   else
+   {
+      realized_close_result =
+         profit_close_volume * trigger_points * sell_profit_per_point -
+         loss_close_volume * trigger_points * buy_loss_per_point;
+      break_even_flip_volume =
+         realized_close_result / (trigger_points * sell_loss_per_point);
+   }
+
+   if(!MathIsValidNumber(realized_close_result) ||
+      !MathIsValidNumber(break_even_flip_volume) ||
+      realized_close_result <= 0.0 ||
+      break_even_flip_volume <= 0.0)
+   {
+      error_message = "Partial-close realization is not positive; a positive break-even flip volume does not exist.";
+      return false;
+   }
+
+   return true;
+}
+
 #endif // LTE_PATH_MODEL_MQH
