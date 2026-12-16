@@ -262,7 +262,8 @@ bool LTE_LadderSolveFlipVolume(const LTE_LadderPosition &positions[],
                                double &flip_volume)
 {
    flip_volume=0.0;
-   if(flip_side!=POSITION_TYPE_BUY && flip_side!=POSITION_TYPE_SELL)
+   if((flip_side!=POSITION_TYPE_BUY && flip_side!=POSITION_TYPE_SELL) ||
+      !LTE_LadderFinite(target_price) || !LTE_LadderFinite(target_total_result))
       return false;
 
    LTE_LadderMetrics metrics;
