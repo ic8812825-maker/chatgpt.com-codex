@@ -3,6 +3,7 @@
 
 #include "LTETradeExecutor.mqh"
 #include "LTEInventory.mqh"
+#include "LTEObjectRegistry.mqh"
 
 enum LTE_INITIAL_LOCK_STATUS
 {
