@@ -300,6 +300,19 @@ bool LTE_InitialLockReconcileBrokerOrder(const LTE_CycleIdentity &identity,
    if(step > 0.0)
       tolerance = MathMax(tolerance, step * 1e-6);
 
+   // The broker history is the source of cumulative fill volume. It may
+   // advance the journal, but it must never silently erase an earlier fill.
+   if(executed + tolerance < previous.executed_volume)
+   {
+      error_message = "Broker entry history volume is below the previously journaled cumulative execution.";
+      return false;
+   }
+   if(executed > previous.requested_volume + tolerance)
+   {
+      error_message = "Broker entry deals exceed the immutable initial-lock requested volume.";
+      return false;
+   }
+
    LTE_OPERATION_STATUS mapped = LTE_OP_UNKNOWN;
    bool terminal = false;
    bool state_known = LTE_MapBrokerOrderState(broker_state, mapped, terminal);
