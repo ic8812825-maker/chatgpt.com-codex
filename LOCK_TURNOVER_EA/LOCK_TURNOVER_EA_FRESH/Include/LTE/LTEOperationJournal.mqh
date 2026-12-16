@@ -328,6 +328,7 @@ bool LTE_IsAllowedOperationStatusChange(const bool found,
       return (next == LTE_OP_PARTIAL ||
               next == LTE_OP_UNKNOWN ||
               next == LTE_OP_CONFIRMED ||
+              next == LTE_OP_REJECTED ||
               next == LTE_OP_CANCELLED ||
               next == LTE_OP_EXPIRED);
 
