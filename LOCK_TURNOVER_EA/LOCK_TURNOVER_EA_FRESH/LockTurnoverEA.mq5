@@ -192,8 +192,50 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    }
 
    if(captured)
+   {
       Print("LTE OBJECT REGISTRY: broker identifiers captured for deal ",
             trans.deal, "; Cycle ID=", CycleId);
+
+      double observed_buy = 0.0;
+      double observed_sell = 0.0;
+      int buy_positions = 0;
+      int sell_positions = 0;
+      string reconcile_error = "";
+
+      bool lock_confirmed =
+         LTE_VerifyInitialLockRegistry(g_cycle_identity,
+                                       InitialBuyLots,
+                                       InitialSellLots,
+                                       g_initial_lock_plan,
+                                       observed_buy,
+                                       observed_sell,
+                                       buy_positions,
+                                       sell_positions,
+                                       reconcile_error);
+
+      if(lock_confirmed)
+      {
+         Print("LTE INITIAL LOCK CONFIRMED BY POSITION IDENTIFIERS. BUY=",
+               DoubleToString(observed_buy, 8),
+               "; SELL=", DoubleToString(observed_sell, 8),
+               "; BUY positions=", buy_positions,
+               "; SELL positions=", sell_positions);
+      }
+      else if(g_initial_lock_plan.status == LTE_INITIAL_LOCK_BUY_ONLY ||
+              g_initial_lock_plan.status == LTE_INITIAL_LOCK_SELL_ONLY ||
+              g_initial_lock_plan.status == LTE_INITIAL_LOCK_BOTH_INCOMPLETE ||
+              g_initial_lock_plan.status == LTE_INITIAL_LOCK_WAITING_FOR_BUY_AND_SELL)
+      {
+         Print("LTE INITIAL LOCK NOT COMPLETE; MANUAL/RECONCILIATION CONTROL REQUIRED. ",
+               reconcile_error);
+      }
+      else
+      {
+         g_state = LTE_RECOVERY;
+         Print("LTE RECOVERY REQUIRED: registry-backed initial lock reconciliation failed. ",
+               reconcile_error);
+      }
+   }
 }
 
 void OnTick()
