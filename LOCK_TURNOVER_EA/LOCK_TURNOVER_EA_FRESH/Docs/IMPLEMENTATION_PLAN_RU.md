@@ -32,6 +32,7 @@
 - [x] Docs/CYCLE_IDENTITY_MODEL_RU.md: определена модель связей Cycle → Order → Deal → Position Identifier.
 - [x] Docs/OBJECT_REGISTRY_STORAGE_DESIGN_RU.md: уточнены формат журнала, инварианты, критическая секция и сценарии проверки блокировки.
 - [x] LTEObjectRegistry.mqh: первая изолированная реализация append-only реестра, блокировки, checksum, sequence, идемпотентной регистрации и поиска.
+- [x] LTEObjectRegistry.mqh: добавлена загрузка записей одного цикла и проверка графа DEAL → ORDER / POSITION; неразрешённые связи возвращаются отдельными счётчиками.
 - [x] Docs/OBJECT_REGISTRY_STATIC_REVIEW_RU.md: зафиксированы результаты ручной проверки и незакрытые ограничения.
 - [x] LTEObjectRegistry.mqh: добавлены загрузка записей цикла и статическая проверка графа ORDER → DEAL → POSITION; результат incomplete отдельно маркируется.
 - [ ] Довести и проверить LTEObjectRegistry.mqh: MetaEditor-компиляция, межэкземплярная блокировка, частичные fills и crash recovery (исходник обновлён; проверки не подтверждены).
