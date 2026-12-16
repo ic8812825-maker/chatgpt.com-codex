@@ -155,8 +155,11 @@ enum LTE_INITIAL_LOCK_JOURNAL_STATE
    LTE_ILJ_PREPARED_PAIR,
    LTE_ILJ_IN_FLIGHT,
    LTE_ILJ_UNKNOWN,
+   LTE_ILJ_PARTIAL,
    LTE_ILJ_BROKER_CONFIRMED,
    LTE_ILJ_BROKER_REJECTED,
+   LTE_ILJ_BROKER_CANCELLED,
+   LTE_ILJ_BROKER_EXPIRED,
    LTE_ILJ_INCONSISTENT,
    LTE_ILJ_READ_ERROR
 };
@@ -247,6 +250,14 @@ bool LTE_InitialLockLoadJournalSnapshot(
       return true;
    }
 
+   if(snapshot.buy_record.status == LTE_OP_PARTIAL ||
+      snapshot.sell_record.status == LTE_OP_PARTIAL)
+   {
+      snapshot.state = LTE_ILJ_PARTIAL;
+      snapshot.explanation = "At least one leg has partial execution; executed volume must be reconciled before handling any unfilled remainder.";
+      return true;
+   }
+
    if(snapshot.buy_record.status == LTE_OP_SENT ||
       snapshot.sell_record.status == LTE_OP_SENT)
    {
@@ -279,6 +290,22 @@ bool LTE_InitialLockLoadJournalSnapshot(
       return true;
    }
 
+   if(snapshot.buy_record.status == LTE_OP_CANCELLED &&
+      snapshot.sell_record.status == LTE_OP_CANCELLED)
+   {
+      snapshot.state = LTE_ILJ_BROKER_CANCELLED;
+      snapshot.explanation = "Both broker orders ended CANCELLED; historical executed volume must still be reconciled.";
+      return true;
+   }
+
+   if(snapshot.buy_record.status == LTE_OP_EXPIRED &&
+      snapshot.sell_record.status == LTE_OP_EXPIRED)
+   {
+      snapshot.state = LTE_ILJ_BROKER_EXPIRED;
+      snapshot.explanation = "Both broker orders ended EXPIRED; historical executed volume must still be reconciled.";
+      return true;
+   }
+
    snapshot.state = LTE_ILJ_INCONSISTENT;
    snapshot.explanation = "BUY and SELL journal terminal outcomes differ; manual recovery required.";
    return true;
@@ -306,14 +333,17 @@ bool LTE_InitialLockHasUnresolvedLeg(const LTE_CycleIdentity &identity,
       return true;
    }
 
-   // PREPARED, SENT and UNKNOWN are all non-terminal. CONFIRMED and
-   // REJECTED are terminal journal states, but pair-level strategy
-   // reconciliation is still a separate requirement.
+   // PARTIAL is non-terminal. CANCELLED/EXPIRED/REJECTED are terminal
+   // broker outcomes, but their executed volume still needs reconciliation.
    unresolved =
       (buy_found && buy_status != LTE_OP_CONFIRMED &&
-                    buy_status != LTE_OP_REJECTED) ||
+                    buy_status != LTE_OP_REJECTED &&
+                    buy_status != LTE_OP_CANCELLED &&
+                    buy_status != LTE_OP_EXPIRED) ||
       (sell_found && sell_status != LTE_OP_CONFIRMED &&
-                     sell_status != LTE_OP_REJECTED);
+                     sell_status != LTE_OP_REJECTED &&
+                     sell_status != LTE_OP_CANCELLED &&
+                     sell_status != LTE_OP_EXPIRED);
    return true;
 }
 
