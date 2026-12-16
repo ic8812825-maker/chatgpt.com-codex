@@ -84,12 +84,62 @@ bool LTE_ParseOperationStatus(const string value,
    return true;
 }
 
-string LTE_JournalFileName(const LTE_CycleIdentity &identity)
+// FILE_COMMON is shared by all terminal installations on the machine.
+// Every operation journal must therefore be partitioned by account login AND
+// broker server. Two independent 32-bit fingerprints make accidental server
+// name collisions substantially less likely than a single short checksum.
+string LTE_OperationJournalAccountScope(const LTE_CycleIdentity &identity)
+{
+   if(!identity.valid ||
+      identity.magic == 0)
+      return "";
+
+   long account_login = (long)AccountInfoInteger(ACCOUNT_LOGIN);
+   string account_server = AccountInfoString(ACCOUNT_SERVER);
+   if(account_login <= 0 || account_server == "")
+      return "";
+
+   uint hash_a = 2166136261;
+   uint hash_b = 5381;
+   for(int i = 0; i < StringLen(account_server); i++)
+   {
+      uint ch = (uint)StringGetCharacter(account_server, i);
+      hash_a ^= ch;
+      hash_a *= 16777619;
+      hash_b = ((hash_b << 5) + hash_b) ^ ch;
+   }
+
+   return (string)account_login + "_" +
+          (string)hash_a + "_" + (string)hash_b;
+}
+
+string LTE_OperationJournalIdentityToken(const LTE_CycleIdentity &identity)
+{
+   string scope = LTE_OperationJournalAccountScope(identity);
+   if(scope == "")
+      return "";
+   return identity.cycle_id + "_" + scope;
+}
+
+// Name used by releases before account-scoped journals. It is read only as a
+// migration safety sentinel; its records cannot be attributed to an account.
+string LTE_LegacyJournalFileName(const LTE_CycleIdentity &identity)
 {
    if(!identity.valid)
       return "";
    return "LTE_JOURNAL_" +
           IntegerToString((long)identity.magic) + "_" +
+          identity.cycle_id + ".log";
+}
+
+string LTE_JournalFileName(const LTE_CycleIdentity &identity)
+{
+   string scope = LTE_OperationJournalAccountScope(identity);
+   if(scope == "")
+      return "";
+
+   return "LTE_JOURNAL_V2_" + scope + "_" +
+          (string)identity.magic + "_" +
           identity.cycle_id + ".log";
 }
 
@@ -200,7 +250,23 @@ bool LTE_GetLastOperationRecordUnlocked(const LTE_CycleIdentity &identity,
       return false;
    }
 
+   // Never silently start a new journal when an older unscoped journal
+   // exists. The old FILE_COMMON name contains no account/server identity,
+   // so importing it could bind broker tickets from another account.
+   string legacy_filename = LTE_LegacyJournalFileName(identity);
+   if(legacy_filename != "" && FileIsExist(legacy_filename, FILE_COMMON))
+   {
+      error_message = "Legacy unscoped operation journal detected. Its broker tickets cannot be assigned safely to this account; manual recovery is required.";
+      return false;
+   }
+
    string filename = LTE_JournalFileName(identity);
+   if(filename == "")
+   {
+      error_message = "Cannot construct account-scoped operation journal name; account login/server identity is unavailable.";
+      return false;
+   }
+
    int handle = FileOpen(filename, FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
    if(handle == INVALID_HANDLE)
    {
@@ -234,10 +300,11 @@ bool LTE_GetLastOperationRecordUnlocked(const LTE_CycleIdentity &identity,
          return false;
       }
 
-      if(fields[0] != identity.cycle_id)
+      string expected_identity_token = LTE_OperationJournalIdentityToken(identity);
+      if(expected_identity_token == "" || fields[0] != expected_identity_token)
       {
          FileClose(handle);
-         error_message = "Journal row Cycle ID does not match requested identity.";
+         error_message = "Journal row account/server/cycle identity does not match the active account.";
          return false;
       }
 
@@ -582,7 +649,7 @@ bool LTE_AppendOperationRecord(const LTE_CycleIdentity &identity,
    }
 
    string line =
-      identity.cycle_id + "\t" +
+      LTE_OperationJournalIdentityToken(identity) + "\t" +
       record.operation_id + "\t" +
       record.operation_type + "\t" +
       status_text + "\t" +
