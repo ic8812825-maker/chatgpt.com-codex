@@ -342,6 +342,17 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
 
    if(trans.type == TRADE_TRANSACTION_HISTORY_ADD && trans.order != 0)
    {
+      bool history_captured = false;
+      string history_capture_error = "";
+      if(!LTE_CaptureTradeOrder(trans.order, g_cycle_identity,
+                               history_captured, history_capture_error))
+      {
+         g_state = LTE_RECOVERY;
+         Print("LTE RECOVERY REQUIRED: historical order registration failed. Order=",
+               trans.order, "; Reason=", history_capture_error);
+         return;
+      }
+
       string history_reconcile_error = "";
       if(!LTE_InitialLockReconcileBrokerOrder(g_cycle_identity, trans.order, history_reconcile_error))
       {
