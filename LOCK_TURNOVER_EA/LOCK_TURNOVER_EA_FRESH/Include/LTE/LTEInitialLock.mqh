@@ -264,13 +264,41 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
       return false;
    }
 
+   LTE_OperationRecord buy_leg_record;
+   LTE_OperationRecord sell_leg_record;
+   bool buy_leg_found = false;
+   bool sell_leg_found = false;
+   if(!LTE_GetLastOperationRecord(identity,
+                                  LTE_InitialLockOperationId(identity, true),
+                                  buy_leg_found, buy_leg_record, error_message) ||
+      !LTE_GetLastOperationRecord(identity,
+                                  LTE_InitialLockOperationId(identity, false),
+                                  sell_leg_found, sell_leg_record, error_message))
+   {
+      plan.status = LTE_INITIAL_LOCK_RECOVERY;
+      plan.last_error = "Cannot read immutable initial-lock order bindings: " + error_message;
+      error_message = plan.last_error;
+      return false;
+   }
+
+   if(!buy_leg_found || !sell_leg_found ||
+      buy_leg_record.order_ticket == 0 || sell_leg_record.order_ticket == 0 ||
+      buy_leg_record.order_ticket == sell_leg_record.order_ticket)
+   {
+      plan.status = LTE_INITIAL_LOCK_RECOVERY;
+      plan.last_error = "Both distinct broker order tickets must be bound to the initial-lock journal legs.";
+      error_message = plan.last_error;
+      return false;
+   }
+
    LTE_ObjectRegistryEntry entries[];
    int entry_count = 0;
-   bool graph_complete = false;
-   int unresolved_links = 0;
+   int unresolved_order_links = 0;
+   int unresolved_position_links = 0;
 
    if(!LTE_ObjectRegistryLoadCycle(identity, entries, entry_count,
-                                   graph_complete, unresolved_links,
+                                   unresolved_order_links,
+                                   unresolved_position_links,
                                    error_message))
    {
       plan.status = LTE_INITIAL_LOCK_RECOVERY;
@@ -279,7 +307,7 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
       return false;
    }
 
-   if(!graph_complete || unresolved_links != 0)
+   if(unresolved_order_links != 0 || unresolved_position_links != 0)
    {
       plan.status = LTE_INITIAL_LOCK_RECOVERY;
       plan.last_error = "Object registry graph is incomplete; broker positions cannot be trusted.";
@@ -365,31 +393,6 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
          error_message = plan.last_error;
          return false;
       }
-   }
-
-   LTE_OperationRecord buy_leg_record;
-   LTE_OperationRecord sell_leg_record;
-   bool buy_leg_found = false;
-   bool sell_leg_found = false;
-   if(!LTE_GetLastOperationRecord(identity,
-                                  LTE_InitialLockOperationId(identity, true),
-                                  buy_leg_found, buy_leg_record, error_message) ||
-      !LTE_GetLastOperationRecord(identity,
-                                  LTE_InitialLockOperationId(identity, false),
-                                  sell_leg_found, sell_leg_record, error_message))
-   {
-      plan.status = LTE_INITIAL_LOCK_RECOVERY;
-      plan.last_error = "Cannot read immutable initial-lock order bindings: " + error_message;
-      error_message = plan.last_error;
-      return false;
-   }
-
-   if(!buy_leg_found || !sell_leg_found)
-   {
-      plan.status = LTE_INITIAL_LOCK_RECOVERY;
-      plan.last_error = "Both initial-lock journal legs are required before position ownership can be verified.";
-      error_message = plan.last_error;
-      return false;
    }
 
    double tolerance = MathMax(1e-8, market.volume_step * 1e-6);
