@@ -148,6 +148,142 @@ bool LTE_InitialLockAppendLegStatus(const LTE_CycleIdentity &identity,
                                     error_message);
 }
 
+
+enum LTE_INITIAL_LOCK_JOURNAL_STATE
+{
+   LTE_ILJ_NONE = 0,
+   LTE_ILJ_PREPARED_PAIR,
+   LTE_ILJ_IN_FLIGHT,
+   LTE_ILJ_UNKNOWN,
+   LTE_ILJ_BROKER_CONFIRMED,
+   LTE_ILJ_BROKER_REJECTED,
+   LTE_ILJ_INCONSISTENT,
+   LTE_ILJ_READ_ERROR
+};
+
+struct LTE_InitialLockJournalSnapshot
+{
+   LTE_INITIAL_LOCK_JOURNAL_STATE state;
+   bool buy_found;
+   bool sell_found;
+   LTE_OperationRecord buy_record;
+   LTE_OperationRecord sell_record;
+   string explanation;
+};
+
+// Startup-only inspection. It never advances journal states and never retries
+// a request. Any record from an earlier process blocks a new preparation until
+// broker history and the object registry have been reconciled.
+bool LTE_InitialLockLoadJournalSnapshot(
+   const LTE_CycleIdentity &identity,
+   LTE_InitialLockJournalSnapshot &snapshot,
+   string &error_message)
+{
+   error_message = "";
+   snapshot.state = LTE_ILJ_NONE;
+   snapshot.buy_found = false;
+   snapshot.sell_found = false;
+   snapshot.explanation = "";
+
+   if(!identity.valid)
+   {
+      snapshot.state = LTE_ILJ_READ_ERROR;
+      error_message = "Cannot inspect initial-lock journal without valid cycle identity.";
+      snapshot.explanation = error_message;
+      return false;
+   }
+
+   if(!LTE_GetLastOperationRecord(identity,
+                                  LTE_InitialLockOperationId(identity, true),
+                                  snapshot.buy_found,
+                                  snapshot.buy_record,
+                                  error_message))
+   {
+      snapshot.state = LTE_ILJ_READ_ERROR;
+      snapshot.explanation = error_message;
+      return false;
+   }
+
+   if(!LTE_GetLastOperationRecord(identity,
+                                  LTE_InitialLockOperationId(identity, false),
+                                  snapshot.sell_found,
+                                  snapshot.sell_record,
+                                  error_message))
+   {
+      snapshot.state = LTE_ILJ_READ_ERROR;
+      snapshot.explanation = error_message;
+      return false;
+   }
+
+   if(!snapshot.buy_found && !snapshot.sell_found)
+   {
+      snapshot.state = LTE_ILJ_NONE;
+      snapshot.explanation = "No initial-lock intent exists for this cycle.";
+      return true;
+   }
+
+   if(!snapshot.buy_found || !snapshot.sell_found)
+   {
+      snapshot.state = LTE_ILJ_INCONSISTENT;
+      snapshot.explanation = "Only one leg has a durable PREPARED record; duplicate preparation and sending are forbidden.";
+      return true;
+   }
+
+   if(snapshot.buy_record.operation_type != "INITIAL_LOCK_BUY" ||
+      snapshot.sell_record.operation_type != "INITIAL_LOCK_SELL" ||
+      snapshot.buy_record.requested_volume <= 0.0 ||
+      snapshot.sell_record.requested_volume <= 0.0)
+   {
+      snapshot.state = LTE_ILJ_INCONSISTENT;
+      snapshot.explanation = "BUY/SELL journal identity or requested volume is inconsistent.";
+      return true;
+   }
+
+   if(snapshot.buy_record.status == LTE_OP_UNKNOWN ||
+      snapshot.sell_record.status == LTE_OP_UNKNOWN)
+   {
+      snapshot.state = LTE_ILJ_UNKNOWN;
+      snapshot.explanation = "At least one leg has UNKNOWN outcome; mandatory broker reconciliation, no retry.";
+      return true;
+   }
+
+   if(snapshot.buy_record.status == LTE_OP_SENT ||
+      snapshot.sell_record.status == LTE_OP_SENT)
+   {
+      snapshot.state = LTE_ILJ_IN_FLIGHT;
+      snapshot.explanation = "At least one leg is SENT; broker outcome must be reconciled before any further action.";
+      return true;
+   }
+
+   if(snapshot.buy_record.status == LTE_OP_PREPARED ||
+      snapshot.sell_record.status == LTE_OP_PREPARED)
+   {
+      snapshot.state = LTE_ILJ_PREPARED_PAIR;
+      snapshot.explanation = "PREPARED intent exists; this cycle cannot be prepared again or sent automatically.";
+      return true;
+   }
+
+   if(snapshot.buy_record.status == LTE_OP_CONFIRMED &&
+      snapshot.sell_record.status == LTE_OP_CONFIRMED)
+   {
+      snapshot.state = LTE_ILJ_BROKER_CONFIRMED;
+      snapshot.explanation = "Both journal legs are terminal CONFIRMED; actual open inventory still requires broker reconciliation.";
+      return true;
+   }
+
+   if(snapshot.buy_record.status == LTE_OP_REJECTED &&
+      snapshot.sell_record.status == LTE_OP_REJECTED)
+   {
+      snapshot.state = LTE_ILJ_BROKER_REJECTED;
+      snapshot.explanation = "Both journal legs are terminal REJECTED; cycle remains blocked pending inventory/history verification.";
+      return true;
+   }
+
+   snapshot.state = LTE_ILJ_INCONSISTENT;
+   snapshot.explanation = "BUY and SELL journal terminal outcomes differ; manual recovery required.";
+   return true;
+}
+
 bool LTE_InitialLockHasUnresolvedLeg(const LTE_CycleIdentity &identity,
                                      bool &unresolved,
                                      string &error_message)
