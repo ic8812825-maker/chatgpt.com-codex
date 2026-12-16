@@ -205,6 +205,9 @@ void CTN_LogDiagnostic(const string severity,const string module,
                        const string details,const uint retcode,
                        const string retcode_text)
 {
+   // Подробные диагностические сообщения и запись DIAGNOSTIC_* отключены.
+   if(!CTN_VERBOSE_DIAGNOSTICS) return;
+
    string record=StringFormat("severity=%s module=%s stage=%s reason=%s magic=%I64u symbol='%s' cycle_id=%I64u generation=%d order_ticket=%I64u position_id=%I64u retcode=%u retcode_text='%s' details={%s}",
                               severity,module,stage,reason,magic,symbol,
                               cycle_id,generation,order_ticket,position_id,
@@ -216,7 +219,6 @@ void CTN_LogDiagnostic(const string severity,const string module,
                   (g_ctn_recovery_storage_ready ? "true" : "false"),
                   GetLastError(),CTN_ErrorDescription(GetLastError()));
 }
-
 bool CTN_RecoveryCloseoutTransitionAllowed(const string kind,
                                             const bool found,
                                             const string previous_phase,
