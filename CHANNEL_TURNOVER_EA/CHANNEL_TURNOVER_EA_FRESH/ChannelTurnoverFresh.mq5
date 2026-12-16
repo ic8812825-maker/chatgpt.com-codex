@@ -3055,15 +3055,13 @@ int OnInit()
       Print("REAL_TRADING_ALLOWED=NO: торговые запросы постоянно запрещены; EnableTrading не может снять эту блокировку.");
       return INIT_SUCCEEDED;
    }
-   // Не допускаем молчаливого выбора ветви CONTINUATION при некорректном
-   // числовом значении enum, переданном через set-файл/параметры терминала.
+   // Геометрия фиксирована: T3 возвращается на уровень T1, далее точки чередуются.
    if(CTN_ChannelStepPrice()<=0.0 ||
       !CTN_IsStepAlignedToTick(_Symbol,CTN_ChannelStepPrice()) ||
       CTN_NormalizeVolume(_Symbol,InitialBuyLots)<=0.0 ||
       CTN_NormalizeVolume(_Symbol,InitialSellLots)<=0.0 ||
       CTN_NormalizeVolume(_Symbol,ContinuationLots)<=0.0 ||
-      CTN_NormalizeVolume(_Symbol,ReversalLots)<=0.0 ||
-
+      CTN_NormalizeVolume(_Symbol,ReversalLots)<=0.0)
    {
       Print("Некорректные параметры: A должно быть кратно tick size; пользовательские объёмы должны быть допустимы. Инициализация запрещена.");
       return INIT_PARAMETERS_INCORRECT;
