@@ -1948,9 +1948,15 @@ void PrepareT3()
 
    // По подтверждённому правилу T3 всегда возвращается на уровень T1.
    // Далее T4=T2, T5=T1 и так далее — чередование двух уровней.
+   double t3=0.0;
+   if(!CTN_CalculateT3Point(cycle_t1,t2,step,t3))
+   {
+      EnterRecovery("T3 не соответствует обязательному возврату на исходный уровень T1");
+      return;
+   }
    previous_point=t2;
    latest_point=cycle_t1;
-   target_point=cycle_t1;
+   target_point=t3;
    cycle_generation=2;
    if(!CTN_EnsurePointPair(3,t2,target_point))
    {
