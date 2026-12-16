@@ -231,6 +231,42 @@ bool LTE_CaptureTradeDeal(const ulong deal_ticket,
    }
 
    if(!deal_owned && !order_owned)
+   {
+      // A broker may rewrite both comments after the initial order was
+      // journal-bound. In that case the exact originating order ticket is
+      // sufficient ownership evidence; do not broaden matching by direction,
+      // symbol or magic alone.
+      bool buy_journal_found = false;
+      bool sell_journal_found = false;
+      LTE_OperationRecord buy_journal_record;
+      LTE_OperationRecord sell_journal_record;
+      string buy_operation_id = "IL_" + identity.cycle_id + "_BUY";
+      string sell_operation_id = "IL_" + identity.cycle_id + "_SELL";
+
+      if(!LTE_GetLastOperationRecord(identity, buy_operation_id,
+                                     buy_journal_found, buy_journal_record,
+                                     error_message))
+         return false;
+      if(!LTE_GetLastOperationRecord(identity, sell_operation_id,
+                                     sell_journal_found, sell_journal_record,
+                                     error_message))
+         return false;
+
+      bool buy_ticket_match =
+         (buy_journal_found && buy_journal_record.order_ticket != 0 &&
+          buy_journal_record.order_ticket == order_ticket);
+      bool sell_ticket_match =
+         (sell_journal_found && sell_journal_record.order_ticket != 0 &&
+          sell_journal_record.order_ticket == order_ticket);
+      if(buy_ticket_match && sell_ticket_match)
+      {
+         error_message = "Deal source order ticket is bound to both initial-lock journal legs.";
+         return false;
+      }
+      order_owned = (buy_ticket_match || sell_ticket_match);
+   }
+
+   if(!deal_owned && !order_owned)
       return true;
 
    // Persist dependencies before the DEAL edge. Register is idempotent for
