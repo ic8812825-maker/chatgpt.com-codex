@@ -25,14 +25,6 @@ double CTN_ChannelStepPrice()
    return ChannelStepPoints*point;
 }
 
-enum ENUM_T3_PATH
-{
-   T3_PATH_UNSELECTED = 0,
-   T3_PATH_REVERSAL = 1,
-   T3_PATH_CONTINUATION = 2
-};
-input ENUM_T3_PATH T3Path = T3_PATH_UNSELECTED; // Ветвь T3 задаётся явно; автоматический сигнал выбора в ТЗ не определён
-
 enum ENUM_CYCLE_STATE
 {
    CYCLE_IDLE = 0,
@@ -1856,8 +1848,9 @@ bool CTN_EnsurePointPair(const int generation,const double from_point,const doub
                                 expected_price,big_lots));
 }
 
-// Сверяет сохранённую первоначальную позицию, которая должна пережить
-// каждую ротацию. Проверяется именно POSITION_IDENTIFIER, направление и объём.
+// INITIAL_SURVIVOR — не вечная исходная позиция, а carry-позиция,
+// которая должна быть закрыта при следующем переходе. В поколении 2 это
+// исходная прибыльная T1; начиная с поколения 3 — BIG/LIMIT предыдущего поколения.
 bool CTN_ValidateSurvivorRole(const int generation)
 {
    if(first_boundary==BOUNDARY_NONE || generation<2) return false;
@@ -1866,15 +1859,33 @@ bool CTN_ValidateSurvivorRole(const int generation)
    ulong ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),survivor);
    if(ticket==0 || !PositionSelectByTicket(ticket)) return false;
 
-   ENUM_POSITION_TYPE expected_type=(first_boundary==BOUNDARY_UP ? POSITION_TYPE_BUY : POSITION_TYPE_SELL);
-   double expected_lots=CTN_NormalizeVolume(_Symbol,
-                           first_boundary==BOUNDARY_UP ? InitialBuyLots : InitialSellLots);
-   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
-   double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
-   return (PositionGetString(POSITION_SYMBOL)==_Symbol &&
-           (ulong)PositionGetInteger(POSITION_MAGIC)==InstanceMagic() &&
-           (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)==expected_type &&
-           MathAbs(PositionGetDouble(POSITION_VOLUME)-expected_lots)<=tolerance);
+   if(generation==2)
+   {
+      ulong expected_id=CTN_LoadT1PositionRoleIdentifier(InstanceMagic(),_Symbol,
+                             (first_boundary==BOUNDARY_UP ? "T1_BUY" : "T1_SELL"));
+      ENUM_POSITION_TYPE expected_type=(first_boundary==BOUNDARY_UP ? POSITION_TYPE_BUY : POSITION_TYPE_SELL);
+      double expected_lots=CTN_NormalizeVolume(_Symbol,
+                             (first_boundary==BOUNDARY_UP ? InitialBuyLots : InitialSellLots));
+      double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+      double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
+      return (survivor==expected_id &&
+              (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)==expected_type &&
+              MathAbs(PositionGetDouble(POSITION_VOLUME)-expected_lots)<=tolerance);
+   }
+
+   ulong previous_big=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,
+                                                       generation-1,"BIG");
+   if(previous_big==0 || survivor!=previous_big) return false;
+   ulong previous_big_order=0;
+   if(generation==3)
+      previous_big_order=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,
+                       (first_boundary==BOUNDARY_UP ? TAG_UP_SELL_LIMIT : TAG_DN_BUY_LIMIT));
+   else
+      previous_big_order=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,
+                                              CTN_PointBigTag(generation-1));
+   return (previous_big_order!=0 &&
+           CTN_ValidatePositionAgainstOrder(survivor,previous_big_order,
+                                             CTN_NormalizeVolume(_Symbol,ReversalLots)));
 }
 
 bool CTN_CompleteT3Rotation()
@@ -1926,23 +1937,20 @@ bool CTN_CompleteT3Rotation()
 void PrepareT3()
 {
    if(cycle_state!=CYCLE_T2_ACTIVE) return;
-   if(T3Path==T3_PATH_UNSELECTED)
-   {
-      Print("T2 подтверждена. Ожидается явный выбор T3Path: REVERSAL или CONTINUATION; автоматический критерий выбора не задан.");
-      return;
-   }
-
    double t2=(first_boundary==BOUNDARY_UP ? upper_boundary : lower_boundary);
-   double reversal=0.0,continuation=0.0;
-   if(!CTN_CalculateT3Candidates(cycle_t1,t2,CTN_ChannelStepPrice(),reversal,continuation))
+   double step=CTN_ChannelStepPrice();
+   if(step<=0.0 || MathAbs(MathAbs(t2-cycle_t1)-step)>
+      SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE)*0.25)
    {
-      EnterRecovery("не удалось рассчитать кандидаты T3");
+      EnterRecovery("геометрия T1/T2 не соответствует фиксированному шагу A");
       return;
    }
 
+   // По подтверждённому правилу T3 всегда возвращается на уровень T1.
+   // Далее T4=T2, T5=T1 и так далее — чередование двух уровней.
    previous_point=t2;
    latest_point=cycle_t1;
-   target_point=(T3Path==T3_PATH_REVERSAL ? reversal : continuation);
+   target_point=cycle_t1;
    cycle_generation=2;
    if(!CTN_EnsurePointPair(3,t2,target_point))
    {
@@ -1955,9 +1963,8 @@ void PrepareT3()
       EnterRecovery("пара T3 установлена, но состояние точки не сохранено");
       return;
    }
-   PrintFormat("T3 ожидается на %.*f; ветвь=%s",
-               _Digits,target_point,
-               (T3Path==T3_PATH_REVERSAL ? "REVERSAL" : "CONTINUATION"));
+   PrintFormat("T3 ожидается на исходном уровне T1: %.*f; далее точки чередуются между уровнями T1 и T2.",
+               _Digits,target_point);
 }
 
 void ProcessT3()
@@ -3035,10 +3042,9 @@ int OnInit()
       CTN_NormalizeVolume(_Symbol,InitialSellLots)<=0.0 ||
       CTN_NormalizeVolume(_Symbol,ContinuationLots)<=0.0 ||
       CTN_NormalizeVolume(_Symbol,ReversalLots)<=0.0 ||
-      (int)T3Path<(int)T3_PATH_UNSELECTED ||
-      (int)T3Path>(int)T3_PATH_CONTINUATION)
+
    {
-      Print("Некорректные параметры: A должно быть кратно tick size; объёмы и T3Path должны быть допустимы. Инициализация запрещена.");
+      Print("Некорректные параметры: A должно быть кратно tick size; пользовательские объёмы должны быть допустимы. Инициализация запрещена.");
       return INIT_PARAMETERS_INCORRECT;
    }
 
