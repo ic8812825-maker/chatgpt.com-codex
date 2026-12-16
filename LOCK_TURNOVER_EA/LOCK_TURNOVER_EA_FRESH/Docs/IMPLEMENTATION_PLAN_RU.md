@@ -30,7 +30,8 @@
 - [ ] Проверка tick size/value, margin, spread с утверждёнными лимитами.
 - [x] LTEIdentity.mqh: базовая идентичность Symbol + Magic + Cycle ID и комментарий-маркер (только начальная метка, не окончательная идентификация).
 - [x] Docs/CYCLE_IDENTITY_MODEL_RU.md: определена модель связей Cycle → Order → Deal → Position Identifier.
-- [ ] Реализовать устойчивый append-only реестр order/deal/position identifiers с однописательностью и проверкой целостности.
+- [x] Docs/OBJECT_REGISTRY_STORAGE_DESIGN_RU.md: уточнены формат журнала, инварианты, критическая секция и сценарии проверки блокировки.
+- [ ] Реализовать устойчивый append-only реестр order/deal/position identifiers с однописательностью и проверкой целостности (дизайн подготовлен; код и испытания не выполнены).
 - [ ] Перевести LTEInventory.mqh с comment-only фильтра на подтверждённый реестр идентификаторов.
 - [x] LTEStateMachine.mqh: таблица разрешённых переходов и защитный переход в LTE_RECOVERY.
 - [ ] Подключение identity/state machine к главному EA и проверка восстановления.
