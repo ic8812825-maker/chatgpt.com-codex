@@ -477,19 +477,38 @@ bool LTE_SummarizeInitialLockEntryDeals(
       if(order_symbol != identity.symbol || order_magic != identity.magic)
          continue;
 
-      bool owned = (StringFind(deal_comment, prefix) == 0 ||
-                    StringFind(order_comment, prefix) == 0);
-      if(!owned)
+      int deal_leg = LTE_InitialLockCommentLeg(deal_comment, identity);
+      int order_leg = LTE_InitialLockCommentLeg(order_comment, identity);
+      if(deal_leg != 0 && order_leg != 0 && deal_leg != order_leg)
+      {
+         error_message = "Initial-lock deal and originating order carry conflicting leg tags.";
+         return false;
+      }
+
+      int leg = (deal_leg != 0 ? deal_leg : order_leg);
+      // Untagged cycle operations belong to other/future strategy stages and
+      // must never be folded into the original two-leg lock totals.
+      if(leg == 0)
          continue;
 
       if(type == DEAL_TYPE_BUY)
       {
+         if(leg != 1)
+         {
+            error_message = "BUY entry deal is tagged as the SELL initial-lock leg.";
+            return false;
+         }
          totals.buy_volume += volume;
          totals.buy_volume_price += volume * price;
          totals.buy_deal_count++;
       }
       else
       {
+         if(leg != -1)
+         {
+            error_message = "SELL entry deal is tagged as the BUY initial-lock leg.";
+            return false;
+         }
          totals.sell_volume += volume;
          totals.sell_volume_price += volume * price;
          totals.sell_deal_count++;
