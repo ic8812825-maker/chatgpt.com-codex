@@ -285,31 +285,15 @@ bool LTE_GetLastOperationStatus(const LTE_CycleIdentity &identity,
 {
    found = false;
    last_status = LTE_OP_PREPARED;
-   error_message = "";
+   LTE_OperationRecord last_record;
 
-   if(!identity.valid || !LTE_IsSafeJournalToken(operation_id))
-   {
-      error_message = "Invalid identity or operation ID for journal lookup.";
+   if(!LTE_GetLastOperationRecord(identity, operation_id, found,
+                                  last_record, error_message))
       return false;
-   }
 
-   string filename = LTE_JournalFileName(identity);
-   int handle = FileOpen(filename,
-                         FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
-   if(handle == INVALID_HANDLE)
-   {
-      if(!FileIsExist(filename, FILE_COMMON))
-         return true;
-      error_message = "Cannot open operation journal for lookup. Error=" +
-                      IntegerToString(GetLastError());
-      return false;
-   }
-
-   bool ok = LTE_ReadLastOperationStatus(handle, operation_id,
-                                         found, last_status,
-                                         error_message);
-   FileClose(handle);
-   return ok;
+   if(found)
+      last_status = last_record.status;
+   return true;
 }
 
 bool LTE_IsAllowedOperationStatusChange(const bool found,
