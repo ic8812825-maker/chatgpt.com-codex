@@ -26,8 +26,9 @@
 - [x] LTEConfig.mqh: базовая проверка статической конфигурации без торговых действий.
 - [x] LTEMarket.mqh: чтение основных спецификаций символа и проверка volume min/max/step без округления.
 - [x] LTEMarket.mqh: проверка разрешённого направления по trade mode символа.
-- [ ] Проверка hedging account в составе общей preflight-проверки.
-- [ ] Проверка tick size/value, margin, spread с утверждёнными лимитами.
+- [x] LTETradeExecutor.mqh: формирование рыночного BUY/SELL-запроса с Cycle ID, Magic, проверкой hedging, направления, объёма, filling mode и актуального MqlTick.
+- [x] LTETradeExecutor.mqh: индивидуальный preflight через OrderCalcMargin и OrderCheck; запрос отклоняется при недостаточной свободной марже.
+- [ ] Добавить согласованные лимиты spread/slippage/margin buffer и совместную проверку маржи обеих сторон первоначального lock.
 - [x] LTEIdentity.mqh: базовая идентичность Symbol + Magic + Cycle ID и комментарий-маркер (только начальная метка, не окончательная идентификация).
 - [x] Docs/CYCLE_IDENTITY_MODEL_RU.md: определена модель связей Cycle → Order → Deal → Position Identifier.
 - [x] Docs/OBJECT_REGISTRY_STORAGE_DESIGN_RU.md: уточнены формат журнала, инварианты, критическая секция и сценарии проверки блокировки.
@@ -56,8 +57,9 @@
 - [ ] Подключить загрузку реестра, inventory и recovery к OnInit/OnTick; не возобновлять цикл при неполном графе или неизвестной операции.
 
 ## Этап 3 — lock
-- [ ] Реализовать торговый исполнитель с независимым жёстким risk-authorization gate; до утверждения C-01…C-06 отправка запросов должна быть заблокирована независимо от input-переключателей.
-- [ ] Добавить OrderCheck/OrderCalcMargin и проверку исполнения до отправки каждого запроса.
+- [x] Создать LTETradeExecutor.mqh с независимым source-level authorization gate; он всегда возвращает false до отдельного изменения после утверждения C-01…C-06.
+- [x] Подключить request builder и индивидуальный OrderCheck/OrderCalcMargin preflight к главному EA.
+- [ ] Реализовать отправитель OrderSend, PREPARED/SENT/UNKNOWN журналирование и сверку broker result; до утверждения риска sender остаётся fail-closed.
 - [ ] Открытие двух сторон с обработкой одностороннего исполнения.
 - [ ] Привязка order/deal/position identifiers.
 - [ ] Проверка фактических объёмов и цен.
