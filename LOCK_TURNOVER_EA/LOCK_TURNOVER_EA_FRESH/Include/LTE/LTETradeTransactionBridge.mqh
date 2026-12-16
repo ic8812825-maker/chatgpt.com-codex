@@ -584,4 +584,133 @@ bool LTE_SummarizeInitialLockEntryDeals(
    return true;
 }
 
+
+// Aggregate entry fills for one exact broker order. Initial-lock reconciliation
+// must never mix fills from another order merely because its comment has the
+// same BUY/SELL leg tag.
+bool LTE_SummarizeInitialLockOrderEntryDeals(
+   const LTE_CycleIdentity &identity,
+   const ulong order_ticket,
+   const bool buy_leg,
+   LTE_InitialLockDealTotals &totals,
+   string &error_message)
+{
+   totals.buy_volume = 0.0;
+   totals.sell_volume = 0.0;
+   totals.buy_volume_price = 0.0;
+   totals.sell_volume_price = 0.0;
+   totals.buy_deal_count = 0;
+   totals.sell_deal_count = 0;
+   totals.buy_latest_deal_ticket = 0;
+   totals.sell_latest_deal_ticket = 0;
+   totals.buy_latest_deal_time_msc = 0;
+   totals.sell_latest_deal_time_msc = 0;
+   error_message = "";
+
+   if(!identity.valid || order_ticket == 0)
+   {
+      error_message = "Exact-order deal summary requires valid identity and order ticket.";
+      return false;
+   }
+
+   datetime to_time = TimeCurrent();
+   if(to_time <= 0 || !HistorySelect((datetime)0, to_time))
+   {
+      error_message = "Cannot select broker history for exact-order deal summary. Error=" +
+                      IntegerToString(GetLastError());
+      return false;
+   }
+
+   int total = HistoryDealsTotal();
+   ulong tickets[];
+   if(ArrayResize(tickets, total) != total)
+   {
+      error_message = "Cannot allocate exact-order deal ticket snapshot.";
+      return false;
+   }
+   for(int i = 0; i < total; i++)
+   {
+      tickets[i] = HistoryDealGetTicket(i);
+      if(tickets[i] == 0)
+      {
+         error_message = "Cannot snapshot a deal ticket for exact-order reconciliation.";
+         return false;
+      }
+   }
+
+   for(int i = 0; i < total; i++)
+   {
+      ulong deal = tickets[i];
+      if(!HistoryDealSelect(deal))
+      {
+         error_message = "Cannot select deal during exact-order reconciliation: " +
+                         (string)deal;
+         return false;
+      }
+      if((ulong)HistoryDealGetInteger(deal, DEAL_ORDER) != order_ticket)
+         continue;
+      if(HistoryDealGetString(deal, DEAL_SYMBOL) != identity.symbol ||
+         (ulong)HistoryDealGetInteger(deal, DEAL_MAGIC) != identity.magic)
+      {
+         error_message = "Deal linked to initial-lock order has conflicting symbol or magic.";
+         return false;
+      }
+
+      ENUM_DEAL_ENTRY entry =
+         (ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal, DEAL_ENTRY);
+      if(entry != DEAL_ENTRY_IN)
+         continue;
+
+      ENUM_DEAL_TYPE type =
+         (ENUM_DEAL_TYPE)HistoryDealGetInteger(deal, DEAL_TYPE);
+      if(type != (buy_leg ? DEAL_TYPE_BUY : DEAL_TYPE_SELL))
+      {
+         error_message = "Entry deal direction conflicts with its exact initial-lock order.";
+         return false;
+      }
+
+      string deal_comment = HistoryDealGetString(deal, DEAL_COMMENT);
+      int deal_leg = LTE_InitialLockCommentLeg(deal_comment, identity);
+      if(deal_leg != 0 && deal_leg != (buy_leg ? 1 : -1))
+      {
+         error_message = "Entry deal comment conflicts with its originating initial-lock order leg.";
+         return false;
+      }
+
+      double volume = HistoryDealGetDouble(deal, DEAL_VOLUME);
+      double price = HistoryDealGetDouble(deal, DEAL_PRICE);
+      long time_msc = HistoryDealGetInteger(deal, DEAL_TIME_MSC);
+      if(!MathIsValidNumber(volume) || !MathIsValidNumber(price) ||
+         volume <= 0.0 || price <= 0.0 || time_msc <= 0)
+      {
+         error_message = "Exact-order entry deal contains invalid volume, price or time.";
+         return false;
+      }
+
+      if(buy_leg)
+      {
+         totals.buy_volume += volume;
+         totals.buy_volume_price += volume * price;
+         totals.buy_deal_count++;
+         if(time_msc > totals.buy_latest_deal_time_msc)
+         {
+            totals.buy_latest_deal_time_msc = time_msc;
+            totals.buy_latest_deal_ticket = deal;
+         }
+      }
+      else
+      {
+         totals.sell_volume += volume;
+         totals.sell_volume_price += volume * price;
+         totals.sell_deal_count++;
+         if(time_msc > totals.sell_latest_deal_time_msc)
+         {
+            totals.sell_latest_deal_time_msc = time_msc;
+            totals.sell_latest_deal_ticket = deal;
+         }
+      }
+   }
+   return true;
+}
+
 #endif // LTE_TRADE_TRANSACTION_BRIDGE_MQH
