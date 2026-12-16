@@ -308,6 +308,7 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
          continue;
 
       bool registered = false;
+      bool linked_to_initial_lock = false;
       for(int j = 0; j < entry_count; j++)
       {
          if(entries[j].object_type == LTE_OBJECT_POSITION &&
@@ -315,13 +316,21 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
             entries[j].cycle_id == identity.cycle_id &&
             entries[j].symbol == identity.symbol &&
             entries[j].magic == identity.magic)
-         {
             registered = true;
-            break;
-         }
+
+         // Cycle ownership alone is not enough: only count positions whose
+         // DEAL_POSITION_ID is reached from one of the two exact initial-lock
+         // order tickets persisted in the operation journal.
+         if(entries[j].object_type == LTE_OBJECT_DEAL &&
+            entries[j].related_position_id == position_identifier &&
+            ((buy_leg_record.order_ticket != 0 &&
+              entries[j].related_order_id == buy_leg_record.order_ticket) ||
+             (sell_leg_record.order_ticket != 0 &&
+              entries[j].related_order_id == sell_leg_record.order_ticket)))
+            linked_to_initial_lock = true;
       }
 
-      if(!registered)
+      if(!registered || !linked_to_initial_lock)
          continue;
 
       if(PositionGetString(POSITION_SYMBOL) != identity.symbol ||
@@ -356,6 +365,31 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
          error_message = plan.last_error;
          return false;
       }
+   }
+
+   LTE_OperationRecord buy_leg_record;
+   LTE_OperationRecord sell_leg_record;
+   bool buy_leg_found = false;
+   bool sell_leg_found = false;
+   if(!LTE_GetLastOperationRecord(identity,
+                                  LTE_InitialLockOperationId(identity, true),
+                                  buy_leg_found, buy_leg_record, error_message) ||
+      !LTE_GetLastOperationRecord(identity,
+                                  LTE_InitialLockOperationId(identity, false),
+                                  sell_leg_found, sell_leg_record, error_message))
+   {
+      plan.status = LTE_INITIAL_LOCK_RECOVERY;
+      plan.last_error = "Cannot read immutable initial-lock order bindings: " + error_message;
+      error_message = plan.last_error;
+      return false;
+   }
+
+   if(!buy_leg_found || !sell_leg_found)
+   {
+      plan.status = LTE_INITIAL_LOCK_RECOVERY;
+      plan.last_error = "Both initial-lock journal legs are required before position ownership can be verified.";
+      error_message = plan.last_error;
+      return false;
    }
 
    double tolerance = MathMax(1e-8, market.volume_step * 1e-6);
