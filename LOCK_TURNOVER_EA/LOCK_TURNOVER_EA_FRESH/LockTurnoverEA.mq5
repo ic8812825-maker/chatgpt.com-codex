@@ -5,9 +5,9 @@
 #include "Include/LTE/LTETradeTransactionBridge.mqh"
 
 // -----------------------------------------------------------------------------
-// LOCK TURNOVER EA — safe initial scaffold
-// This file intentionally contains NO order placement or position-closing calls.
-// Do not enable live trading until risk rules and execution/recovery modules exist.
+// LOCK TURNOVER EA — trade-event integration scaffold
+// Broker ORDER/DEAL/POSITION_IDENTIFIER events are captured by the transaction bridge.
+// Order placement and position-closing remain blocked pending approved risk rules.
 // -----------------------------------------------------------------------------
 
 input bool   EnableTrading       = false;
