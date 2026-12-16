@@ -832,8 +832,11 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
    // Ticket может повторно использоваться в другом тестовом запуске, на другом
    // счёте/символе или в следующем цикле. Поэтому обратная связь обязательно
    // ограничена scope + sequence + точным ticket, а не одним номером ticket.
-   string reverse_prefix=StringFormat("CTN.ID.TR.%08X.%I64u.%s",
-                                      scope_hash,sequence,ticket_text);
+   // Ticket может повторно использоваться тестером для другой логической
+   // ноги в том же цикле (например, прежний SMALL/STOP и новый BIG/LIMIT).
+   // Поэтому generation и leg включены в сам ключ обратной привязки.
+   string reverse_prefix=StringFormat("CTN.ID.TR.%08X.%I64u.%d.%d.%s",
+                                      scope_hash,sequence,generation,leg,ticket_text);
    string reverse_key=reverse_prefix+".v";
    string fields[4]={"h","q","g","l"};
    double values[4]={(double)scope_hash,(double)sequence,
