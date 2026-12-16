@@ -64,11 +64,100 @@ ulong InstanceMagic()
 {
    return CTN_SymbolMagic(StrategyMagic,_Symbol);
 }
+string CTN_CurrentPointLabel()
+{
+   if(cycle_state==CYCLE_IDLE) return "ОЖИДАНИЕ T1";
+   if(cycle_state==CYCLE_T1_BUILDING || cycle_state==CYCLE_T1_ACTIVE)
+      return "T1";
+   if(cycle_state==CYCLE_T2_PROCESSING || cycle_state==CYCLE_T2_ACTIVE)
+      return "T2";
+   if(cycle_state==CYCLE_T3_WAITING)
+      return "T3";
+   if(cycle_state==CYCLE_POINTS_WAITING)
+      return StringFormat("T%d",cycle_generation+1);
+   if(cycle_state==CYCLE_FINANCIAL_GATE)
+      return StringFormat("T%d",cycle_generation);
+   if(cycle_state==CYCLE_RECOVERY)
+      return "RECOVERY";
+   return "НЕИЗВЕСТНО";
+}
+
+string CTN_PositionSideText(const ENUM_POSITION_TYPE type)
+{
+   return (type==POSITION_TYPE_BUY ? "BUY" : "SELL");
+}
+
+string CTN_OrderTypeText(const ENUM_ORDER_TYPE type)
+{
+   switch(type)
+   {
+      case ORDER_TYPE_BUY_STOP:       return "BUY STOP";
+      case ORDER_TYPE_SELL_STOP:      return "SELL STOP";
+      case ORDER_TYPE_BUY_LIMIT:      return "BUY LIMIT";
+      case ORDER_TYPE_SELL_LIMIT:     return "SELL LIMIT";
+      case ORDER_TYPE_BUY_STOP_LIMIT: return "BUY STOP LIMIT";
+      case ORDER_TYPE_SELL_STOP_LIMIT:return "SELL STOP LIMIT";
+      default:                        return "OTHER";
+   }
+}
+
 void CTN_UpdateFinancialCalculationPanel()
 {
+   string current_t=CTN_CurrentPointLabel();
+   string positions_text="";
+   string orders_text="";
+   int position_count=0;
+   int order_count=0;
+   ulong magic=InstanceMagic();
+
+   for(int i=PositionsTotal()-1;i>=0;--i)
+   {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0 || !PositionSelectByTicket(ticket)) continue;
+      if(PositionGetString(POSITION_SYMBOL)!=_Symbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC)!=magic)
+         continue;
+
+      string item=StringFormat("%s %.2f [%s]",
+                               CTN_PositionSideText((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)),
+                               PositionGetDouble(POSITION_VOLUME),
+                               PositionGetString(POSITION_COMMENT));
+      if(position_count>0) positions_text+="; ";
+      positions_text+=item;
+      position_count++;
+   }
+
+   for(int i=OrdersTotal()-1;i>=0;--i)
+   {
+      ulong ticket=OrderGetTicket(i);
+      if(ticket==0 || !OrderSelect(ticket)) continue;
+      if(OrderGetString(ORDER_SYMBOL)!=_Symbol ||
+         (ulong)OrderGetInteger(ORDER_MAGIC)!=magic)
+         continue;
+
+      string item=StringFormat("%s %.2f @ %.*f [%s]",
+                               CTN_OrderTypeText((ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE)),
+                               OrderGetDouble(ORDER_VOLUME_CURRENT),
+                               (int)SymbolInfoInteger(_Symbol,SYMBOL_DIGITS),
+                               OrderGetDouble(ORDER_PRICE_OPEN),
+                               OrderGetString(ORDER_COMMENT));
+      if(order_count>0) orders_text+="; ";
+      orders_text+=item;
+      order_count++;
+   }
+
+   if(position_count==0) positions_text="нет";
+   if(order_count==0) orders_text="нет";
+
+   string table="СОСТОЯНИЕ ТОРГОВОГО ЦИКЛА\n";
+   table+="Текущий T       | Открытые позиции                         | Ордера\n";
+   table+="----------------|------------------------------------------|----------------------------------------------\n";
+   table+=StringFormat("%-15s | %-40s | %s\n",
+                       current_t,positions_text,orders_text);
+
    if(g_cycle_identity_sequence==0)
    {
-      Comment("");
+      Comment(table);
       return;
    }
 
@@ -79,7 +168,8 @@ void CTN_UpdateFinancialCalculationPanel()
       !MathIsValidNumber(financial_state.initial_loss) ||
       financial_state.initial_loss<=0.0)
    {
-      Comment("ФИНАНСОВЫЙ РАСЧЁТ ЦИКЛА\nОжидание подтверждённой фиксации первоначального убытка T2.");
+      table+="\nФИНАНСОВЫЙ РАСЧЁТ ЦИКЛА\nОжидание подтверждённой фиксации первоначального убытка T2.";
+      Comment(table);
       return;
    }
 
@@ -90,7 +180,8 @@ void CTN_UpdateFinancialCalculationPanel()
       !MathIsValidNumber(cycle_result) ||
       required_profit<=0.0 || cycle_result<=0.0)
    {
-      Comment("ФИНАНСОВЫЙ РАСЧЁТ ЦИКЛА\nRECOVERY: расчётные значения некорректны.");
+      table+="\nФИНАНСОВЫЙ РАСЧЁТ ЦИКЛА\nRECOVERY: расчётные значения некорректны.";
+      Comment(table);
       return;
    }
 
@@ -98,8 +189,8 @@ void CTN_UpdateFinancialCalculationPanel()
    string status=(financial_state.target_reached ?
                   "ЦЕЛЬ ДОСТИГНУТА — выполняется полное закрытие цикла" :
                   "Цель рассчитывается по реализованному убытку T2");
-   string table="ФИНАНСОВЫЙ РАСЧЁТ ЦИКЛА #"+
-                StringFormat("%I64u",g_cycle_identity_sequence)+"\n";
+   table+="\nФИНАНСОВЫЙ РАСЧЁТ ЦИКЛА #"+
+          StringFormat("%I64u",g_cycle_identity_sequence)+"\n";
    table+="Первоначальный убыток | Необходимая прибыль | Итог цикла\n";
    table+=DoubleToString(initial_loss,2)+" "+currency+" | +"+
           DoubleToString(required_profit,2)+" "+currency+" | +"+
