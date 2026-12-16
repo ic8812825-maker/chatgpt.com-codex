@@ -240,15 +240,17 @@ bool LTE_InitialLockReconcileBrokerOrder(const LTE_CycleIdentity &identity,
          leg = -1;
          buy_leg = false;
       }
-      else if(buy_found || sell_found)
-      {
-         error_message = "Same-symbol/magic broker order has no reliable initial-lock comment or exact journal ticket binding; ownership is ambiguous.";
-         return false;
-      }
       else
       {
-         // No initial-lock intent exists, so this is not an order that this
-         // journal can safely attribute.
+         // A same-symbol/magic order is not automatically an initial-lock
+         // order. Once the exact B/S comment is absent, only a previously
+         // persisted journal ticket may attribute it to one of these legs.
+         // It may be another stage of this cycle or an unrelated order using
+         // the same symbol/magic, so leave it to its own lifecycle handler.
+         //
+         // If an initial-lock order lost its comment before its ticket could
+         // be journal-bound, the PREPARED operation remains unresolved during
+         // startup inspection; guessing its side here would be unsafe.
          return true;
       }
    }
