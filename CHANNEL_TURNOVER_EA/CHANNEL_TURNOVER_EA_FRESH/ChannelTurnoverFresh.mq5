@@ -837,6 +837,8 @@ bool HasStrategyExposure()
    return false;
 }
 
+bool CTN_CancelPendingOrdersInRecovery();
+
 void EnterRecovery(const string reason)
 {
    if(CTN_HistoryAccessUncertain())
@@ -856,6 +858,10 @@ void EnterRecovery(const string reason)
                         (int)cycle_state,reason);
    Print("CHANNEL TURNOVER: RECOVERY: ",reason,
          ". Автоматическое продолжение цикла остановлено.");
+   // Не ждём следующего тика: сразу пытаемся снять все активные заявки
+   // этого экземпляра, чтобы они не могли открыть новые позиции после RECOVERY.
+   if(!CTN_CancelPendingOrdersInRecovery())
+      Print("RECOVERY: часть отложенных заявок пока активна; отмена будет повторяться на следующих тиках.");
 }
 
 bool SendMarket(const ENUM_ORDER_TYPE type,const double lots,const string tag)
