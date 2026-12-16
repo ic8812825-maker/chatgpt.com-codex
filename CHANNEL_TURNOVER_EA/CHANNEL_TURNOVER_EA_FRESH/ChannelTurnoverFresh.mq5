@@ -142,7 +142,9 @@ void CTN_UpdateFinancialCalculationPanel()
       order_rows[n]=item;
    }
 
-   int rows=MathMax(1,MathMax(ArraySize(position_rows),ArraySize(order_rows)));
+   int rows=ArraySize(position_rows);
+   if(ArraySize(order_rows)>rows) rows=ArraySize(order_rows);
+   if(rows<1) rows=1;
    string table="СОСТОЯНИЕ ТОРГОВОГО ЦИКЛА\n";
    table+="Текущий T | Открытые позиции       | Отложенные ордера\n";
    table+="----------+-------------------------+--------------------------------\n";
