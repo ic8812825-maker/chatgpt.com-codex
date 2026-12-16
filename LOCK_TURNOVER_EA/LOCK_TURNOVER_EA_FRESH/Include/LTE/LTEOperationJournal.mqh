@@ -185,7 +185,7 @@ bool LTE_IsAllowedOperationStatusChange(const bool found,
 
 // Returns the complete latest row for an operation. This is used during
 // restart reconciliation so later status rows cannot erase original intent.
-bool LTE_GetLastOperationRecord(const LTE_CycleIdentity &identity,
+bool LTE_GetLastOperationRecordUnlocked(const LTE_CycleIdentity &identity,
                                 const string operation_id,
                                 bool &found,
                                 LTE_OperationRecord &last_record,
@@ -389,6 +389,25 @@ void LTE_OperationJournalRelease(int &lock_handle)
    }
 }
 
+// Public reads share the writer lock so a reader cannot observe a row while
+// another EA instance is appending it.
+bool LTE_GetLastOperationRecord(const LTE_CycleIdentity &identity,
+                                const string operation_id,
+                                bool &found,
+                                LTE_OperationRecord &last_record,
+                                string &error_message)
+{
+   int journal_lock = INVALID_HANDLE;
+   if(!LTE_OperationJournalAcquire(identity, journal_lock, error_message))
+      return false;
+
+   bool result = LTE_GetLastOperationRecordUnlocked(identity, operation_id,
+                                                      found, last_record,
+                                                      error_message);
+   LTE_OperationJournalRelease(journal_lock);
+   return result;
+}
+
 bool LTE_AppendOperationRecord(const LTE_CycleIdentity &identity,
                                const LTE_OperationRecord &record,
                                const bool reconciliation_confirmed,
@@ -443,7 +462,7 @@ bool LTE_AppendOperationRecord(const LTE_CycleIdentity &identity,
 
    bool found = false;
    LTE_OperationRecord previous_record;
-   if(!LTE_GetLastOperationRecord(identity, record.operation_id,
+   if(!LTE_GetLastOperationRecordUnlocked(identity, record.operation_id,
                                   found, previous_record, error_message))
    {
       LTE_OperationJournalRelease(journal_lock);
