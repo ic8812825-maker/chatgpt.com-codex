@@ -3,15 +3,6 @@
 
 #include "CTNMarket.mqh"
 
-// Эти объявления нужны и при независимой проверке заголовка.
-ulong CTN_GetCycleSequenceContext();
-void CTN_LogDiagnostic(const string severity,const string module,
-                       const string stage,const string reason,
-                       const ulong magic,const string symbol,
-                       const ulong cycle_id,const int generation,
-                       const ulong order_ticket,const ulong position_id,
-                       const string details);
-
 // Устойчивый Magic Number конкретного символа.
 // Один базовый StrategyMagic допускается использовать на разных графиках:
 // символ включён в хеш, поэтому сделки разных окон получают разные Magic.
