@@ -166,6 +166,102 @@ bool LTE_InitialLockAppendLegStatus(const LTE_CycleIdentity &identity,
 }
 
 
+// Read one broker order and reconcile its outcome with the matching initial-lock leg.
+// This function is observational only: it never submits or changes broker orders.
+bool LTE_InitialLockReconcileBrokerOrder(const LTE_CycleIdentity &identity,
+                                         const ulong order_ticket,
+                                         string &error_message)
+{
+   error_message = "";
+   if(!identity.valid || order_ticket == 0)
+   {
+      error_message = "Invalid identity/order ticket for initial-lock reconciliation.";
+      return false;
+   }
+
+   bool active = OrderSelect(order_ticket);
+   bool historical = false;
+   if(!active)
+      historical = HistoryOrderSelect(order_ticket);
+   if(!active && !historical)
+   {
+      error_message = "Cannot select broker order during initial-lock reconciliation.";
+      return false;
+   }
+
+   string symbol = (active ? OrderGetString(ORDER_SYMBOL) : HistoryOrderGetString(order_ticket, ORDER_SYMBOL));
+   string comment = (active ? OrderGetString(ORDER_COMMENT) : HistoryOrderGetString(order_ticket, ORDER_COMMENT));
+   ulong magic = (ulong)(active ? OrderGetInteger(ORDER_MAGIC) : HistoryOrderGetInteger(order_ticket, ORDER_MAGIC));
+   ENUM_ORDER_STATE broker_state = (ENUM_ORDER_STATE)(active ? OrderGetInteger(ORDER_STATE) : HistoryOrderGetInteger(order_ticket, ORDER_STATE));
+   if(symbol != identity.symbol || magic != identity.magic)
+      return true;
+
+   int leg = LTE_InitialLockCommentLeg(comment, identity);
+   if(leg == 0)
+      return true;
+   bool buy_leg = (leg > 0);
+
+   bool found = false;
+   LTE_OperationRecord previous;
+   if(!LTE_GetLastOperationRecord(identity, LTE_InitialLockOperationId(identity, buy_leg), found, previous, error_message))
+      return false;
+   if(!found)
+   {
+      error_message = "Broker initial-lock order exists without a PREPARED journal record.";
+      return false;
+   }
+   if(previous.order_ticket != 0 && previous.order_ticket != order_ticket)
+   {
+      error_message = "Multiple broker orders map to one initial-lock operation.";
+      return false;
+   }
+
+   LTE_InitialLockDealTotals totals;
+   if(!LTE_SummarizeInitialLockEntryDeals(identity, totals, error_message))
+      return false;
+   double executed = (buy_leg ? totals.buy_volume : totals.sell_volume);
+   double weighted_price = (buy_leg ? totals.buy_volume_price : totals.sell_volume_price);
+   double vwap = (executed > 0.0 ? weighted_price / executed : 0.0);
+   double tolerance = 0.00000001;
+   double step = SymbolInfoDouble(identity.symbol, SYMBOL_VOLUME_STEP);
+   if(step > 0.0)
+      tolerance = MathMax(tolerance, step * 1e-6);
+
+   LTE_OPERATION_STATUS mapped = LTE_OP_UNKNOWN;
+   bool terminal = false;
+   bool state_known = LTE_MapBrokerOrderState(broker_state, mapped, terminal);
+
+   // Broker order evidence advances PREPARED to SENT before any later status.
+   if(previous.status == LTE_OP_PREPARED)
+   {
+      if(!LTE_InitialLockAppendLegStatus(identity, buy_leg, LTE_OP_SENT, 0, order_ticket, 0,
+                                         previous.executed_volume, previous.executed_price, 0, true, error_message))
+         return false;
+      if(!LTE_GetLastOperationRecord(identity, LTE_InitialLockOperationId(identity, buy_leg), found, previous, error_message))
+         return false;
+   }
+
+   LTE_OPERATION_STATUS next_status = (state_known ? mapped : LTE_OP_UNKNOWN);
+   if(mapped == LTE_OP_CONFIRMED && MathAbs(executed - previous.requested_volume) > tolerance)
+      next_status = LTE_OP_UNKNOWN;
+   if(mapped == LTE_OP_PARTIAL && (executed <= tolerance || executed + tolerance >= previous.requested_volume))
+      next_status = LTE_OP_UNKNOWN;
+   if(!terminal && mapped == LTE_OP_SENT && executed > tolerance)
+      next_status = LTE_OP_PARTIAL;
+
+   if(next_status == previous.status &&
+      MathAbs(executed - previous.executed_volume) <= tolerance &&
+      MathAbs(vwap - previous.executed_price) <= 1e-10 &&
+      previous.order_ticket == order_ticket)
+      return true;
+
+   if(next_status == LTE_OP_SENT && previous.status == LTE_OP_SENT && executed <= tolerance)
+      return true;
+
+   return LTE_InitialLockAppendLegStatus(identity, buy_leg, next_status, 0, order_ticket, 0,
+                                         executed, vwap, 0, (state_known && terminal), error_message);
+}
+
 enum LTE_INITIAL_LOCK_JOURNAL_STATE
 {
    LTE_ILJ_NONE = 0,
