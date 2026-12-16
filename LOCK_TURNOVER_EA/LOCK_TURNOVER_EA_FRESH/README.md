@@ -37,7 +37,8 @@
 LOCK_TURNOVER_EA/
 └── LOCK_TURNOVER_EA_FRESH/
     ├── LockTurnoverEA.mq5
-    ├── Include/\n    │   └── LTE/
+    ├── Include/
+    │   └── LTE/
     ├── Docs/
     │   ├── SYSTEM_SPECIFICATION_RU.md
     │   ├── DECISIONS_REGISTER_RU.md
