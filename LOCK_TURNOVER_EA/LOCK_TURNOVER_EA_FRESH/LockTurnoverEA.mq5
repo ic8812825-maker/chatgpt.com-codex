@@ -214,12 +214,27 @@ int OnInit()
                   bool sell_history_complete =
                      (MathAbs(entry_totals.sell_volume -
                               journal_snapshot.sell_record.requested_volume) <= volume_tolerance);
+                  bool buy_overfilled =
+                     (entry_totals.buy_volume >
+                      journal_snapshot.buy_record.requested_volume + volume_tolerance);
+                  bool sell_overfilled =
+                     (entry_totals.sell_volume >
+                      journal_snapshot.sell_record.requested_volume + volume_tolerance);
                   string buy_execution_state =
                      (entry_totals.buy_volume <= volume_tolerance ? "NO_ENTRY" :
-                     (buy_history_complete ? "FULL_ENTRY" : "PARTIAL_ENTRY"));
+                     (buy_overfilled ? "OVERFILLED" :
+                     (buy_history_complete ? "FULL_ENTRY" : "PARTIAL_ENTRY")));
                   string sell_execution_state =
                      (entry_totals.sell_volume <= volume_tolerance ? "NO_ENTRY" :
-                     (sell_history_complete ? "FULL_ENTRY" : "PARTIAL_ENTRY"));
+                     (sell_overfilled ? "OVERFILLED" :
+                     (sell_history_complete ? "FULL_ENTRY" : "PARTIAL_ENTRY")));
+
+                  if(buy_overfilled || sell_overfilled)
+                  {
+                     g_state = LTE_RECOVERY;
+                     Print("LTE CRITICAL RECONCILIATION: initial-lock entry volume exceeds its immutable request. ",
+                           "No automatic correction or additional order is permitted.");
+                  }
 
                   Print("LTE INITIAL-LOCK ENTRY HISTORY: BUY state=", buy_execution_state,
                         "; volume=", DoubleToString(entry_totals.buy_volume, 8),
