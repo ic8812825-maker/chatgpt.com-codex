@@ -355,4 +355,148 @@ bool LTE_BackfillTradeHistory(const LTE_CycleIdentity &identity,
    return true;
 }
 
+struct LTE_InitialLockDealTotals
+{
+   double buy_volume;
+   double sell_volume;
+   double buy_volume_price;
+   double sell_volume_price;
+   int buy_deal_count;
+   int sell_deal_count;
+};
+
+bool LTE_SummarizeInitialLockEntryDeals(
+   const LTE_CycleIdentity &identity,
+   LTE_InitialLockDealTotals &totals,
+   string &error_message)
+{
+   totals.buy_volume = 0.0;
+   totals.sell_volume = 0.0;
+   totals.buy_volume_price = 0.0;
+   totals.sell_volume_price = 0.0;
+   totals.buy_deal_count = 0;
+   totals.sell_deal_count = 0;
+   error_message = "";
+
+   if(!identity.valid)
+   {
+      error_message = "Initial-lock deal summary requires valid cycle identity.";
+      return false;
+   }
+
+   datetime to_time = TimeCurrent();
+   if(to_time <= 0 || !HistorySelect((datetime)0, to_time))
+   {
+      error_message = "Cannot select broker history for initial-lock deal summary. Error=" +
+                      IntegerToString(GetLastError());
+      return false;
+   }
+
+   int total = HistoryDealsTotal();
+   ulong tickets[];
+   if(ArrayResize(tickets, total) != total)
+   {
+      error_message = "Cannot allocate initial-lock deal ticket snapshot.";
+      return false;
+   }
+
+   for(int i = 0; i < total; i++)
+   {
+      tickets[i] = HistoryDealGetTicket(i);
+      if(tickets[i] == 0)
+      {
+         error_message = "Cannot snapshot a broker deal ticket.";
+         return false;
+      }
+   }
+
+   string prefix = LTE_CycleCommentPrefix(identity);
+   for(int i = 0; i < total; i++)
+   {
+      ulong deal = tickets[i];
+      if(!HistoryDealSelect(deal))
+      {
+         error_message = "Cannot select deal " + (string)deal +
+                         " during initial-lock summary.";
+         return false;
+      }
+
+      if(HistoryDealGetString(deal, DEAL_SYMBOL) != identity.symbol ||
+         (ulong)HistoryDealGetInteger(deal, DEAL_MAGIC) != identity.magic)
+         continue;
+
+      ENUM_DEAL_TYPE type =
+         (ENUM_DEAL_TYPE)HistoryDealGetInteger(deal, DEAL_TYPE);
+      if(type != DEAL_TYPE_BUY && type != DEAL_TYPE_SELL)
+         continue;
+
+      ENUM_DEAL_ENTRY entry =
+         (ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal, DEAL_ENTRY);
+      if(entry != DEAL_ENTRY_IN)
+         continue;
+
+      string deal_comment = HistoryDealGetString(deal, DEAL_COMMENT);
+      ulong order_ticket =
+         (ulong)HistoryDealGetInteger(deal, DEAL_ORDER);
+      if(order_ticket == 0)
+      {
+         error_message = "Entry deal has no originating order ticket.";
+         return false;
+      }
+
+      bool active_order = OrderSelect(order_ticket);
+      bool historical_order = false;
+      if(!active_order)
+         historical_order = HistoryOrderSelect(order_ticket);
+      if(!active_order && !historical_order)
+      {
+         error_message = "Cannot select originating order for entry deal " +
+                         (string)deal + ".";
+         return false;
+      }
+
+      string order_comment = (active_order ?
+         OrderGetString(ORDER_COMMENT) :
+         HistoryOrderGetString(order_ticket, ORDER_COMMENT));
+      ulong order_magic = (active_order ?
+         (ulong)OrderGetInteger(ORDER_MAGIC) :
+         (ulong)HistoryOrderGetInteger(order_ticket, ORDER_MAGIC));
+      string order_symbol = (active_order ?
+         OrderGetString(ORDER_SYMBOL) :
+         HistoryOrderGetString(order_ticket, ORDER_SYMBOL));
+
+      if(order_symbol != identity.symbol || order_magic != identity.magic)
+         continue;
+
+      bool owned = (StringFind(deal_comment, prefix) == 0 ||
+                    StringFind(order_comment, prefix) == 0);
+      if(!owned)
+         continue;
+
+      double volume = HistoryDealGetDouble(deal, DEAL_VOLUME);
+      double price = HistoryDealGetDouble(deal, DEAL_PRICE);
+      if(!MathIsValidNumber(volume) || !MathIsValidNumber(price) ||
+         volume <= 0.0 || price <= 0.0)
+      {
+         error_message = "Entry deal has invalid volume or price.";
+         return false;
+      }
+
+      if(type == DEAL_TYPE_BUY)
+      {
+         totals.buy_volume += volume;
+         totals.buy_volume_price += volume * price;
+         totals.buy_deal_count++;
+      }
+      else
+      {
+         totals.sell_volume += volume;
+         totals.sell_volume_price += volume * price;
+         totals.sell_deal_count++;
+      }
+   }
+
+   return true;
+}
+
 #endif // LTE_TRADE_TRANSACTION_BRIDGE_MQH
