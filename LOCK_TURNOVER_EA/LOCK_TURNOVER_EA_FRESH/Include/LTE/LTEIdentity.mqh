@@ -83,6 +83,29 @@ string LTE_CycleCommentPrefix(const LTE_CycleIdentity &identity)
    return "LTE:" + identity.cycle_id + ":";
 }
 
+
+string LTE_InitialLockLegComment(const LTE_CycleIdentity &identity,
+                                 const bool buy_leg)
+{
+   if(!identity.valid)
+      return "";
+   // Compact suffix keeps the full comment within common broker limits:
+   // "LTE:" + 24-char Cycle ID + ":" + one-character leg token.
+   return LTE_CycleCommentPrefix(identity) + (buy_leg ? "B" : "S");
+}
+
+int LTE_InitialLockCommentLeg(const string comment,
+                              const LTE_CycleIdentity &identity)
+{
+   string prefix = LTE_CycleCommentPrefix(identity);
+   if(prefix == "" || StringFind(comment, prefix) != 0)
+      return 0;
+   string suffix = StringSubstr(comment, StringLen(prefix));
+   if(suffix == "B") return 1;
+   if(suffix == "S") return -1;
+   return 0;
+}
+
 bool LTE_IdentityMatches(const LTE_CycleIdentity &identity,
                          const string symbol,
                          const ulong magic,
