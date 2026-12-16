@@ -21,17 +21,44 @@ ulong CTN_SymbolMagic(const ulong base_magic,const string symbol)
 // Позиция принадлежит только экземпляру, который обслуживает данный символ.
 bool CTN_IsInstancePosition(const ulong ticket,const string symbol,const ulong magic)
 {
-   if(ticket==0 || !PositionSelectByTicket(ticket)) return false;
-   return (PositionGetString(POSITION_SYMBOL)==symbol &&
-           (ulong)PositionGetInteger(POSITION_MAGIC)==magic);
+   if(ticket==0 || !PositionSelectByTicket(ticket))
+   {
+      CTN_LogDiagnostic("WARN","Instance","IsInstancePosition","POSITION_TICKET_NOT_SELECTABLE",
+                        magic,symbol,CTN_GetCycleSequenceContext(),0,0,0,
+                        StringFormat("position_ticket=%I64u",ticket));
+      return false;
+   }
+   string actual_symbol=PositionGetString(POSITION_SYMBOL);
+   ulong actual_magic=(ulong)PositionGetInteger(POSITION_MAGIC);
+   bool matches=(actual_symbol==symbol && actual_magic==magic);
+   if(!matches)
+      CTN_LogDiagnostic("WARN","Instance","IsInstancePosition","POSITION_SCOPE_MISMATCH",
+                        magic,symbol,CTN_GetCycleSequenceContext(),0,0,
+                        (ulong)PositionGetInteger(POSITION_IDENTIFIER),
+                        StringFormat("position_ticket=%I64u actual_symbol='%s' actual_magic=%I64u expected_symbol='%s' expected_magic=%I64u",
+                                     ticket,actual_symbol,actual_magic,symbol,magic));
+   return matches;
 }
 
 // Отложенный ордер принадлежит только экземпляру, который обслуживает данный символ.
 bool CTN_IsInstanceOrder(const ulong ticket,const string symbol,const ulong magic)
 {
-   if(ticket==0 || !OrderSelect(ticket)) return false;
-   return (OrderGetString(ORDER_SYMBOL)==symbol &&
-           (ulong)OrderGetInteger(ORDER_MAGIC)==magic);
+   if(ticket==0 || !OrderSelect(ticket))
+   {
+      CTN_LogDiagnostic("WARN","Instance","IsInstanceOrder","ORDER_TICKET_NOT_SELECTABLE",
+                        magic,symbol,CTN_GetCycleSequenceContext(),0,ticket,0,
+                        StringFormat("order_ticket=%I64u",ticket));
+      return false;
+   }
+   string actual_symbol=OrderGetString(ORDER_SYMBOL);
+   ulong actual_magic=(ulong)OrderGetInteger(ORDER_MAGIC);
+   bool matches=(actual_symbol==symbol && actual_magic==magic);
+   if(!matches)
+      CTN_LogDiagnostic("WARN","Instance","IsInstanceOrder","ORDER_SCOPE_MISMATCH",
+                        magic,symbol,CTN_GetCycleSequenceContext(),0,ticket,0,
+                        StringFormat("actual_symbol='%s' actual_magic=%I64u expected_symbol='%s' expected_magic=%I64u",
+                                     actual_symbol,actual_magic,symbol,magic));
+   return matches;
 }
 
 #endif
