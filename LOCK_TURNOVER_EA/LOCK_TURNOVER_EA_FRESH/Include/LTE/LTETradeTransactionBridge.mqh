@@ -695,7 +695,10 @@ bool LTE_SummarizeInitialLockOrderEntryDeals(
       ENUM_DEAL_ENTRY entry =
          (ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal, DEAL_ENTRY);
       if(entry != DEAL_ENTRY_IN)
-         continue;
+      {
+         error_message = "Initial-lock opening order is linked to a non-entry deal; execution classification is ambiguous.";
+         return false;
+      }
 
       ENUM_DEAL_TYPE type =
          (ENUM_DEAL_TYPE)HistoryDealGetInteger(deal, DEAL_TYPE);
