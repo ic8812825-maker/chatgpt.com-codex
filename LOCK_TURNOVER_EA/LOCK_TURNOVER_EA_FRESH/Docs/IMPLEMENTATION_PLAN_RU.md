@@ -28,16 +28,22 @@
 - [x] LTEMarket.mqh: проверка разрешённого направления по trade mode символа.
 - [ ] Проверка hedging account в составе общей preflight-проверки.
 - [ ] Проверка tick size/value, margin, spread с утверждёнными лимитами.
-- [x] LTEIdentity.mqh: контейнер идентичности Symbol + Magic + Cycle ID и проверка комментария объекта.
+- [x] LTEIdentity.mqh: базовая идентичность Symbol + Magic + Cycle ID и комментарий-маркер (только начальная метка, не окончательная идентификация).
+- [x] Docs/CYCLE_IDENTITY_MODEL_RU.md: определена модель связей Cycle → Order → Deal → Position Identifier.
+- [ ] Реализовать устойчивый append-only реестр order/deal/position identifiers с однописательностью и проверкой целостности.
+- [ ] Перевести LTEInventory.mqh с comment-only фильтра на подтверждённый реестр идентификаторов.
 - [x] LTEStateMachine.mqh: таблица разрешённых переходов и защитный переход в LTE_RECOVERY.
 - [ ] Подключение identity/state machine к главному EA и проверка восстановления.
-- [x] LTEInventory.mqh: read-only инвентаризация позиций, активных заявок и истории сделок по Symbol + Magic + Cycle ID.
-- [x] LTEOperationJournal.mqh: append-only журнал PREPARED/SENT/UNKNOWN/CONFIRMED/REJECTED с проверкой переходов.
+- [ ] LTEInventory.mqh: read-only инвентаризация с подтверждённой принадлежностью объектов; текущая реализация по комментарию предварительная.
+- [x] LTEOperationJournal.mqh: append-only журнал PREPARED/SENT/UNKNOWN/CONFIRMED/REJECTED с базовой проверкой переходов.
+- [ ] Закрепить Operation ID за неизменяемым типом и параметрами.
 - [ ] Интеграция журнала с реальными request/order/deal identifiers и проверка устойчивости при аварийном завершении.
 - [x] LTERecovery.mqh: append-only checkpoint с версией, Cycle ID, последовательностью и контрольной суммой.
-- [x] LTERecovery.mqh: сверка количества/объёмов позиций и отложенных ордеров с live inventory (предварительная, не ticket-level).
+- [x] LTERecovery.mqh: предварительная сверка количества/объёмов позиций и заявок; не считать ticket-level восстановлением.
+- [ ] Ticket-level reconciliation позиций, заявок и истории сделок.
 - [ ] Сверка незавершённых операций журнала с брокерской историей перед восстановлением.
-- [ ] Устойчивое восстановление ledger peak/max DD из checkpoint и проверка crash-consistency.
+- [ ] Защита журналов/реестров от параллельной записи двумя экземплярами.
+- [ ] Устойчивое восстановление ledger peak/max DD и проверка crash-consistency.
 - [x] Первичный статический аудит модулей: Docs/STATIC_AUDIT_RU.md.
 - [ ] Устранить блокеры AUD-001—AUD-004 из STATIC_AUDIT_RU.md.
 - [ ] Устранить замечания AUD-005—AUD-009 до интеграционного тестирования.
