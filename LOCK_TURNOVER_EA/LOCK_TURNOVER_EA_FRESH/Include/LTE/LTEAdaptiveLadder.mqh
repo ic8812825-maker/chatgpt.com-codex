@@ -44,6 +44,7 @@ struct LTE_LadderClosePlan
 {
    double profitable_close_volume;
    double losing_close_volume;
+   double total_close_volume;
    double realized_gross;
    double estimated_cost;
    double realized_net;
@@ -172,6 +173,9 @@ bool LTE_LadderEvaluateClosePlan(const LTE_LadderPosition &positions[],
       if(close_volume<=0.0)
          continue;
 
+      // Расходы начисляются на весь закрываемый объём, включая позицию
+      // с нулевым P/L: безубыточное закрытие не является бесплатным.
+      plan.total_close_volume+=close_volume;
       double full_result=LTE_LadderPositionResultAtPrice(positions[i],state.current_price,state);
       double per_lot_result=full_result/positions[i].volume;
       double closed_result=per_lot_result*close_volume;
@@ -187,8 +191,7 @@ bool LTE_LadderEvaluateClosePlan(const LTE_LadderPosition &positions[],
       }
    }
 
-   plan.estimated_cost=(plan.profitable_close_volume+plan.losing_close_volume)*
-                       state.estimated_close_cost_per_lot;
+   plan.estimated_cost=plan.total_close_volume*state.estimated_close_cost_per_lot;
    plan.realized_net=plan.realized_gross-plan.estimated_cost;
    plan.profitable_lots_exceed_losing_lots=
       (plan.profitable_close_volume>plan.losing_close_volume+1e-8);
