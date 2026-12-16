@@ -157,11 +157,16 @@ bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
       g_ctn_recovery_log_failed=true;
       return false;
    }
+   ResetLastError();
    int handle=FileOpen(g_ctn_recovery_log_file,
                        FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI|CTN_StorageLocationFlag(), '\t');
    if(handle==INVALID_HANDLE)
    {
+      int err=GetLastError();
       g_ctn_recovery_log_failed=true;
+      PrintFormat("CTN RECOVERY LOG WRITE FAILED stage=FileOpen file='%s' event='%s' cycle_id=%I64u error=%d description='%s' storage_flag=%d",
+                  g_ctn_recovery_log_file,event_name,cycle_id,err,
+                  ErrorDescription(err),CTN_StorageLocationFlag());
       return false;
    }
    FileSeek(handle,0,SEEK_END);
@@ -177,9 +182,16 @@ bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
              IntegerToString((int)retcode),
              details);
    FileFlush(handle);
-   bool ok=(written>0 && FileSize(handle)>0);
+   ulong file_size=FileSize(handle);
+   bool ok=(written>0 && file_size>0);
    FileClose(handle);
-   if(!ok) g_ctn_recovery_log_failed=true;
+   if(!ok)
+   {
+      int err=GetLastError();
+      g_ctn_recovery_log_failed=true;
+      PrintFormat("CTN RECOVERY LOG WRITE FAILED stage=FileWrite event='%s' cycle_id=%I64u written=%u file_size=%I64u error=%d description='%s'",
+                  event_name,cycle_id,written,file_size,err,ErrorDescription(err));
+   }
    return ok;
 }
 
