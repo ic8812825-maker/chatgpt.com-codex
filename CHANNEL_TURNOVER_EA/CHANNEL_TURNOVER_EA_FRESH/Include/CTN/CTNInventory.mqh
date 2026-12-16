@@ -16,16 +16,6 @@ bool CTN_IdentityNameCycleSequence(const string name,const string prefix,
 bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
                           const int state,const string details,
                           const uint retcode=0);
-string CTN_ErrorDescription(const int error_code);
-ulong CTN_GetCycleSequenceContext();
-
-// Короткая перегрузка для диагностических событий без серверного retcode.
-void CTN_LogDiagnostic(const string severity,const string module,
-                       const string stage,const string reason,
-                       const ulong magic,const string symbol,
-                       const ulong cycle_id,const int generation,
-                       const ulong order_ticket,const ulong position_id,
-                       const string details);
 bool g_ctn_history_access_uncertain=false;
 bool g_ctn_order_inventory_ambiguous=false;
 bool g_ctn_order_intent_unresolved=false;
