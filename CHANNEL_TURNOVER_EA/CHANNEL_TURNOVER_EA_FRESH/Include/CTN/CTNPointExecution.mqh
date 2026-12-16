@@ -74,7 +74,14 @@ bool CTN_SendNextPointOrder(CTrade &trade_context,const string symbol,
 {
    ticket=0;
    if(!CTN_OperationSetState(magic,symbol,tag,CTN_OP_SENT))
+   {
+      CTN_LogDiagnostic("ERROR","PointExecution","SendNextPointOrder","JOURNAL_SENT_FAILED",
+                        magic,symbol,CTN_GetCycleSequenceContext(),generation,0,0,
+                        StringFormat("tag='%s' slot=%d type=%d volume=%.8f price=%.*f",
+                                     tag,slot,(int)order_type,lots,
+                                     (int)SymbolInfoInteger(symbol,SYMBOL_DIGITS),price));
       return false;
+   }
 
    bool ok=false;
    if(order_type==ORDER_TYPE_BUY_STOP)
@@ -86,13 +93,27 @@ bool CTN_SendNextPointOrder(CTrade &trade_context,const string symbol,
    else if(order_type==ORDER_TYPE_BUY_LIMIT)
       ok=trade_context.BuyLimit(lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,tag);
    else
+   {
+      CTN_LogDiagnostic("ERROR","PointExecution","SendNextPointOrder","UNSUPPORTED_ORDER_TYPE",
+                        magic,symbol,CTN_GetCycleSequenceContext(),generation,0,0,
+                        StringFormat("tag='%s' slot=%d type=%d volume=%.8f price=%.*f",
+                                     tag,slot,(int)order_type,lots,
+                                     (int)SymbolInfoInteger(symbol,SYMBOL_DIGITS),price));
       return false;
+   }
 
    uint retcode=trade_context.ResultRetcode();
    ulong result_ticket=trade_context.ResultOrder();
    if(!ok || !CTN_TradeResultAccepted(trade_context) || result_ticket==0)
    {
       CTN_OperationSetState(magic,symbol,tag,CTN_OP_RESULT_UNKNOWN);
+      CTN_LogDiagnostic("ERROR","PointExecution","SendNextPointOrder","SERVER_REJECTED_OR_UNKNOWN",
+                        magic,symbol,CTN_GetCycleSequenceContext(),generation,result_ticket,0,
+                        StringFormat("tag='%s' slot=%d type=%d volume=%.8f price=%.*f bool=%s deal=%I64u",
+                                     tag,slot,(int)order_type,lots,
+                                     (int)SymbolInfoInteger(symbol,SYMBOL_DIGITS),price,
+                                     (ok ? "true" : "false"),trade_context.ResultDeal()),
+                        retcode,trade_context.ResultRetcodeDescription());
       PrintFormat("ОШИБКА ОТПРАВКИ: T%d %s type=%d volume=%.2f price=%.*f bool=%s retcode=%u (%s) order=%I64u deal=%I64u. Вторая заявка не считается установленной.",
                   generation,(slot==1 ? "SMALL/STOP" : "BIG/LIMIT"),
                   (int)order_type,lots,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS),
@@ -109,6 +130,17 @@ bool CTN_SendNextPointOrder(CTrade &trade_context,const string symbol,
    if(!ticket_stored || !identity_bound || !plan_matches)
    {
       CTN_OperationSetState(magic,symbol,tag,CTN_OP_RESULT_UNKNOWN);
+      CTN_LogDiagnostic("CRITICAL","PointExecution","SendNextPointOrder","SERVER_ACCEPTED_LOCAL_REGISTRATION_FAILED",
+                        magic,symbol,CTN_GetCycleSequenceContext(),generation,ticket,0,
+                        StringFormat("tag='%s' StoreOrderTicket=%s IdentityBind=%s OrderMatchesPlan=%s history_uncertain=%s inventory_ambiguous=%s expected_type=%d expected_volume=%.8f expected_price=%.*f",
+                                     tag,(ticket_stored ? "OK" : "FAIL"),
+                                     (identity_bound ? "OK" : "FAIL"),
+                                     (plan_matches ? "OK" : "FAIL"),
+                                     (g_ctn_history_access_uncertain ? "true" : "false"),
+                                     (g_ctn_order_inventory_ambiguous ? "true" : "false"),
+                                     (int)order_type,lots,
+                                     (int)SymbolInfoInteger(symbol,SYMBOL_DIGITS),price),
+                        retcode,trade_context.ResultRetcodeDescription());
       PrintFormat("T%d %s: сервер принял ордер, но локальная регистрация не завершена. ticket=%I64u; StoreOrderTicket=%s; IdentityBind=%s; OrderMatchesPlan=%s; history_uncertain=%s; inventory_ambiguous=%s; expected_type=%d expected_volume=%.2f expected_price=%.*f. Требуется RECOVERY.",
                   generation,(slot==1 ? "SMALL/STOP" : "BIG/LIMIT"),ticket,
                   (ticket_stored ? "OK" : "FAIL"),
@@ -120,7 +152,14 @@ bool CTN_SendNextPointOrder(CTrade &trade_context,const string symbol,
       return false;
    }
    if(!CTN_OperationSetState(magic,symbol,tag,CTN_OP_SERVER_ACCEPTED))
+   {
+      CTN_LogDiagnostic("CRITICAL","PointExecution","SendNextPointOrder","JOURNAL_SERVER_ACCEPTED_STATE_FAILED",
+                        magic,symbol,CTN_GetCycleSequenceContext(),generation,ticket,0,
+                        StringFormat("tag='%s' retcode=%u deal=%I64u",tag,retcode,
+                                     trade_context.ResultDeal()),
+                        retcode,trade_context.ResultRetcodeDescription());
       return false;
+   }
 
    PrintFormat("T%d: запрос %s отправлен и подтверждён сервером: ticket=%I64u type=%d volume=%.2f price=%.*f retcode=%u (%s).",
                generation,(slot==1 ? "SMALL/STOP" : "BIG/LIMIT"),
