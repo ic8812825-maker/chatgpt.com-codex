@@ -397,6 +397,229 @@ ulong CTN_LoadT1PositionRoleIdentifier(const ulong magic,const string symbol,
    return found;
 }
 
+// Неизменяемое происхождение позиции: поколение (точка открытия),
+// исходный order ticket, полный набор opening deal tickets, направление и
+// исходный объём. 64-битные tickets хранятся строками в именах GV, не double.
+string CTN_PositionOriginHash(const ulong magic,const string symbol)
+{
+   ulong sequence=CTN_GetCycleSequenceContext();
+   if(sequence==0 || magic==0 || symbol=="") return "";
+   return StringSubstr(CTN_KeyFingerprint(StringFormat("%I64u|%s|%I64u|POSITION_ORIGIN",
+                                                        magic,symbol,sequence)),0,12);
+}
+
+string CTN_PositionOriginScalarKey(const string field,const ulong magic,
+                                   const string symbol,const ulong position_id)
+{
+   string hash=CTN_PositionOriginHash(magic,symbol);
+   if(hash=="" || position_id==0) return "";
+   return StringFormat("CTN.P%s.%s.%I64u",field,hash,position_id);
+}
+
+string CTN_PositionOriginOrderPrefix(const ulong magic,const string symbol,
+                                     const ulong position_id)
+{
+   string hash=CTN_PositionOriginHash(magic,symbol);
+   if(hash=="" || position_id==0) return "";
+   return StringFormat("CTN.PO.%s.%I64u.",hash,position_id);
+}
+
+string CTN_PositionOriginDealPrefix(const ulong magic,const string symbol,
+                                    const ulong position_id)
+{
+   string hash=CTN_PositionOriginHash(magic,symbol);
+   if(hash=="" || position_id==0) return "";
+   return StringFormat("CTN.PD.%s.%I64u.",hash,position_id);
+}
+
+bool CTN_PositionOriginStoreTicketSet(const string prefix,const ulong &tickets[],
+                                      const int count)
+{
+   if(prefix=="" || count<=0) return false;
+   for(int i=0;i<count;i++)
+   {
+      if(tickets[i]==0) return false;
+      for(int j=0;j<i;j++) if(tickets[j]==tickets[i]) return false;
+      string key=prefix+StringFormat("%I64u",tickets[i]);
+      if(StringLen(key)>63) return false;
+      if(GlobalVariableCheck(key))
+      {
+         if(GlobalVariableGet(key)!=1.0) return false;
+      }
+      else if(GlobalVariableSet(key,1.0)==0) return false;
+   }
+   int stored=0;
+   for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+   {
+      string key=GlobalVariableName(i);
+      if(StringFind(key,prefix)!=0) continue;
+      string suffix=StringSubstr(key,StringLen(prefix));
+      long parsed=StringToInteger(suffix);
+      if(parsed<=0 || StringFormat("%I64u",(ulong)parsed)!=suffix ||
+         GlobalVariableGet(key)!=1.0) return false;
+      bool found=false;
+      for(int j=0;j<count;j++) if(tickets[j]==(ulong)parsed) { found=true; break; }
+      if(!found) return false;
+      stored++;
+   }
+   return stored==count;
+}
+
+bool CTN_PositionOriginReadHistory(const string symbol,const ulong magic,
+                                   const ulong position_id,
+                                   ulong &opening_order,ulong &opening_deals[],
+                                   int &opening_count,ENUM_POSITION_TYPE &direction,
+                                   double &initial_volume,double &exit_volume)
+{
+   opening_order=0;
+   ArrayResize(opening_deals,0);
+   opening_count=0;
+   initial_volume=0.0;
+   exit_volume=0.0;
+   if(symbol=="" || magic==0 || position_id==0 ||
+      !HistorySelectByPosition(position_id))
+   {
+      g_ctn_history_access_uncertain=true;
+      return false;
+   }
+   bool direction_set=false;
+   for(int i=0;i<HistoryDealsTotal();i++)
+   {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0) return false;
+      if((ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID)!=position_id ||
+         HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol)
+         return false;
+      ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      double volume=HistoryDealGetDouble(deal,DEAL_VOLUME);
+      if(!MathIsValidNumber(volume) || volume<=0.0) return false;
+      if(entry==DEAL_ENTRY_IN)
+      {
+         if((ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic) return false;
+         ENUM_DEAL_TYPE deal_type=(ENUM_DEAL_TYPE)HistoryDealGetInteger(deal,DEAL_TYPE);
+         ENUM_POSITION_TYPE deal_direction;
+         if(deal_type==DEAL_TYPE_BUY) deal_direction=POSITION_TYPE_BUY;
+         else if(deal_type==DEAL_TYPE_SELL) deal_direction=POSITION_TYPE_SELL;
+         else return false;
+         if(direction_set && direction!=deal_direction) return false;
+         direction=deal_direction;
+         direction_set=true;
+         ulong order=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
+         if(order==0 || (opening_order!=0 && opening_order!=order)) return false;
+         opening_order=order;
+         int next=opening_count+1;
+         if(ArrayResize(opening_deals,next)!=next) return false;
+         opening_deals[opening_count]=deal;
+         opening_count=next;
+         initial_volume+=volume;
+      }
+      else if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY)
+      {
+         if((ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic) return false;
+         exit_volume+=volume;
+      }
+      else return false;
+   }
+   bool restored=HistorySelect(0,TimeCurrent());
+   if(!restored) g_ctn_history_access_uncertain=true;
+   return (restored && direction_set && opening_order!=0 && opening_count>0 &&
+           initial_volume>0.0 && MathIsValidNumber(initial_volume) &&
+           MathIsValidNumber(exit_volume) && exit_volume<=initial_volume+1.0e-8);
+}
+
+bool CTN_PositionOriginMatches(const string symbol,const ulong magic,
+                               const ulong position_id,const int expected_generation,
+                               const ulong expected_order_ticket)
+{
+   if(expected_generation<=0 || position_id==0) return false;
+   string generation_key=CTN_PositionOriginScalarKey("G",magic,symbol,position_id);
+   string direction_key=CTN_PositionOriginScalarKey("T",magic,symbol,position_id);
+   string volume_key=CTN_PositionOriginScalarKey("V",magic,symbol,position_id);
+   if(generation_key=="" || direction_key=="" || volume_key=="" ||
+      !GlobalVariableCheck(generation_key) ||
+      !GlobalVariableCheck(direction_key) || !GlobalVariableCheck(volume_key))
+      return false;
+   ulong order=0;
+   ulong deals[];
+   int deal_count=0;
+   ENUM_POSITION_TYPE direction=POSITION_TYPE_BUY;
+   double initial_volume=0.0,exit_volume=0.0;
+   if(!CTN_PositionOriginReadHistory(symbol,magic,position_id,order,deals,
+                                     deal_count,direction,initial_volume,exit_volume))
+      return false;
+   double tolerance=MathMax(1.0e-8,SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP)*0.25);
+   if((int)GlobalVariableGet(generation_key)!=expected_generation ||
+      (int)GlobalVariableGet(direction_key)!=(int)direction ||
+      MathAbs(GlobalVariableGet(volume_key)-initial_volume)>tolerance ||
+      (expected_order_ticket!=0 && order!=expected_order_ticket))
+      return false;
+   string order_key=CTN_PositionOriginOrderPrefix(magic,symbol,position_id)+
+                    StringFormat("%I64u",order);
+   if(StringLen(order_key)>63 || !GlobalVariableCheck(order_key) ||
+      GlobalVariableGet(order_key)!=1.0)
+      return false;
+   if(!CTN_PositionOriginStoreTicketSet(CTN_PositionOriginDealPrefix(magic,symbol,position_id),
+                                        deals,deal_count))
+      return false;
+   ulong live_ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
+   if(live_ticket!=0)
+   {
+      if(!PositionSelectByTicket(live_ticket) ||
+         (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)!=direction ||
+         MathAbs(PositionGetDouble(POSITION_VOLUME)-(initial_volume-exit_volume))>tolerance)
+         return false;
+   }
+   else if(MathAbs(initial_volume-exit_volume)>tolerance)
+      return false;
+   return true;
+}
+
+bool CTN_RegisterPositionOrigin(const string symbol,const ulong magic,
+                                const ulong position_id,const int generation,
+                                const ulong expected_order_ticket)
+{
+   if(position_id==0 || generation<=0) return false;
+   ulong order=0;
+   ulong deals[];
+   int deal_count=0;
+   ENUM_POSITION_TYPE direction=POSITION_TYPE_BUY;
+   double initial_volume=0.0,exit_volume=0.0;
+   if(!CTN_PositionOriginReadHistory(symbol,magic,position_id,order,deals,
+                                     deal_count,direction,initial_volume,exit_volume))
+      return false;
+   if(expected_order_ticket!=0 && order!=expected_order_ticket) return false;
+
+   string generation_key=CTN_PositionOriginScalarKey("G",magic,symbol,position_id);
+   string direction_key=CTN_PositionOriginScalarKey("T",magic,symbol,position_id);
+   string volume_key=CTN_PositionOriginScalarKey("V",magic,symbol,position_id);
+   if(generation_key=="" || direction_key=="" || volume_key=="") return false;
+   double tolerance=MathMax(1.0e-8,SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP)*0.25);
+   if(GlobalVariableCheck(generation_key) || GlobalVariableCheck(direction_key) ||
+      GlobalVariableCheck(volume_key))
+   {
+      if(!CTN_PositionOriginMatches(symbol,magic,position_id,generation,order))
+         return false;
+   }
+   else
+   {
+      if(GlobalVariableSet(generation_key,(double)generation)==0 ||
+         GlobalVariableSet(direction_key,(double)direction)==0 ||
+         GlobalVariableSet(volume_key,initial_volume)==0)
+         return false;
+   }
+   string order_key=CTN_PositionOriginOrderPrefix(magic,symbol,position_id)+
+                    StringFormat("%I64u",order);
+   if(StringLen(order_key)>63) return false;
+   if(!GlobalVariableCheck(order_key) && GlobalVariableSet(order_key,1.0)==0)
+      return false;
+   if(GlobalVariableGet(order_key)!=1.0 ||
+      !CTN_PositionOriginStoreTicketSet(CTN_PositionOriginDealPrefix(magic,symbol,position_id),
+                                        deals,deal_count))
+      return false;
+   GlobalVariablesFlush();
+   return CTN_PositionOriginMatches(symbol,magic,position_id,generation,order);
+}
+
 // Сохраняет неизменяемые POSITION_IDENTIFIER двух исходных ног T1.
 // Повторная регистрация разрешена только для тех же самых identifiers;
 // конфликт или неоднозначность существующего реестра блокирует цикл.
@@ -439,11 +662,15 @@ bool CTN_RegisterT1PositionBook(const string symbol,const ulong magic,
       return false;
 
    if(!CTN_StorePositionRole(magic,symbol,1,"T1_BUY",buy_id) ||
-      !CTN_StorePositionRole(magic,symbol,1,"T1_SELL",sell_id))
+      !CTN_StorePositionRole(magic,symbol,1,"T1_SELL",sell_id) ||
+      !CTN_RegisterPositionOrigin(symbol,magic,buy_id,1,0) ||
+      !CTN_RegisterPositionOrigin(symbol,magic,sell_id,1,0))
       return false;
 
    return (CTN_LoadT1PositionRoleIdentifier(magic,symbol,"T1_BUY")==buy_id &&
-           CTN_LoadT1PositionRoleIdentifier(magic,symbol,"T1_SELL")==sell_id);
+           CTN_LoadT1PositionRoleIdentifier(magic,symbol,"T1_SELL")==sell_id &&
+           CTN_PositionOriginMatches(symbol,magic,buy_id,1,0) &&
+           CTN_PositionOriginMatches(symbol,magic,sell_id,1,0));
 }
 
 bool CTN_RegisterT2PositionBook(const string symbol,const ulong magic,
@@ -474,13 +701,17 @@ bool CTN_RegisterT2PositionBook(const string symbol,const ulong magic,
       MathAbs(small_volume-expected_small)>tolerance)
       return false;
 
-   if(!CTN_StorePositionRole(magic,symbol,2,"INITIAL_SURVIVOR",survivor_id))
+   if(!CTN_PositionOriginMatches(symbol,magic,survivor_id,1,0) ||
+      !CTN_RegisterPositionOrigin(symbol,magic,big_id,2,selected_big_order) ||
+      !CTN_RegisterPositionOrigin(symbol,magic,small_id,2,selected_small_order))
       return false;
-   if(!CTN_StorePositionRole(magic,symbol,2,"BIG",big_id))
+   if(!CTN_StorePositionRole(magic,symbol,2,"INITIAL_SURVIVOR",survivor_id) ||
+      !CTN_StorePositionRole(magic,symbol,2,"BIG",big_id) ||
+      !CTN_StorePositionRole(magic,symbol,2,"SMALL",small_id))
       return false;
-   if(!CTN_StorePositionRole(magic,symbol,2,"SMALL",small_id))
-      return false;
-   return true;
+   return (CTN_PositionOriginMatches(symbol,magic,survivor_id,1,0) &&
+           CTN_PositionOriginMatches(symbol,magic,big_id,2,selected_big_order) &&
+           CTN_PositionOriginMatches(symbol,magic,small_id,2,selected_small_order));
 }
 
 
