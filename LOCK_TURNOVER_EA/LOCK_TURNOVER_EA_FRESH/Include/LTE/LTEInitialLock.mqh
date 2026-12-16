@@ -460,6 +460,24 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
       }
    }
 
+   // Full volume evidence is not sufficient while either broker order
+   // remains non-terminal or ended in a non-confirmed outcome. In particular,
+   // UNKNOWN/CANCELLED/EXPIRED must never be promoted to a confirmed lock
+   // solely because historical entry deals happen to sum to the request.
+   if(buy_leg_record.status != LTE_OP_CONFIRMED ||
+      sell_leg_record.status != LTE_OP_CONFIRMED)
+   {
+      plan.status = LTE_INITIAL_LOCK_RECOVERY;
+      plan.last_error =
+         "Initial-lock order outcomes are not both CONFIRMED. BUY status=" +
+         LTE_OperationStatusText(buy_leg_record.status) +
+         "; SELL status=" +
+         LTE_OperationStatusText(sell_leg_record.status) +
+         ". Manual broker reconciliation is required.";
+      error_message = plan.last_error;
+      return false;
+   }
+
    double tolerance = MathMax(1e-8, market.volume_step * 1e-6);
    bool buy_journal_execution_complete =
       (MathAbs(buy_leg_record.executed_volume - expected_buy_volume) <= tolerance);
