@@ -4271,9 +4271,9 @@ void OnTick()
          return;
       }
       int following_generation=cycle_generation+1;
-      // In-memory state switches before placement so order validation during
-      // the two-leg placement recognizes the next pair as the active generation.
-      // The durable checkpoint remains CYCLE_FINANCIAL_GATE until both legs exist.
+      // В памяти переключаемся на состояние следующей точки до размещения,
+      // чтобы проверка ордеров распознавала создаваемую пару как активное поколение.
+      // На диске checkpoint остаётся CYCLE_FINANCIAL_GATE до подтверждения обеих заявок.
       cycle_state=CYCLE_POINTS_WAITING;
       if(!CTN_EnsurePointPair(following_generation,latest_point,target_point))
       {
