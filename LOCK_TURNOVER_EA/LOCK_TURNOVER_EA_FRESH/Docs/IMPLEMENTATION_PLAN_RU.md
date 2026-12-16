@@ -33,7 +33,8 @@
 - [x] Docs/OBJECT_REGISTRY_STORAGE_DESIGN_RU.md: уточнены формат журнала, инварианты, критическая секция и сценарии проверки блокировки.
 - [x] LTEObjectRegistry.mqh: первая изолированная реализация append-only реестра, блокировки, checksum, sequence, идемпотентной регистрации и поиска.
 - [x] Docs/OBJECT_REGISTRY_STATIC_REVIEW_RU.md: зафиксированы результаты ручной проверки и незакрытые ограничения.
-- [ ] Довести и проверить LTEObjectRegistry.mqh: связность графа ID, MetaEditor-компиляция, межэкземплярная блокировка, частичные fills и crash recovery (первая версия создана; не подтверждена).
+- [x] LTEObjectRegistry.mqh: добавлены загрузка записей цикла и статическая проверка графа ORDER → DEAL → POSITION; результат incomplete отдельно маркируется.
+- [ ] Довести и проверить LTEObjectRegistry.mqh: MetaEditor-компиляция, межэкземплярная блокировка, частичные fills и crash recovery (исходник обновлён; проверки не подтверждены).
 - [ ] Перевести LTEInventory.mqh с comment-only фильтра на подтверждённый реестр идентификаторов (до компиляции и испытаний нового реестра не подключать).
 - [x] LTEStateMachine.mqh: таблица разрешённых переходов и защитный переход в LTE_RECOVERY.
 - [ ] Подключение identity/state machine к главному EA и проверка восстановления.
