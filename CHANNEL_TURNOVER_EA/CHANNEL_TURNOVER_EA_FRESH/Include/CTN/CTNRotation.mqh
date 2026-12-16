@@ -183,11 +183,21 @@ bool CTN_CloseIdentifierDetailed(CTrade &trade_context,const string symbol,
 
    if(!CTN_StoreCloseIntent(magic,symbol,position_id,generation,expected_volume))
    {
+      CTN_LogDiagnostic("CRITICAL","Rotation","CloseIdentifier","CLOSE_INTENT_STORE_FAILED",
+                        magic,symbol,CTN_GetCycleSequenceContext(),generation,0,position_id,
+                        StringFormat("ticket=%I64u expected_volume=%.8f",ticket,expected_volume));
       PrintFormat("RECOVERY: для POSITION_IDENTIFIER=%I64u уже есть/не удалось сохранить намерение закрытия; повторный запрос запрещён.",
                   position_id);
       return false;
    }
-   if(!SaveState()) return false;
+   if(!SaveState())
+   {
+      CTN_LogDiagnostic("CRITICAL","Rotation","CloseIdentifier","CHECKPOINT_SAVE_BEFORE_CLOSE_FAILED",
+                        magic,symbol,CTN_GetCycleSequenceContext(),generation,0,position_id,
+                        StringFormat("ticket=%I64u expected_volume=%.8f before_volume=%.8f",
+                                     ticket,expected_volume,before_volume));
+      return false;
+   }
 
    request_attempted=true;
    request_ok=trade_context.PositionClose(ticket);
@@ -205,6 +215,14 @@ bool CTN_CloseIdentifierDetailed(CTrade &trade_context,const string symbol,
 
    remaining_volume=PositionGetDouble(POSITION_VOLUME);
    if(remaining_volume<=tolerance) return false;
+   CTN_LogDiagnostic("CRITICAL","Rotation","CloseIdentifier","POSITION_CLOSE_NOT_CONFIRMED",
+                     magic,symbol,CTN_GetCycleSequenceContext(),generation,
+                     result_order,position_id,
+                     StringFormat("position_ticket=%I64u request_ok=%s request_attempted=%s request_id=%u deal=%I64u result_volume=%.8f before_volume=%.8f remaining_volume=%.8f",
+                                  remaining_ticket,(request_ok ? "true" : "false"),
+                                  (request_attempted ? "true" : "false"),request_id,
+                                  result_deal,result_volume,before_volume,remaining_volume),
+                     retcode,trade_context.ResultRetcodeDescription());
    PrintFormat("Закрытие POSITION_IDENTIFIER=%I64u требует сверки: request=%s retcode=%u order=%I64u deal=%I64u result_volume=%.8f before=%.8f remaining=%.8f. Автоповтор запрещён.",
                position_id,(request_ok ? "true" : "false"),retcode,
                result_order,result_deal,result_volume,before_volume,remaining_volume);
