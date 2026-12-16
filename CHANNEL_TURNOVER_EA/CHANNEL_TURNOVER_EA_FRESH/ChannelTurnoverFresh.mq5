@@ -2628,7 +2628,9 @@ bool CTN_ValidatePersistedStateFields()
          !MathIsValidNumber(previous_point) ||
          !MathIsValidNumber(latest_point) ||
          !MathIsValidNumber(target_point) ||
-         MathAbs(MathAbs(target_point-previous_point)-CTN_ChannelStepPrice())>price_tolerance)
+         MathAbs(latest_point-cycle_t1)>price_tolerance ||
+         MathAbs(target_point-cycle_t1)>price_tolerance ||
+         MathAbs(MathAbs(previous_point-cycle_t1)-CTN_ChannelStepPrice())>price_tolerance)
          return false;
    }
 
