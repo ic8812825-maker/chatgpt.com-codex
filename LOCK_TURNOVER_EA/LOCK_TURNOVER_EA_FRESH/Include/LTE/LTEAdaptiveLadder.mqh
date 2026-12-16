@@ -477,15 +477,18 @@ bool LTE_LadderSelectBoundedCandidate(const LTE_LadderPosition &positions[],
          candidate_vector[p]=candidate_close_volumes[candidate*position_count+p];
 
       LTE_LadderStageScore candidate_score;
+      selection.candidates_examined++;
+      // Отдельная комбинация может быть недопустима (например, оставляет
+      // остаток меньше минимального лота); это не должно останавливать
+      // проверку остальных комбинаций.
       if(!LTE_LadderScoreStageCandidate(positions,candidate_vector,
                                         position_count,state,
                                         volume_step,minimum_volume,
                                         flip_side,flip_volume,
                                         scenario_prices,scenario_count,
                                         candidate_score))
-         return false;
+         continue;
 
-      selection.candidates_examined++;
       if(!candidate_score.valid)
          continue;
 
