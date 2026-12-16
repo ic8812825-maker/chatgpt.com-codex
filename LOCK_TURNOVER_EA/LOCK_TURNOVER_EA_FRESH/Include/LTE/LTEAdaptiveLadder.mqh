@@ -606,4 +606,135 @@ bool LTE_LadderGenerateAndSelectStage(const LTE_LadderPosition &positions[],
                                             selected_score,selection);
 }
 
+
+ 
+// Совместный перебор частичных закрытий и объёма переворота.
+// flip_min_volume=0 включает вариант без переворота; следующий ненулевой
+// вариант начинается с minimum_volume. Иначе перебор начинается с
+// flip_min_volume. Все ненулевые объёмы кратны шагу брокера.
+// max_joint_candidates ограничивает произведение двух пространств поиска.
+bool LTE_LadderGenerateAndSelectJointStage(const LTE_LadderPosition &positions[],
+                                           const int position_count,
+                                           const LTE_LadderState &state,
+                                           const int max_joint_candidates,
+                                           const double volume_step,
+                                           const double minimum_volume,
+                                           const ENUM_POSITION_TYPE flip_side,
+                                           const double flip_min_volume,
+                                           const double flip_max_volume,
+                                           const double &scenario_prices[],
+                                           const int scenario_count,
+                                           double &selected_close_volumes[],
+                                           double &selected_flip_volume,
+                                           LTE_LadderStageScore &selected_score,
+                                           LTE_LadderSelection &selection)
+{
+   ZeroMemory(selection);
+   ZeroMemory(selected_score);
+   selected_flip_volume=0.0;
+   if(position_count<=0 || ArraySize(positions)<position_count ||
+      max_joint_candidates<=0 || !LTE_LadderFinite(volume_step) ||
+      !LTE_LadderFinite(minimum_volume) || !LTE_LadderFinite(flip_min_volume) ||
+      !LTE_LadderFinite(flip_max_volume) || volume_step<=0.0 ||
+      minimum_volume<=0.0 || flip_min_volume<0.0 ||
+      flip_max_volume<flip_min_volume || scenario_count<=0 ||
+      ArraySize(scenario_prices)<scenario_count ||
+      (flip_max_volume>0.0 &&
+       flip_side!=POSITION_TYPE_BUY && flip_side!=POSITION_TYPE_SELL))
+      return false;
+
+   if(flip_min_volume>0.0 &&
+      !LTE_LadderVolumeOnStep(flip_min_volume,volume_step,minimum_volume))
+      return false;
+   if(flip_max_volume>0.0 &&
+      !LTE_LadderVolumeOnStep(flip_max_volume,volume_step,minimum_volume))
+      return false;
+
+   int close_combinations=1;
+   for(int p=0;p<position_count;p++)
+   {
+      if(!LTE_LadderFinite(positions[p].volume) || positions[p].volume<=0.0 ||
+         !LTE_LadderVolumeOnStep(positions[p].volume,volume_step,minimum_volume))
+         return false;
+      double raw_steps=positions[p].volume/volume_step;
+      if(raw_steps>(double)2147483000)
+         return false;
+      int full_steps=(int)MathRound(raw_steps);
+      if(MathAbs(raw_steps-(double)full_steps)>1e-7 || full_steps<1)
+         return false;
+      int choices=full_steps+1;
+      if(choices>max_joint_candidates/close_combinations)
+         return false;
+      close_combinations*=choices;
+   }
+
+   int flip_count=0;
+   if(flip_min_volume==0.0)
+   {
+      flip_count=1;
+      if(flip_max_volume>0.0)
+      {
+         if(flip_max_volume+1e-9<minimum_volume)
+            return false;
+         double raw=(flip_max_volume-minimum_volume)/volume_step;
+         int nonzero_count=(int)MathFloor(raw+1e-7)+1;
+         if(nonzero_count<=0 || nonzero_count>2147483000-flip_count)
+            return false;
+         flip_count+=nonzero_count;
+      }
+   }
+   else
+   {
+      double raw=(flip_max_volume-flip_min_volume)/volume_step;
+      if(raw< -1e-7 || raw>(double)2147483000)
+         return false;
+      flip_count=(int)MathFloor(raw+1e-7)+1;
+   }
+   if(flip_count<=0 || close_combinations>max_joint_candidates/flip_count)
+      return false;
+
+   for(int f=0;f<flip_count;f++)
+   {
+      double flip_volume=0.0;
+      if(flip_min_volume==0.0)
+      {
+         if(f>0)
+            flip_volume=minimum_volume+(double)(f-1)*volume_step;
+      }
+      else
+         flip_volume=flip_min_volume+(double)f*volume_step;
+
+      double candidate_close[];
+      LTE_LadderStageScore candidate_score;
+      LTE_LadderSelection candidate_selection;
+      bool found=LTE_LadderGenerateAndSelectStage(positions,position_count,state,
+                                                   close_combinations,volume_step,
+                                                   minimum_volume,flip_side,
+                                                   flip_volume,scenario_prices,
+                                                   scenario_count,candidate_close,
+                                                   candidate_score,candidate_selection);
+      if(!found || !candidate_selection.valid)
+         continue;
+      selection.candidates_examined+=candidate_selection.candidates_examined;
+      selection.feasible_candidates+=candidate_selection.feasible_candidates;
+      bool better=(!selection.valid ||
+                   candidate_score.worst_case_equity>selection.best_worst_case_equity+1e-8 ||
+                   (MathAbs(candidate_score.worst_case_equity-selection.best_worst_case_equity)<=1e-8 &&
+                    candidate_score.best_case_equity>selection.best_case_equity+1e-8));
+      if(!better)
+         continue;
+      if(ArrayResize(selected_close_volumes,position_count)!=position_count)
+         return false;
+      for(int p=0;p<position_count;p++)
+         selected_close_volumes[p]=candidate_close[p];
+      selected_flip_volume=flip_volume;
+      selected_score=candidate_score;
+      selection.best_candidate_index=candidate_selection.best_candidate_index;
+      selection.best_worst_case_equity=candidate_score.worst_case_equity;
+      selection.best_case_equity=candidate_score.best_case_equity;
+      selection.valid=true;
+   }
+   return selection.valid;
+}
+
 #endif // __LTE_ADAPTIVE_LADDER_MQH__
