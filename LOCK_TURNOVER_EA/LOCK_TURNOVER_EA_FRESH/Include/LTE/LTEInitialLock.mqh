@@ -243,7 +243,10 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
    observed_buy_positions = 0;
    observed_sell_positions = 0;
 
-   if(!identity.valid || expected_buy_volume <= 0.0 ||
+   if(!identity.valid ||
+      !MathIsValidNumber(expected_buy_volume) ||
+      !MathIsValidNumber(expected_sell_volume) ||
+      expected_buy_volume <= 0.0 ||
       expected_sell_volume <= 0.0)
    {
       error_message = "Registry reconciliation requires valid identity and expected volumes.";
@@ -282,16 +285,35 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
    }
 
    if(!buy_leg_found || !sell_leg_found ||
+      buy_leg_record.operation_id != "IL_" + identity.cycle_id + "_BUY" ||
+      sell_leg_record.operation_id != "IL_" + identity.cycle_id + "_SELL" ||
+      buy_leg_record.operation_type != "INITIAL_LOCK_BUY" ||
+      sell_leg_record.operation_type != "INITIAL_LOCK_SELL" ||
       buy_leg_record.order_ticket == 0 || sell_leg_record.order_ticket == 0 ||
       buy_leg_record.order_ticket == sell_leg_record.order_ticket)
    {
       plan.status = LTE_INITIAL_LOCK_RECOVERY;
-      plan.last_error = "Both distinct broker order tickets must be bound to the initial-lock journal legs.";
+      plan.last_error = "Both distinct broker order tickets must be bound to correctly typed BUY/SELL initial-lock journal legs.";
       error_message = plan.last_error;
       return false;
    }
 
    double request_tolerance = 0.00000001;
+   if(!MathIsValidNumber(buy_leg_record.requested_volume) ||
+      !MathIsValidNumber(sell_leg_record.requested_volume) ||
+      !MathIsValidNumber(buy_leg_record.executed_volume) ||
+      !MathIsValidNumber(sell_leg_record.executed_volume) ||
+      buy_leg_record.requested_volume <= 0.0 ||
+      sell_leg_record.requested_volume <= 0.0 ||
+      buy_leg_record.executed_volume < 0.0 ||
+      sell_leg_record.executed_volume < 0.0)
+   {
+      plan.status = LTE_INITIAL_LOCK_RECOVERY;
+      plan.last_error = "Initial-lock journal contains non-finite or non-positive request/execution volumes.";
+      error_message = plan.last_error;
+      return false;
+   }
+
    if(MathAbs(buy_leg_record.requested_volume - expected_buy_volume) > request_tolerance ||
       MathAbs(sell_leg_record.requested_volume - expected_sell_volume) > request_tolerance)
    {
@@ -301,13 +323,11 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
       return false;
    }
 
-   if(buy_leg_record.executed_volume < 0.0 ||
-      sell_leg_record.executed_volume < 0.0 ||
-      buy_leg_record.executed_volume > buy_leg_record.requested_volume + request_tolerance ||
+   if(buy_leg_record.executed_volume > buy_leg_record.requested_volume + request_tolerance ||
       sell_leg_record.executed_volume > sell_leg_record.requested_volume + request_tolerance)
    {
       plan.status = LTE_INITIAL_LOCK_RECOVERY;
-      plan.last_error = "Journaled cumulative execution is outside the immutable initial-lock request volumes.";
+      plan.last_error = "Journaled cumulative execution exceeds the immutable initial-lock request volumes.";
       error_message = plan.last_error;
       return false;
    }
@@ -357,7 +377,8 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
          continue;
 
       bool registered = false;
-      bool linked_to_initial_lock = false;
+      bool linked_to_buy_order = false;
+      bool linked_to_sell_order = false;
       for(int j = 0; j < entry_count; j++)
       {
          if(entries[j].object_type == LTE_OBJECT_POSITION &&
@@ -367,20 +388,29 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
             entries[j].magic == identity.magic)
             registered = true;
 
-         // Cycle ownership alone is not enough: only count positions whose
-         // DEAL_POSITION_ID is reached from one of the two exact initial-lock
-         // order tickets persisted in the operation journal.
-         if(entries[j].object_type == LTE_OBJECT_DEAL &&
-            entries[j].related_position_id == position_identifier &&
-            ((buy_leg_record.order_ticket != 0 &&
-              entries[j].related_order_id == buy_leg_record.order_ticket) ||
-             (sell_leg_record.order_ticket != 0 &&
-              entries[j].related_order_id == sell_leg_record.order_ticket)))
-            linked_to_initial_lock = true;
+         // Keep the two opening legs separate all the way through the
+         // DEAL_ORDER -> DEAL_POSITION_ID relationship. A position linked
+         // to both initial orders is an ownership/direction conflict.
+         if(entries[j].object_type != LTE_OBJECT_DEAL ||
+            entries[j].related_position_id != position_identifier)
+            continue;
+
+         if(entries[j].related_order_id == buy_leg_record.order_ticket)
+            linked_to_buy_order = true;
+         if(entries[j].related_order_id == sell_leg_record.order_ticket)
+            linked_to_sell_order = true;
       }
 
-      if(!registered || !linked_to_initial_lock)
+      if(!registered || (!linked_to_buy_order && !linked_to_sell_order))
          continue;
+
+      if(linked_to_buy_order && linked_to_sell_order)
+      {
+         plan.status = LTE_INITIAL_LOCK_RECOVERY;
+         plan.last_error = "One position identifier is linked to both initial-lock order tickets.";
+         error_message = plan.last_error;
+         return false;
+      }
 
       if(PositionGetString(POSITION_SYMBOL) != identity.symbol ||
          (ulong)PositionGetInteger(POSITION_MAGIC) != identity.magic)
@@ -397,30 +427,50 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
 
       ENUM_POSITION_TYPE type =
          (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
-      if(type == POSITION_TYPE_BUY)
+      if(linked_to_buy_order)
       {
+         if(type != POSITION_TYPE_BUY)
+         {
+            plan.status = LTE_INITIAL_LOCK_RECOVERY;
+            plan.last_error = "BUY initial-lock order resolves to a non-BUY open position.";
+            error_message = plan.last_error;
+            return false;
+         }
          observed_buy_volume += volume;
          observed_buy_positions++;
       }
-      else if(type == POSITION_TYPE_SELL)
+      else if(linked_to_sell_order)
       {
+         if(type != POSITION_TYPE_SELL)
+         {
+            plan.status = LTE_INITIAL_LOCK_RECOVERY;
+            plan.last_error = "SELL initial-lock order resolves to a non-SELL open position.";
+            error_message = plan.last_error;
+            return false;
+         }
          observed_sell_volume += volume;
          observed_sell_positions++;
       }
       else
       {
          plan.status = LTE_INITIAL_LOCK_RECOVERY;
-         plan.last_error = "Registered position has an unsupported position type.";
+         plan.last_error = "Initial-lock position has no unambiguous BUY/SELL order binding.";
          error_message = plan.last_error;
          return false;
       }
    }
 
    double tolerance = MathMax(1e-8, market.volume_step * 1e-6);
+   bool buy_journal_execution_complete =
+      (MathAbs(buy_leg_record.executed_volume - expected_buy_volume) <= tolerance);
+   bool sell_journal_execution_complete =
+      (MathAbs(sell_leg_record.executed_volume - expected_sell_volume) <= tolerance);
    bool buy_complete =
-      (MathAbs(observed_buy_volume - expected_buy_volume) <= tolerance);
+      (MathAbs(observed_buy_volume - expected_buy_volume) <= tolerance &&
+       buy_journal_execution_complete);
    bool sell_complete =
-      (MathAbs(observed_sell_volume - expected_sell_volume) <= tolerance);
+      (MathAbs(observed_sell_volume - expected_sell_volume) <= tolerance &&
+       sell_journal_execution_complete);
    bool buy_present = (observed_buy_volume > tolerance);
    bool sell_present = (observed_sell_volume > tolerance);
 
@@ -445,6 +495,10 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
       "Registry reconciliation incomplete: BUY=" +
       DoubleToString(observed_buy_volume, 8) +
       ", SELL=" + DoubleToString(observed_sell_volume, 8) +
+      "; journal BUY fills=" + DoubleToString(buy_leg_record.executed_volume, 8) +
+      "/" + DoubleToString(buy_leg_record.requested_volume, 8) +
+      "; journal SELL fills=" + DoubleToString(sell_leg_record.executed_volume, 8) +
+      "/" + DoubleToString(sell_leg_record.requested_volume, 8) +
       ". No automatic duplicate order is permitted.";
    error_message = plan.last_error;
    return false;
