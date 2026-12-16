@@ -2,7 +2,6 @@
 #define CTN_IDENTITY_MQH
 
 #include "CTNInventory.mqh"
-#include <stdlib.mqh>
 
 // Устойчивые идентификаторы T3–Tn. Счётчик хранится как целое <= 2^53-1,
 // поэтому его значение точно представимо в double. Ticket хранится десятичной
@@ -49,7 +48,7 @@ bool CTN_IdentityWriteValue(const string key,const double value)
       if(get_error!=0)
       {
          PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=READ_EXISTING_FAILED key='%s' key_length=%d stored=%.16f expected=%.16f terminal_error=%d terminal_description='%s'",
-                     key,key_length,stored,value,get_error,ErrorDescription(get_error));
+                     key,key_length,stored,value,get_error,CTN_ErrorDescription(get_error));
          return false;
       }
       if(stored!=value)
@@ -62,7 +61,7 @@ bool CTN_IdentityWriteValue(const string key,const double value)
    }
    if(check_error!=0)
       PrintFormat("IDENTITY STORAGE WARN stage=WriteValue reason=CHECK_KEY_RETURNED_ERROR key='%s' terminal_error=%d terminal_description='%s'",
-                  key,check_error,ErrorDescription(check_error));
+                  key,check_error,CTN_ErrorDescription(check_error));
 
    ResetLastError();
    datetime modified=GlobalVariableSet(key,value);
@@ -70,7 +69,7 @@ bool CTN_IdentityWriteValue(const string key,const double value)
    if(modified==0)
    {
       PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=GLOBAL_VARIABLE_SET_FAILED key='%s' key_length=%d value=%.16f set_result=%I64d terminal_error=%d terminal_description='%s' variables_total=%d",
-                  key,key_length,value,(long)modified,set_error,ErrorDescription(set_error),GlobalVariablesTotal());
+                  key,key_length,value,(long)modified,set_error,CTN_ErrorDescription(set_error),GlobalVariablesTotal());
       return false;
    }
 
@@ -80,8 +79,8 @@ bool CTN_IdentityWriteValue(const string key,const double value)
    if(!confirmed)
    {
       PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=VERIFY_KEY_MISSING key='%s' key_length=%d expected=%.16f set_result=%I64d terminal_error=%d terminal_description='%s' verify_error=%d verify_description='%s'",
-                  key,key_length,value,(long)modified,set_error,ErrorDescription(set_error),
-                  verify_check_error,ErrorDescription(verify_check_error));
+                  key,key_length,value,(long)modified,set_error,CTN_ErrorDescription(set_error),
+                  verify_check_error,CTN_ErrorDescription(verify_check_error));
       return false;
    }
    ResetLastError();
@@ -90,7 +89,7 @@ bool CTN_IdentityWriteValue(const string key,const double value)
    if(verify_get_error!=0 || actual!=value)
    {
       PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=VERIFY_VALUE_MISMATCH key='%s' key_length=%d actual=%.16f expected=%.16f get_error=%d get_description='%s'",
-                  key,key_length,actual,value,verify_get_error,ErrorDescription(verify_get_error));
+                  key,key_length,actual,value,verify_get_error,CTN_ErrorDescription(verify_get_error));
       return false;
    }
    return true;
