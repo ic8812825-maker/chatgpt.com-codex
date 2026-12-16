@@ -101,9 +101,25 @@ string LTE_OperationJournalAccountScope(const LTE_CycleIdentity &identity)
 
    uint hash_a = 2166136261;
    uint hash_b = 5381;
+
+   // Hash server and symbol into the same scope so a repeated Cycle ID/Magic
+   // on another instrument cannot reuse this journal either.
    for(int i = 0; i < StringLen(account_server); i++)
    {
       uint ch = (uint)StringGetCharacter(account_server, i);
+      hash_a ^= ch;
+      hash_a *= 16777619;
+      hash_b = ((hash_b << 5) + hash_b) ^ ch;
+   }
+
+   // A reserved separator distinguishes server text from symbol text.
+   hash_a ^= 65535;
+   hash_a *= 16777619;
+   hash_b = ((hash_b << 5) + hash_b) ^ 65535;
+
+   for(int i = 0; i < StringLen(identity.symbol); i++)
+   {
+      uint ch = (uint)StringGetCharacter(identity.symbol, i);
       hash_a ^= ch;
       hash_a *= 16777619;
       hash_b = ((hash_b << 5) + hash_b) ^ ch;
@@ -118,7 +134,7 @@ string LTE_OperationJournalIdentityToken(const LTE_CycleIdentity &identity)
    string scope = LTE_OperationJournalAccountScope(identity);
    if(scope == "")
       return "";
-   return identity.cycle_id + "_" + scope;
+   return identity.cycle_id + "_" + scope + "_" + (string)identity.magic;
 }
 
 // Name used by releases before account-scoped journals. It is read only as a
