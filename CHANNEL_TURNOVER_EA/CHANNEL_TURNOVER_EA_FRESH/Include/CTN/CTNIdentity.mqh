@@ -849,10 +849,11 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
          if(!GlobalVariableCheck(key) || GlobalVariableGet(key)!=values[i])
             return false;
       }
-      // Старую запись можно дополнить только если соответствующая операция
-      // уже существовала и была проверена по полным Magic/Symbol/Tag.
-      if(!operation_record_preexisting)
-         return false;
+      // Тестер может сохранить reverse mapping между прогонами, тогда как
+      // запись операции восстанавливается заново. Если все поля mapping
+      // совпали с текущими scope/sequence/generation/leg, а ticket операции
+      // выше также совпал, это идемпотентное повторение, а не конфликт.
+      // Любое несовпадение по-прежнему отклоняется.
    }
    else
    {
