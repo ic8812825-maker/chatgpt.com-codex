@@ -305,4 +305,118 @@ bool LTE_LadderSolveFlipVolume(const LTE_LadderPosition &positions[],
    return LTE_LadderFinite(flip_volume) && flip_volume>=0.0;
 }
 
+
+
+struct LTE_LadderStageScore
+{
+   double worst_case_equity;
+   double best_case_equity;
+   double worst_case_floating;
+   double max_scenario_loss;
+   int    scenarios_evaluated;
+   bool   profitable_lots_condition;
+   bool   positive_cash_condition;
+   bool   valid;
+};
+
+// Проверяет, что объём кратен шагу брокера и не является ненулевым
+// объёмом меньше минимального. Допуск нужен только для ошибок double.
+bool LTE_LadderVolumeOnStep(const double volume,
+                            const double volume_step,
+                            const double minimum_volume)
+{
+   if(!LTE_LadderFinite(volume) || !LTE_LadderFinite(volume_step) ||
+      !LTE_LadderFinite(minimum_volume) || volume<0.0 ||
+      volume_step<=0.0 || minimum_volume<=0.0)
+      return false;
+   if(volume<=1e-10)
+      return true;
+   if(volume+1e-9<minimum_volume)
+      return false;
+
+   double steps=volume/volume_step;
+   return MathAbs(steps-MathRound(steps))<=1e-7;
+}
+
+// Оценивает один кандидат следующего этапа на заданном наборе цен.
+// Кандидат считается допустимым только если одновременно:
+// 1) закрываемый прибыльный объём больше закрываемого убыточного;
+// 2) реализованный денежный результат после оценочных расходов положителен;
+// 3) каждый объём закрытия соответствует шагу/минимуму брокера;
+// 4) корзина корректно пересчитана и рассчитана на всех сценарных ценах.
+// Функция ничего не исполняет и не выбирает параметры риска за пользователя.
+bool LTE_LadderScoreStageCandidate(const LTE_LadderPosition &positions[],
+                                   const double &close_volumes[],
+                                   const int count,
+                                   const LTE_LadderState &state,
+                                   const double volume_step,
+                                   const double minimum_volume,
+                                   const ENUM_POSITION_TYPE flip_side,
+                                   const double flip_volume,
+                                   const double &scenario_prices[],
+                                   const int scenario_count,
+                                   LTE_LadderStageScore &score)
+{
+   ZeroMemory(score);
+   if(count<=0 || ArraySize(positions)<count ||
+      ArraySize(close_volumes)<count ||
+      scenario_count<=0 || ArraySize(scenario_prices)<scenario_count ||
+      !LTE_LadderVolumeOnStep(flip_volume,volume_step,minimum_volume))
+      return false;
+
+   for(int i=0;i<count;i++)
+   {
+      if(!LTE_LadderVolumeOnStep(close_volumes[i],volume_step,minimum_volume) ||
+         close_volumes[i]>positions[i].volume+1e-8)
+         return false;
+   }
+
+   LTE_LadderClosePlan close_plan;
+   if(!LTE_LadderEvaluateClosePlan(positions,close_volumes,count,state,close_plan))
+      return false;
+
+   score.profitable_lots_condition=close_plan.profitable_lots_exceed_losing_lots;
+   score.positive_cash_condition=close_plan.positive_realized_net;
+   if(!score.profitable_lots_condition || !score.positive_cash_condition)
+      return true; // Корректный, но недопустимый кандидат.
+
+   LTE_LadderPosition next_positions[];
+   int next_count=0;
+   LTE_LadderState next_state;
+   if(!LTE_LadderApplyStage(positions,close_volumes,count,state,
+                            flip_side,flip_volume,
+                            next_positions,next_count,next_state))
+      return false;
+
+   score.worst_case_equity=DBL_MAX;
+   score.best_case_equity=-DBL_MAX;
+   score.worst_case_floating=DBL_MAX;
+   score.max_scenario_loss=0.0;
+
+   for(int s=0;s<scenario_count;s++)
+   {
+      if(!LTE_LadderFinite(scenario_prices[s]))
+         return false;
+
+      LTE_LadderMetrics metrics;
+      if(!LTE_LadderEvaluate(next_positions,next_count,next_state,
+                             scenario_prices[s],metrics))
+         return false;
+
+      if(metrics.equity_result<score.worst_case_equity)
+         score.worst_case_equity=metrics.equity_result;
+      if(metrics.equity_result>score.best_case_equity)
+         score.best_case_equity=metrics.equity_result;
+      if(metrics.floating_net<score.worst_case_floating)
+         score.worst_case_floating=metrics.floating_net;
+      if(metrics.equity_result<0.0 &&
+         MathAbs(metrics.equity_result)>score.max_scenario_loss)
+         score.max_scenario_loss=MathAbs(metrics.equity_result);
+   }
+
+   score.scenarios_evaluated=scenario_count;
+   score.valid=true;
+   return true;
+}
+
 #endif // __LTE_ADAPTIVE_LADDER_MQH__
