@@ -28,7 +28,9 @@
 - [x] LTEMarket.mqh: проверка разрешённого направления по trade mode символа.
 - [ ] Проверка hedging account в составе общей preflight-проверки.
 - [ ] Проверка tick size/value, margin, spread с утверждёнными лимитами.
-- [ ] Изоляция Symbol + Magic + Cycle ID.
+- [x] LTEIdentity.mqh: контейнер идентичности Symbol + Magic + Cycle ID и проверка комментария объекта.
+- [x] LTEStateMachine.mqh: таблица разрешённых переходов и защитный переход в LTE_RECOVERY.
+- [ ] Подключение identity/state machine к главному EA и проверка восстановления.
 - [ ] Инвентаризация positions/orders/deals.
 - [ ] Журнал PREPARED/SENT/CONFIRMED.
 - [ ] Checkpoint и безопасное восстановление.
