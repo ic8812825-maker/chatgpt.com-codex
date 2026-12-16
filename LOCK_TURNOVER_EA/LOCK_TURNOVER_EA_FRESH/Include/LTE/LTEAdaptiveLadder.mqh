@@ -117,6 +117,15 @@ bool LTE_LadderEvaluate(const LTE_LadderPosition &positions[],
       else
          metrics.sell_volume+=positions[i].volume;
 
+      double move_points=(scenario_price-positions[i].entry_price)/state.point_size;
+      bool is_profit=(positions[i].side==POSITION_TYPE_BUY ? move_points>=0.0 : move_points<=0.0);
+      double sensitivity=0.0;
+      if(positions[i].side==POSITION_TYPE_BUY)
+         sensitivity=(is_profit ? state.buy_money_per_point_profit : state.buy_money_per_point_loss);
+      else
+         sensitivity=(is_profit ? -state.sell_money_per_point_profit : -state.sell_money_per_point_loss);
+      metrics.net_directional_sensitivity+=positions[i].volume*sensitivity;
+
       if(result>0.0)
       {
          metrics.profitable_volume+=positions[i].volume;
@@ -131,9 +140,6 @@ bool LTE_LadderEvaluate(const LTE_LadderPosition &positions[],
 
    metrics.net_buy_volume=metrics.buy_volume-metrics.sell_volume;
    metrics.equity_result=state.realized_net+metrics.floating_net;
-   metrics.net_directional_sensitivity=
-      metrics.buy_volume*(state.buy_money_per_point_profit+state.buy_money_per_point_loss)*0.5-
-      metrics.sell_volume*(state.sell_money_per_point_profit+state.sell_money_per_point_loss)*0.5;
    return true;
 }
 
