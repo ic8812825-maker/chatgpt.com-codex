@@ -390,6 +390,7 @@ bool LTE_ObjectRegistrySameOwner(const LTE_ObjectRegistryEntry &a,
 // unresolved; a caller must not leave RECOVERY while either count is non-zero.
 bool LTE_ObjectRegistryValidateGraph(const LTE_ObjectRegistryEntry &entries[],
                                      const int entry_count,
+                                     const LTE_CycleIdentity &requested_identity,
                                      int &unresolved_order_links,
                                      int &unresolved_position_links,
                                      string &error_message)
@@ -418,7 +419,11 @@ bool LTE_ObjectRegistryValidateGraph(const LTE_ObjectRegistryEntry &entries[],
          order_found = true;
          break;
       }
-      if(!order_found)
+      bool belongs_to_requested_cycle =
+         entries[i].cycle_id == requested_identity.cycle_id &&
+         entries[i].symbol == requested_identity.symbol &&
+         entries[i].magic == requested_identity.magic;
+      if(!order_found && belongs_to_requested_cycle)
          unresolved_order_links++;
 
       if(entries[i].related_position_id == 0)
@@ -439,7 +444,7 @@ bool LTE_ObjectRegistryValidateGraph(const LTE_ObjectRegistryEntry &entries[],
          position_found = true;
          break;
       }
-      if(!position_found)
+      if(!position_found && belongs_to_requested_cycle)
          unresolved_position_links++;
    }
    return true;
@@ -483,7 +488,7 @@ bool LTE_ObjectRegistryLoadCycle(const LTE_CycleIdentity &identity,
       return false;
    }
 
-   if(!LTE_ObjectRegistryValidateGraph(all_entries, all_count,
+   if(!LTE_ObjectRegistryValidateGraph(all_entries, all_count, identity,
                                        unresolved_order_links,
                                        unresolved_position_links,
                                        error_message))
