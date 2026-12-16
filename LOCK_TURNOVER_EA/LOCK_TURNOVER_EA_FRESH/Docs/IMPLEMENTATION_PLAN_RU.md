@@ -36,9 +36,11 @@
 - [x] Docs/OBJECT_REGISTRY_STATIC_REVIEW_RU.md: зафиксированы результаты ручной проверки и незакрытые ограничения.
 - [x] Docs/OBJECT_REGISTRY_TEST_MATRIX_RU.md: подготовлена матрица структурных, графовых, idempotency, partial-fill, lock и crash-recovery испытаний (это план, не отчёт о прохождении).
 - [x] Scripts/LTEObjectRegistryPureTests.mq5: безопасный in-memory скрипт скомпилирован локально без ошибок/предупреждений и выполнен пользователем; подтверждено 16 PASS / 0 FAIL (IDN/SUM/VAL/GRA subset).
-- [ ] Выполнить REG-001…REG-013 и ID-001…ID-007 из матрицы на изолированном тестовом файловом контуре; in-memory PASS не покрывает эти сценарии.
+- [x] Scripts/LTEObjectRegistryFileTests.mq5: создан отдельный FILE_COMMON harness с уникальным LTE_TEST_ONLY_ namespace; использует production serializer/parser/checksum/entry validation/graph validation и не открывает production paths.
+- [ ] Скомпилировать и выполнить LTEObjectRegistryFileTests.mq5; подтвердить IO-001…IO-007 и LCK-001…LCK-002 по журналу терминала.
+- [ ] Выполнить REG-001…REG-013 и ID-001…ID-007 из матрицы; текущий harness не покрывает Register wrapper/idempotency полностью.
 - [ ] Выполнить GRA-001…GRA-012 с проверкой реальных broker IDs и partial fills.
-- [ ] Выполнить LCK-001…LCK-008 на двух EA/двух терминалах и при аварийном завершении.
+- [ ] Выполнить LCK-001…LCK-008 на двух EA/двух терминалах и при аварийном завершении; текущий harness проверяет только повторный FileOpen в одном процессе и повторное открытие после release.
 - [ ] Довести и проверить LTEObjectRegistry.mqh: отдельная компиляция полного файлового harness, разрешение всех ссылок, межэкземплярная блокировка и crash recovery (in-memory subset подтверждён; file I/O и lock ещё не проверены).
 - [ ] Перевести LTEInventory.mqh с comment-only фильтра на подтверждённый реестр идентификаторов (до компиляции и испытаний нового реестра не подключать).
 - [x] LTEStateMachine.mqh: таблица разрешённых переходов и защитный переход в LTE_RECOVERY.
