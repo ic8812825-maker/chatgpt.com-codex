@@ -113,18 +113,34 @@ bool LTE_InitialLockAppendLegStatus(const LTE_CycleIdentity &identity,
       return false;
    }
 
+   LTE_OperationRecord previous_record;
+   if(!LTE_GetLastOperationRecord(identity,
+                                  LTE_InitialLockOperationId(identity, buy_leg),
+                                  found, previous_record, error_message))
+      return false;
+   if(!found)
+   {
+      error_message = "Initial-lock operation record disappeared during status update.";
+      return false;
+   }
+
    LTE_OperationRecord record;
-   record.operation_id = LTE_InitialLockOperationId(identity, buy_leg);
-   record.operation_type = buy_leg ? "INITIAL_LOCK_BUY" : "INITIAL_LOCK_SELL";
+   record.operation_id = previous_record.operation_id;
+   record.operation_type = previous_record.operation_type;
    record.status = next_status;
-   record.requested_volume = 0.0;
-   record.requested_price = 0.0;
-   record.request_id = request_id;
-   record.order_ticket = order_ticket;
-   record.deal_ticket = deal_ticket;
-   record.executed_volume = executed_volume;
-   record.executed_price = executed_price;
-   record.server_retcode = server_retcode;
+   // Preserve the original PREPARED request parameters in every later row.
+   record.requested_volume = previous_record.requested_volume;
+   record.requested_price = previous_record.requested_price;
+   // Zero means "not supplied by this event"; retain the last known broker ID.
+   record.request_id = (request_id != 0 ? request_id : previous_record.request_id);
+   record.order_ticket = (order_ticket != 0 ? order_ticket : previous_record.order_ticket);
+   record.deal_ticket = (deal_ticket != 0 ? deal_ticket : previous_record.deal_ticket);
+   record.executed_volume = (executed_volume > 0.0 ?
+                             executed_volume : previous_record.executed_volume);
+   record.executed_price = (executed_price > 0.0 ?
+                            executed_price : previous_record.executed_price);
+   record.server_retcode = (server_retcode != 0 ?
+                            server_retcode : previous_record.server_retcode);
    record.event_time = (long)TimeCurrent();
 
    return LTE_AppendOperationRecord(identity, record,
