@@ -737,4 +737,142 @@ bool LTE_LadderGenerateAndSelectJointStage(const LTE_LadderPosition &positions[]
    return selection.valid;
 }
 
+
+
+// Последовательно строит несколько виртуальных этапов.
+// stage_trigger_prices задаёт фактическую цену принятия решения каждого этапа.
+// Для каждого этапа передаётся собственный набор абсолютных сценарных цен:
+// scenario_prices_by_stage[stage * scenario_count + scenario].
+// Выход stage_close_volumes хранит векторы закрытия подряд; offsets указывает
+// начало каждого вектора, а stage_position_counts — его длину.
+// Функция не отправляет торговые запросы и не изменяет реальные позиции.
+bool LTE_LadderRunAdaptiveSequence(const LTE_LadderPosition &initial_positions[],
+                                   const int initial_position_count,
+                                   const LTE_LadderState &initial_state,
+                                   const int stage_count,
+                                   const int max_joint_candidates_per_stage,
+                                   const double volume_step,
+                                   const double minimum_volume,
+                                   const double &stage_trigger_prices[],
+                                   const ENUM_POSITION_TYPE &stage_flip_sides[],
+                                   const double &stage_flip_min_volumes[],
+                                   const double &stage_flip_max_volumes[],
+                                   const double &scenario_prices_by_stage[],
+                                   const int scenario_count,
+                                   double &stage_close_volumes[],
+                                   int &stage_close_offsets[],
+                                   int &stage_position_counts[],
+                                   double &stage_flip_volumes[],
+                                   LTE_LadderStageScore &stage_scores[],
+                                   LTE_LadderSelection &stage_selections[],
+                                   LTE_LadderPosition &final_positions[],
+                                   int &final_position_count,
+                                   LTE_LadderState &final_state)
+{
+   final_position_count=0;
+   final_state=initial_state;
+   ArrayResize(stage_close_volumes,0);
+   ArrayResize(stage_close_offsets,0);
+   ArrayResize(stage_position_counts,0);
+   ArrayResize(stage_flip_volumes,0);
+   ArrayResize(stage_scores,0);
+   ArrayResize(stage_selections,0);
+   ArrayResize(final_positions,0);
+
+   if(initial_position_count<=0 || ArraySize(initial_positions)<initial_position_count ||
+      stage_count<=0 || max_joint_candidates_per_stage<=0 ||
+      scenario_count<=0 ||
+      ArraySize(stage_trigger_prices)<stage_count ||
+      ArraySize(stage_flip_sides)<stage_count ||
+      ArraySize(stage_flip_min_volumes)<stage_count ||
+      ArraySize(stage_flip_max_volumes)<stage_count ||
+      ArraySize(scenario_prices_by_stage)<stage_count*scenario_count)
+      return false;
+
+   LTE_LadderPosition working_positions[];
+   if(ArrayResize(working_positions,initial_position_count)!=initial_position_count)
+      return false;
+   for(int p=0;p<initial_position_count;p++)
+      working_positions[p]=initial_positions[p];
+   int working_count=initial_position_count;
+   LTE_LadderState working_state=initial_state;
+
+   if(ArrayResize(stage_close_offsets,stage_count+1)!=stage_count+1 ||
+      ArrayResize(stage_position_counts,stage_count)!=stage_count ||
+      ArrayResize(stage_flip_volumes,stage_count)!=stage_count ||
+      ArrayResize(stage_scores,stage_count)!=stage_count ||
+      ArrayResize(stage_selections,stage_count)!=stage_count)
+      return false;
+   stage_close_offsets[0]=0;
+
+   for(int stage=0;stage<stage_count;stage++)
+   {
+      if(!LTE_LadderFinite(stage_trigger_prices[stage]) ||
+         !LTE_LadderFinite(stage_flip_min_volumes[stage]) ||
+         !LTE_LadderFinite(stage_flip_max_volumes[stage]))
+         return false;
+
+      working_state.current_price=stage_trigger_prices[stage];
+      double stage_scenarios[];
+      if(ArrayResize(stage_scenarios,scenario_count)!=scenario_count)
+         return false;
+      for(int s=0;s<scenario_count;s++)
+         stage_scenarios[s]=scenario_prices_by_stage[stage*scenario_count+s];
+
+      double selected_close[];
+      double selected_flip=0.0;
+      LTE_LadderStageScore selected_score;
+      LTE_LadderSelection selected_selection;
+      if(!LTE_LadderGenerateAndSelectJointStage(working_positions,working_count,
+                                                working_state,
+                                                max_joint_candidates_per_stage,
+                                                volume_step,minimum_volume,
+                                                stage_flip_sides[stage],
+                                                stage_flip_min_volumes[stage],
+                                                stage_flip_max_volumes[stage],
+                                                stage_scenarios,scenario_count,
+                                                selected_close,selected_flip,
+                                                selected_score,selected_selection))
+         return false;
+
+      int close_offset=ArraySize(stage_close_volumes);
+      if(ArrayResize(stage_close_volumes,close_offset+working_count)!=
+         close_offset+working_count)
+         return false;
+      for(int p=0;p<working_count;p++)
+         stage_close_volumes[close_offset+p]=selected_close[p];
+
+      stage_close_offsets[stage+1]=close_offset+working_count;
+      stage_position_counts[stage]=working_count;
+      stage_flip_volumes[stage]=selected_flip;
+      stage_scores[stage]=selected_score;
+      stage_selections[stage]=selected_selection;
+
+      LTE_LadderPosition next_positions[];
+      int next_count=0;
+      LTE_LadderState next_state;
+      if(!LTE_LadderApplyStage(working_positions,selected_close,working_count,
+                               working_state,stage_flip_sides[stage],
+                               selected_flip,next_positions,next_count,next_state))
+         return false;
+      if(next_count<=0 && stage<stage_count-1)
+         return false;
+
+      if(ArrayResize(working_positions,next_count)!=next_count)
+         return false;
+      for(int p=0;p<next_count;p++)
+         working_positions[p]=next_positions[p];
+      working_count=next_count;
+      working_state=next_state;
+   }
+
+   if(ArrayResize(final_positions,working_count)!=working_count)
+      return false;
+   for(int p=0;p<working_count;p++)
+      final_positions[p]=working_positions[p];
+   final_position_count=working_count;
+   final_state=working_state;
+   return true;
+}
+
 #endif // __LTE_ADAPTIVE_LADDER_MQH__
