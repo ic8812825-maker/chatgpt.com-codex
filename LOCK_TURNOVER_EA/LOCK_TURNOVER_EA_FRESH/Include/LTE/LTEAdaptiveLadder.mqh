@@ -54,7 +54,7 @@ struct LTE_LadderClosePlan
 
 bool LTE_LadderFinite(const double value)
 {
-   return MathIsValidNumber(value) && value>-DBL_MAX && value<DBL_MAX;
+   return MathIsValidNumber(value);
 }
 
 double LTE_LadderPositionResultAtPrice(const LTE_LadderPosition &position,
@@ -94,6 +94,11 @@ bool LTE_LadderEvaluate(const LTE_LadderPosition &positions[],
       !LTE_LadderFinite(state.realized_net) ||
       !LTE_LadderFinite(state.current_price) ||
       !LTE_LadderFinite(state.point_size) || state.point_size<=0.0 ||
+      !LTE_LadderFinite(state.buy_money_per_point_profit) ||
+      !LTE_LadderFinite(state.buy_money_per_point_loss) ||
+      !LTE_LadderFinite(state.sell_money_per_point_profit) ||
+      !LTE_LadderFinite(state.sell_money_per_point_loss) ||
+      !LTE_LadderFinite(state.estimated_close_cost_per_lot) ||
       state.buy_money_per_point_profit<0.0 ||
       state.buy_money_per_point_loss<0.0 ||
       state.sell_money_per_point_profit<0.0 ||
@@ -153,6 +158,9 @@ bool LTE_LadderEvaluateClosePlan(const LTE_LadderPosition &positions[],
 {
    ZeroMemory(plan);
    if(count<=0 || ArraySize(positions)<count || ArraySize(close_volumes)<count)
+      return false;
+   LTE_LadderMetrics current_metrics;
+   if(!LTE_LadderEvaluate(positions,count,state,state.current_price,current_metrics))
       return false;
 
    for(int i=0;i<count;i++)
