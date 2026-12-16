@@ -248,31 +248,57 @@ bool CTN_PlaceNextPointPair(CTrade &trade_context,const string symbol,
       return false;
 
    // Предварительно проверяем обе ещё не существующие заявки ДО первой отправки.
+   MqlTick preflight_tick;
+   if(!SymbolInfoTick(symbol,preflight_tick) ||
+      preflight_tick.ask<=0.0 || preflight_tick.bid<=0.0)
+   {
+      PrintFormat("T%d: пара не отправлена: не удалось получить свежую котировку для предварительной проверки.",
+                  next_generation);
+      return false;
+   }
    double margin_required=0.0;
    double additional_buy=0.0;
    double additional_sell=0.0;
    string distance_reason="";
    if(small_missing)
    {
-      if(!CTN_PendingPriceAllowed(symbol,small_type,price,tick,distance_reason) ||
-         !CTN_AddOrderMargin(symbol,small_type,small_lots,price,margin_required))
+      if(!CTN_PendingPriceAllowed(symbol,small_type,price,preflight_tick,distance_reason))
       {
-         PrintFormat("T%d: STOP не прошёл предварительную проверку цены/маржи: %s.",
+         PrintFormat("T%d: STOP не отправлен: цена вне допустимой дистанции; %s.",
                      next_generation,distance_reason);
          return false;
       }
+      double margin_before=margin_required;
+      if(!CTN_AddOrderMargin(symbol,small_type,small_lots,price,margin_required))
+      {
+         PrintFormat("T%d: STOP не отправлен: OrderCalcMargin не смог рассчитать маржу (type=%d volume=%.2f price=%.*f).",
+                     next_generation,(int)small_type,small_lots,
+                     (int)SymbolInfoInteger(symbol,SYMBOL_DIGITS),price);
+         return false;
+      }
+      PrintFormat("T%d: предварительная маржа STOP %.2f.",
+                  next_generation,margin_required-margin_before);
       if(small_type==ORDER_TYPE_BUY_STOP) additional_buy+=small_lots;
       else additional_sell+=small_lots;
    }
    if(big_missing)
    {
-      if(!CTN_PendingPriceAllowed(symbol,big_type,price,tick,distance_reason) ||
-         !CTN_AddOrderMargin(symbol,big_type,big_lots,price,margin_required))
+      if(!CTN_PendingPriceAllowed(symbol,big_type,price,preflight_tick,distance_reason))
       {
-         PrintFormat("T%d: LIMIT не прошёл предварительную проверку цены/маржи ДО отправки STOP: %s.",
+         PrintFormat("T%d: LIMIT не отправлен ДО STOP: цена вне допустимой дистанции; %s.",
                      next_generation,distance_reason);
          return false;
       }
+      double margin_before=margin_required;
+      if(!CTN_AddOrderMargin(symbol,big_type,big_lots,price,margin_required))
+      {
+         PrintFormat("T%d: LIMIT не отправлен ДО STOP: OrderCalcMargin не смог рассчитать маржу (type=%d volume=%.2f price=%.*f).",
+                     next_generation,(int)big_type,big_lots,
+                     (int)SymbolInfoInteger(symbol,SYMBOL_DIGITS),price);
+         return false;
+      }
+      PrintFormat("T%d: предварительная маржа LIMIT %.2f.",
+                  next_generation,margin_required-margin_before);
       if(big_type==ORDER_TYPE_BUY_LIMIT) additional_buy+=big_lots;
       else additional_sell+=big_lots;
    }
