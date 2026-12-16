@@ -4500,20 +4500,12 @@ void OnTick()
       if(EnableTrading) ContinueT1Build();
       return;
    }
-   if(cycle_state>=CYCLE_T2_ACTIVE && cycle_state!=CYCLE_RECOVERY &&
-      cycle_state!=CYCLE_FINANCIAL_GATE)
-   {
-      // До завершения очередной ротации выполняется только проверка
-      // целостности/доступности ledger. Решение о достижении цели принимается
-      // исключительно в CYCLE_FINANCIAL_GATE после проверки трёх позиций.
-      double accumulated=0.0,target=0.0;
-      if(!CTN_FinancialLedgerRefresh(InstanceMagic(),_Symbol,
-                                    g_cycle_identity_sequence,accumulated,target))
-      {
-         EnterRecovery("финансовая история цикла неоднозначна или ledger не подтверждён");
-         return;
-      }
-   }
+   // Финансовый реестр нельзя сверять по полной PositionBook во время
+   // незавершённой пары T3/Tn: после первого fill временно существуют четыре
+   // позиции и ещё одна заявка ожидает исполнения. Такая промежуточная книга
+   // не является ошибкой. Ledger проверяется только после полной ротации,
+   // когда ProcessT3/ProcessLaterPoints подтвердили итоговую тройку и
+   // перевели цикл в CYCLE_FINANCIAL_GATE.
    if(cycle_state==CYCLE_FINANCIAL_GATE)
    {
       double accumulated=0.0,target=0.0;
