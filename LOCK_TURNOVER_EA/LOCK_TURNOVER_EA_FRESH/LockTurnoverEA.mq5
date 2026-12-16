@@ -102,6 +102,34 @@ int OnInit()
    g_cycle_identity_ready = false;
    g_initial_lock_preflight_done = false;
    LTE_ResetInitialLockPlan(g_initial_lock_plan);
+   if(g_cycle_identity_ready)
+   {
+      LTE_InitialLockJournalSnapshot journal_snapshot;
+      string journal_recovery_error = "";
+      if(!LTE_InitialLockLoadJournalSnapshot(g_cycle_identity,
+                                             journal_snapshot,
+                                             journal_recovery_error))
+      {
+         g_state = LTE_RECOVERY;
+         g_initial_lock_preflight_done = true;
+         Print("LTE STARTUP RECOVERY: cannot read initial-lock journal. ",
+               journal_recovery_error);
+      }
+      else if(journal_snapshot.state != LTE_ILJ_NONE)
+      {
+         g_state = LTE_RECOVERY;
+         g_initial_lock_preflight_done = true;
+         Print("LTE STARTUP RECOVERY REQUIRED. Journal state=",
+               (int)journal_snapshot.state,
+               "; BUY status=",
+               (journal_snapshot.buy_found ?
+                LTE_OperationStatusText(journal_snapshot.buy_record.status) : "MISSING"),
+               "; SELL status=",
+               (journal_snapshot.sell_found ?
+                LTE_OperationStatusText(journal_snapshot.sell_record.status) : "MISSING"),
+               "; Reason=", journal_snapshot.explanation);
+      }
+   }
    if(CycleId != "")
    {
       string identity_error = "";
