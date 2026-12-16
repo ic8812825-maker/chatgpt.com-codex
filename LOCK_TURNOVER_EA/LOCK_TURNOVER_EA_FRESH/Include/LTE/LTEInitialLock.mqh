@@ -9,6 +9,9 @@ enum LTE_INITIAL_LOCK_STATUS
    LTE_INITIAL_LOCK_UNPREPARED = 0,
    LTE_INITIAL_LOCK_PREFLIGHT_READY,
    LTE_INITIAL_LOCK_WAITING_FOR_BUY_AND_SELL,
+   LTE_INITIAL_LOCK_BUY_ONLY,
+   LTE_INITIAL_LOCK_SELL_ONLY,
+   LTE_INITIAL_LOCK_BOTH_INCOMPLETE,
    LTE_INITIAL_LOCK_CONFIRMED,
    LTE_INITIAL_LOCK_BLOCKED,
    LTE_INITIAL_LOCK_RECOVERY
@@ -207,6 +210,162 @@ bool LTE_PrepareInitialLock(const LTE_CycleIdentity &identity,
 
    plan.status = LTE_INITIAL_LOCK_PREFLIGHT_READY;
    return true;
+}
+
+// Authoritative open-position reconciliation by stable POSITION_IDENTIFIER.
+// It refuses to infer a complete lock from comments or from a successful request.
+// The registry must have a complete ORDER->DEAL->POSITION graph first.
+bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
+                                   const double expected_buy_volume,
+                                   const double expected_sell_volume,
+                                   LTE_InitialLockPlan &plan,
+                                   double &observed_buy_volume,
+                                   double &observed_sell_volume,
+                                   int &observed_buy_positions,
+                                   int &observed_sell_positions,
+                                   string &error_message)
+{
+   error_message = "";
+   observed_buy_volume = 0.0;
+   observed_sell_volume = 0.0;
+   observed_buy_positions = 0;
+   observed_sell_positions = 0;
+
+   if(!identity.valid || expected_buy_volume <= 0.0 ||
+      expected_sell_volume <= 0.0)
+   {
+      error_message = "Registry reconciliation requires valid identity and expected volumes.";
+      plan.status = LTE_INITIAL_LOCK_RECOVERY;
+      plan.last_error = error_message;
+      return false;
+   }
+
+   LTE_ObjectRegistryEntry entries[];
+   int entry_count = 0;
+   bool graph_complete = false;
+   int unresolved_links = 0;
+
+   if(!LTE_ObjectRegistryLoadCycle(identity, entries, entry_count,
+                                   graph_complete, unresolved_links,
+                                   error_message))
+   {
+      plan.status = LTE_INITIAL_LOCK_RECOVERY;
+      plan.last_error = "Object registry load failed: " + error_message;
+      error_message = plan.last_error;
+      return false;
+   }
+
+   if(!graph_complete || unresolved_links != 0)
+   {
+      plan.status = LTE_INITIAL_LOCK_RECOVERY;
+      plan.last_error = "Object registry graph is incomplete; broker positions cannot be trusted.";
+      error_message = plan.last_error;
+      return false;
+   }
+
+   LTE_MarketSnapshot market;
+   if(!LTE_LoadMarketSnapshot(identity.symbol, market, error_message))
+   {
+      plan.status = LTE_INITIAL_LOCK_RECOVERY;
+      plan.last_error = "Cannot load volume tolerance: " + error_message;
+      error_message = plan.last_error;
+      return false;
+   }
+
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong ticket = PositionGetTicket(i);
+      if(ticket == 0)
+         continue;
+
+      ulong position_identifier =
+         (ulong)PositionGetInteger(POSITION_IDENTIFIER);
+      if(position_identifier == 0)
+         continue;
+
+      bool registered = false;
+      for(int j = 0; j < entry_count; j++)
+      {
+         if(entries[j].object_type == LTE_OBJECT_POSITION &&
+            entries[j].object_id == position_identifier &&
+            entries[j].cycle_id == identity.cycle_id &&
+            entries[j].symbol == identity.symbol &&
+            entries[j].magic == identity.magic)
+         {
+            registered = true;
+            break;
+         }
+      }
+
+      if(!registered)
+         continue;
+
+      if(PositionGetString(POSITION_SYMBOL) != identity.symbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC) != identity.magic)
+      {
+         plan.status = LTE_INITIAL_LOCK_RECOVERY;
+         plan.last_error = "Registered position identifier resolves to a different symbol or Magic.";
+         error_message = plan.last_error;
+         return false;
+      }
+
+      double volume = PositionGetDouble(POSITION_VOLUME);
+      if(volume <= 0.0)
+         continue;
+
+      ENUM_POSITION_TYPE type =
+         (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+      if(type == POSITION_TYPE_BUY)
+      {
+         observed_buy_volume += volume;
+         observed_buy_positions++;
+      }
+      else if(type == POSITION_TYPE_SELL)
+      {
+         observed_sell_volume += volume;
+         observed_sell_positions++;
+      }
+      else
+      {
+         plan.status = LTE_INITIAL_LOCK_RECOVERY;
+         plan.last_error = "Registered position has an unsupported position type.";
+         error_message = plan.last_error;
+         return false;
+      }
+   }
+
+   double tolerance = MathMax(1e-8, market.volume_step * 1e-6);
+   bool buy_complete =
+      (MathAbs(observed_buy_volume - expected_buy_volume) <= tolerance);
+   bool sell_complete =
+      (MathAbs(observed_sell_volume - expected_sell_volume) <= tolerance);
+   bool buy_present = (observed_buy_volume > tolerance);
+   bool sell_present = (observed_sell_volume > tolerance);
+
+   if(buy_complete && sell_complete &&
+      observed_buy_positions > 0 && observed_sell_positions > 0)
+   {
+      plan.status = LTE_INITIAL_LOCK_CONFIRMED;
+      plan.last_error = "";
+      return true;
+   }
+
+   if(buy_present && !sell_present)
+      plan.status = LTE_INITIAL_LOCK_BUY_ONLY;
+   else if(!buy_present && sell_present)
+      plan.status = LTE_INITIAL_LOCK_SELL_ONLY;
+   else if(buy_present || sell_present)
+      plan.status = LTE_INITIAL_LOCK_BOTH_INCOMPLETE;
+   else
+      plan.status = LTE_INITIAL_LOCK_WAITING_FOR_BUY_AND_SELL;
+
+   plan.last_error =
+      "Registry reconciliation incomplete: BUY=" +
+      DoubleToString(observed_buy_volume, 8) +
+      ", SELL=" + DoubleToString(observed_sell_volume, 8) +
+      ". No automatic duplicate order is permitted.";
+   error_message = plan.last_error;
+   return false;
 }
 
 // Confirmation is based on observed open inventory, never on a successful
