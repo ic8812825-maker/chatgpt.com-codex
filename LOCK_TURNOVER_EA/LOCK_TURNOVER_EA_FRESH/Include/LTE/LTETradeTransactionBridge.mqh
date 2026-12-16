@@ -17,6 +17,85 @@ bool LTE_IsOtherCycleComment(const string comment,
            StringFind(comment, LTE_CycleCommentPrefix(identity)) != 0);
 }
 
+bool LTE_CaptureTradeOrder(const ulong order_ticket,
+                           const LTE_CycleIdentity &identity,
+                           bool &captured,
+                           string &error_message)
+{
+   captured = false;
+   error_message = "";
+
+   if(!identity.valid || order_ticket == 0)
+   {
+      error_message = "Trade transaction bridge received invalid identity/order ticket.";
+      return false;
+   }
+
+   if(!OrderSelect(order_ticket))
+   {
+      // An ORDER_ADD notification should refer to an active order. If the
+      // terminal has already moved it to history, use the historical record.
+      if(!HistoryOrderSelect(order_ticket))
+      {
+         error_message = "Cannot select broker order " + (string)order_ticket + ".";
+         return false;
+      }
+   }
+
+   string symbol = "";
+   string comment = "";
+   ulong magic = 0;
+   long setup_time_msc = 0;
+
+   if(OrderSelect(order_ticket))
+   {
+      symbol = OrderGetString(ORDER_SYMBOL);
+      comment = OrderGetString(ORDER_COMMENT);
+      magic = (ulong)OrderGetInteger(ORDER_MAGIC);
+      setup_time_msc = OrderGetInteger(ORDER_TIME_SETUP_MSC);
+   }
+   else
+   {
+      symbol = HistoryOrderGetString(order_ticket, ORDER_SYMBOL);
+      comment = HistoryOrderGetString(order_ticket, ORDER_COMMENT);
+      magic = (ulong)HistoryOrderGetInteger(order_ticket, ORDER_MAGIC);
+      setup_time_msc = HistoryOrderGetInteger(order_ticket, ORDER_TIME_SETUP_MSC);
+   }
+
+   if(symbol != identity.symbol || magic != identity.magic)
+      return true;
+
+   if(LTE_IsOtherCycleComment(comment, identity))
+   {
+      error_message = "Order carries a conflicting LTE Cycle ID.";
+      return false;
+   }
+
+   if(StringFind(comment, LTE_CycleCommentPrefix(identity)) != 0)
+      return true;
+
+   if(setup_time_msc <= 0)
+   {
+      error_message = "Order setup timestamp is unavailable; order registration blocked.";
+      return false;
+   }
+
+   if(!LTE_ObjectRegistryRegister(identity,
+                                  LTE_OBJECT_ORDER,
+                                  order_ticket,
+                                  0, 0, 0,
+                                  LTE_OBJECT_SOURCE_TRANSACTION,
+                                  setup_time_msc,
+                                  error_message))
+   {
+      error_message = "ORDER registration failed: " + error_message;
+      return false;
+   }
+
+   captured = true;
+   return true;
+}
+
 bool LTE_CaptureTradeDeal(const ulong deal_ticket,
                           const LTE_CycleIdentity &identity,
                           bool &captured,
