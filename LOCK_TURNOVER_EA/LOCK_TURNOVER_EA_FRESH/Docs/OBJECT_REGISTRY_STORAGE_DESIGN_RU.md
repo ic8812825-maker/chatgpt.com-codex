@@ -53,15 +53,17 @@
 2. cycle_id;
 3. symbol;
 4. magic;
-5. sequence;
-6. object_type (ORDER / DEAL / POSITION);
-7. object_id;
-8. related_order_id;
-9. related_deal_id;
-10. related_position_identifier;
-11. source (TRADE_RESULT / TRANSACTION / HISTORY_RECONCILIATION);
-12. event_time_msc;
-13. checksum.
+5. account_login;
+6. account_server;
+7. sequence;
+8. object_type (ORDER / DEAL / POSITION);
+9. object_id;
+10. related_order_id;
+11. related_deal_id;
+12. related_position_identifier;
+13. source (TRADE_RESULT / TRANSACTION / HISTORY);
+14. event_time_msc;
+15. checksum.
 
 Числовые идентификаторы сохраняются в десятичном виде без преобразования в double. Нулевое значение означает «связь пока неизвестна», но не должно трактоваться как реальный ID.
 
