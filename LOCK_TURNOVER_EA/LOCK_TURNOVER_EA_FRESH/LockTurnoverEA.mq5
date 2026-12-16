@@ -4,6 +4,7 @@
 
 #include "Include/LTE/LTETradeTransactionBridge.mqh"
 #include "Include/LTE/LTETradeExecutor.mqh"
+#include "Include/LTE/LTEInitialLock.mqh"
 
 // -----------------------------------------------------------------------------
 // LOCK TURNOVER EA — trade-event integration scaffold
@@ -48,6 +49,8 @@ ENUM_LTE_STATE g_state = LTE_IDLE;
 bool g_warning_printed = false;
 LTE_CycleIdentity g_cycle_identity;
 bool g_cycle_identity_ready = false;
+bool g_initial_lock_preflight_done = false;
+LTE_InitialLockPlan g_initial_lock_plan;
 
 // Validate only static configuration here. Broker-specific volume-step,
 // tick-value, margin and execution checks belong to the execution layer.
@@ -96,6 +99,8 @@ int OnInit()
       return INIT_PARAMETERS_INCORRECT;
 
    g_cycle_identity_ready = false;
+   g_initial_lock_preflight_done = false;
+   LTE_ResetInitialLockPlan(g_initial_lock_plan);
    if(CycleId != "")
    {
       string identity_error = "";
@@ -193,11 +198,43 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
 
 void OnTick()
 {
-   // Deliberately no trading operations in the initial scaffold.
-   // Next stages must add state reconciliation before any execution.
+   // When both user switches are deliberately enabled, prepare and validate
+   // the two-leg initial lock once. This remains preflight-only: no request
+   // is submitted while the independent authorization gate is CLOSED.
+   if(!g_initial_lock_preflight_done &&
+      EnableTrading && REAL_TRADING_ALLOWED &&
+      g_cycle_identity_ready)
+   {
+      g_initial_lock_preflight_done = true;
+      string plan_error = "";
+
+      if(LTE_PrepareInitialLock(g_cycle_identity,
+                                InitialBuyLots,
+                                InitialSellLots,
+                                0,
+                                g_initial_lock_plan,
+                                plan_error))
+      {
+         Print("LTE INITIAL LOCK PREFLIGHT READY (NO ORDERS SENT). BUY margin=",
+               DoubleToString(g_initial_lock_plan.buy_preflight.required_margin, 2),
+               "; SELL margin=",
+               DoubleToString(g_initial_lock_plan.sell_preflight.required_margin, 2),
+               "; conservative combined margin=",
+               DoubleToString(g_initial_lock_plan.combined_required_margin, 2),
+               "; free margin=",
+               DoubleToString(g_initial_lock_plan.free_margin_at_preflight, 2),
+               "; quote time msc=", g_initial_lock_plan.quote_time_msc);
+      }
+      else
+      {
+         g_initial_lock_plan.status = LTE_INITIAL_LOCK_RECOVERY;
+         Print("LTE INITIAL LOCK PREFLIGHT BLOCKED: ", plan_error);
+      }
+   }
+
    if(!g_warning_printed && (EnableTrading || REAL_TRADING_ALLOWED))
    {
-      Print("LTE SAFETY BLOCK: execution authorization is CLOSED. No orders sent.");
+      Print("LTE SAFETY BLOCK: execution authorization is CLOSED. Preflight cannot send orders.");
       g_warning_printed = true;
    }
 }
