@@ -524,4 +524,163 @@ bool LTE_ObjectRegistryFind(const LTE_CycleIdentity &identity,
    return true;
 }
 
+
+// Find an account-wide object by its typed broker identifier.
+bool LTE_ObjectRegistryFindInArray(const LTE_ObjectRegistryEntry &entries[],
+                                   const int entry_count,
+                                   const LTE_OBJECT_TYPE object_type,
+                                   const ulong object_id,
+                                   int &found_index)
+{
+   found_index = -1;
+   if(object_id == 0) return false;
+
+   for(int i = 0; i < entry_count; i++)
+   {
+      if(entries[i].object_type == object_type &&
+         entries[i].object_id == object_id)
+      {
+         found_index = i;
+         return true;
+      }
+   }
+   return false;
+}
+
+// Validate graph edges against the complete account-wide registry.
+// Missing target rows are reported as unresolved, not silently accepted.
+bool LTE_ObjectRegistryValidateGraph(const LTE_ObjectRegistryEntry &entries[],
+                                     const int entry_count,
+                                     bool &graph_complete,
+                                     int &unresolved_links,
+                                     string &error_message)
+{
+   graph_complete = true;
+   unresolved_links = 0;
+   error_message = "";
+
+   for(int i = 0; i < entry_count; i++)
+   {
+      if(entries[i].object_type != LTE_OBJECT_DEAL)
+         continue;
+
+      int order_index = -1;
+      if(!LTE_ObjectRegistryFindInArray(entries, entry_count,
+                                        LTE_OBJECT_ORDER,
+                                        entries[i].related_order_id,
+                                        order_index))
+      {
+         graph_complete = false;
+         unresolved_links++;
+      }
+      else if(entries[order_index].cycle_id != entries[i].cycle_id ||
+              entries[order_index].symbol != entries[i].symbol ||
+              entries[order_index].magic != entries[i].magic)
+      {
+         error_message = "DEAL_ORDER edge crosses Cycle ID, Symbol or Magic.";
+         return false;
+      }
+
+      if(entries[i].related_position_id != 0)
+      {
+         int position_index = -1;
+         if(!LTE_ObjectRegistryFindInArray(entries, entry_count,
+                                           LTE_OBJECT_POSITION,
+                                           entries[i].related_position_id,
+                                           position_index))
+         {
+            graph_complete = false;
+            unresolved_links++;
+         }
+         else if(entries[position_index].cycle_id != entries[i].cycle_id ||
+                 entries[position_index].symbol != entries[i].symbol ||
+                 entries[position_index].magic != entries[i].magic)
+         {
+            error_message = "DEAL_POSITION_ID edge crosses Cycle ID, Symbol or Magic.";
+            return false;
+         }
+      }
+   }
+
+   return true;
+}
+
+// Loads the selected cycle only after the whole account-wide journal has
+// passed row/checksum/sequence validation. A valid but incomplete graph is
+// returned with graph_complete=false; callers must not use it for recovery.
+bool LTE_ObjectRegistryLoadCycle(const LTE_CycleIdentity &identity,
+                                 LTE_ObjectRegistryEntry &cycle_entries[],
+                                 int &cycle_count,
+                                 bool &graph_complete,
+                                 int &unresolved_links,
+                                 string &error_message)
+{
+   error_message = "";
+   cycle_count = 0;
+   graph_complete = false;
+   unresolved_links = 0;
+   ArrayResize(cycle_entries, 0);
+
+   if(!identity.valid || !LTE_IsSafeIdentityToken(identity.cycle_id) ||
+      identity.symbol == "" || identity.magic == 0)
+   {
+      error_message = "Cycle load requires a valid Cycle ID, Symbol and Magic.";
+      return false;
+   }
+
+   int lock_handle = INVALID_HANDLE;
+   if(!LTE_ObjectRegistryAcquire(identity, lock_handle, error_message))
+      return false;
+
+   LTE_ObjectRegistryEntry all_entries[];
+   int all_count = 0;
+   ulong last_sequence = 0;
+   bool loaded = LTE_ObjectRegistryLoadUnlocked(identity, all_entries,
+                                                 all_count, last_sequence,
+                                                 error_message);
+   if(!loaded)
+   {
+      LTE_ObjectRegistryRelease(lock_handle);
+      return false;
+   }
+
+   bool complete = false;
+   int unresolved = 0;
+   bool graph_valid = LTE_ObjectRegistryValidateGraph(all_entries,
+                                                        all_count,
+                                                        complete,
+                                                        unresolved,
+                                                        error_message);
+   if(!graph_valid)
+   {
+      LTE_ObjectRegistryRelease(lock_handle);
+      return false;
+   }
+
+   for(int i = 0; i < all_count; i++)
+   {
+      if(all_entries[i].cycle_id != identity.cycle_id ||
+         all_entries[i].symbol != identity.symbol ||
+         all_entries[i].magic != identity.magic)
+         continue;
+
+      if(ArrayResize(cycle_entries, cycle_count + 1) != cycle_count + 1)
+      {
+         error_message = "Cannot allocate cycle registry snapshot.";
+         LTE_ObjectRegistryRelease(lock_handle);
+         ArrayResize(cycle_entries, 0);
+         cycle_count = 0;
+         return false;
+      }
+
+      cycle_entries[cycle_count] = all_entries[i];
+      cycle_count++;
+   }
+
+   graph_complete = complete;
+   unresolved_links = unresolved;
+   LTE_ObjectRegistryRelease(lock_handle);
+   return true;
+}
+
 #endif // LTE_OBJECT_REGISTRY_MQH
