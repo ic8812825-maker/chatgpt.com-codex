@@ -31,7 +31,9 @@
 - [x] LTEIdentity.mqh: базовая идентичность Symbol + Magic + Cycle ID и комментарий-маркер (только начальная метка, не окончательная идентификация).
 - [x] Docs/CYCLE_IDENTITY_MODEL_RU.md: определена модель связей Cycle → Order → Deal → Position Identifier.
 - [x] Docs/OBJECT_REGISTRY_STORAGE_DESIGN_RU.md: уточнены формат журнала, инварианты, критическая секция и сценарии проверки блокировки.
-- [ ] Реализовать и проверить устойчивый append-only реестр order/deal/position identifiers с однописательностью и проверкой целостности (LTEObjectRegistry.mqh создан; MetaEditor-компиляция и испытания не выполнены).
+- [x] LTEObjectRegistry.mqh: первая изолированная реализация append-only реестра, блокировки, checksum, sequence, идемпотентной регистрации и поиска.
+- [x] Docs/OBJECT_REGISTRY_STATIC_REVIEW_RU.md: зафиксированы результаты ручной проверки и незакрытые ограничения.
+- [ ] Довести и проверить LTEObjectRegistry.mqh: связность графа ID, MetaEditor-компиляция, межэкземплярная блокировка, частичные fills и crash recovery (первая версия создана; не подтверждена).
 - [ ] Перевести LTEInventory.mqh с comment-only фильтра на подтверждённый реестр идентификаторов (до компиляции и испытаний нового реестра не подключать).
 - [x] LTEStateMachine.mqh: таблица разрешённых переходов и защитный переход в LTE_RECOVERY.
 - [ ] Подключение identity/state machine к главному EA и проверка восстановления.
