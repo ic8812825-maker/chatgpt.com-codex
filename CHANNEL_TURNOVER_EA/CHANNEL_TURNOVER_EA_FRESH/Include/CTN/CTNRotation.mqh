@@ -221,7 +221,9 @@ bool CTN_RotationPositionMatchesOrder(const string symbol,const ulong magic,
    ulong position_ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
    if(position_ticket==0 || !PositionSelectByTicket(position_ticket)) return false;
    if(PositionGetString(POSITION_SYMBOL)!=symbol ||
-      (ulong)PositionGetInteger(POSITION_MAGIC)!=magic) return false;
+      (ulong)PositionGetInteger(POSITION_MAGIC)!=magic ||
+      !CTN_PositionOriginMatchesOrder(symbol,magic,position_id,order_ticket))
+      return false;
 
    ENUM_ORDER_TYPE order_type=(ENUM_ORDER_TYPE)-1;
    if(OrderSelect(order_ticket))
@@ -470,6 +472,21 @@ bool CTN_ExecutePositionRotation(CTrade &trade_context,
       new_big_id==carry_id || new_small_id==carry_id ||
       new_big_id==retained_big_id || new_big_id==old_small_id ||
       new_small_id==retained_big_id || new_small_id==old_small_id) return false;
+
+   // Проверяем происхождение каждой старой позиции по точке открытия.
+   // Carry поколения 2 — исходная нога T1; далее Carry пришла из LIMIT
+   // предыдущего поколения. BIG и SMALL всегда открыты в current_generation.
+   int carry_origin_generation=(current_generation==2 ? 1 : current_generation-1);
+   if(!CTN_PositionOriginMatches(symbol,magic,carry_id,carry_origin_generation,0) ||
+      !CTN_PositionOriginMatches(symbol,magic,retained_big_id,current_generation,0) ||
+      !CTN_PositionOriginMatches(symbol,magic,old_small_id,current_generation,0))
+      return false;
+
+   // Оба новых входа должны быть зарегистрированы именно как позиции
+   // следующей точки до начала закрытия старых позиций.
+   if(!CTN_RegisterPositionOrigin(symbol,magic,new_big_id,current_generation+1,new_big_order) ||
+      !CTN_RegisterPositionOrigin(symbol,magic,new_small_id,current_generation+1,new_small_order))
+      return false;
 
    // Позиция BIG предыдущей точки должна сохраниться; обе новые позиции
    // должны существовать до начала закрытия старых.
