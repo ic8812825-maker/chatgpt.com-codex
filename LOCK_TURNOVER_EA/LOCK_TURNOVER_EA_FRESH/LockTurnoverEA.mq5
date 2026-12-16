@@ -128,6 +128,26 @@ int OnInit()
 
    if(g_cycle_identity_ready)
    {
+      int backfilled_orders = 0;
+      int backfilled_deals = 0;
+      string backfill_error = "";
+      if(!LTE_BackfillTradeHistory(g_cycle_identity,
+                                   backfilled_orders,
+                                   backfilled_deals,
+                                   backfill_error))
+      {
+         g_state = LTE_RECOVERY;
+         g_initial_lock_preflight_done = true;
+         Print("LTE STARTUP RECOVERY: broker history backfill failed. ",
+               backfill_error);
+      }
+      else
+      {
+         Print("LTE BROKER HISTORY BACKFILL COMPLETE. Registered ORDER events=",
+               backfilled_orders, "; DEAL events=", backfilled_deals,
+               ". No trading requests were sent.");
+      }
+
       LTE_InitialLockJournalSnapshot journal_snapshot;
       string journal_recovery_error = "";
       if(!LTE_InitialLockLoadJournalSnapshot(g_cycle_identity,
