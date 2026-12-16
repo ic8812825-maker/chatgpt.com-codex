@@ -115,6 +115,18 @@ bool LTE_LadderEvaluate(const LTE_LadderPosition &positions[],
       if(positions[i].side!=POSITION_TYPE_BUY && positions[i].side!=POSITION_TYPE_SELL)
          return false;
 
+      // Один брокерский объект нельзя дважды включать в снимок корзины.
+      // Нулевые ID допустимы только для виртуальных позиций, созданных моделью.
+      for(int j=0;j<i;j++)
+      {
+         if(positions[i].position_ticket!=0 &&
+            positions[i].position_ticket==positions[j].position_ticket)
+            return false;
+         if(positions[i].position_identifier!=0 &&
+            positions[i].position_identifier==positions[j].position_identifier)
+            return false;
+      }
+
       double result=LTE_LadderPositionResultAtPrice(positions[i],scenario_price,state);
       metrics.floating_net+=result;
       metrics.gross_volume+=positions[i].volume;
@@ -129,7 +141,10 @@ bool LTE_LadderEvaluate(const LTE_LadderPosition &positions[],
       if(positions[i].side==POSITION_TYPE_BUY)
          sensitivity=(is_profit ? state.buy_money_per_point_profit : state.buy_money_per_point_loss);
       else
-         sensitivity=(is_profit ? -state.sell_money_per_point_profit : -state.sell_money_per_point_loss);
+         // Производная по росту цены в точке входа SELL использует
+         // коэффициент убытка: малый рост сразу переводит SELL в минус.
+         sensitivity=(move_points<0.0 ? -state.sell_money_per_point_profit :
+                                       -state.sell_money_per_point_loss);
       metrics.net_directional_sensitivity+=positions[i].volume*sensitivity;
 
       if(result>0.0)
