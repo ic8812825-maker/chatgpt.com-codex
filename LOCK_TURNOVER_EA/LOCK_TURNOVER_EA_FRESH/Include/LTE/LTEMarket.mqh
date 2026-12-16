@@ -12,7 +12,8 @@ struct LTE_MarketSnapshot
    long   spread_points;
    double point;
    double tick_size;
-   double tick_value;
+   double tick_value_profit;
+   double tick_value_loss;
    double volume_min;
    double volume_max;
    double volume_step;
@@ -32,7 +33,8 @@ bool LTE_LoadMarketSnapshot(const string symbol,
    snapshot.spread_points = 0;
    snapshot.point = 0.0;
    snapshot.tick_size = 0.0;
-   snapshot.tick_value = 0.0;
+   snapshot.tick_value_profit = 0.0;
+   snapshot.tick_value_loss = 0.0;
    snapshot.volume_min = 0.0;
    snapshot.volume_max = 0.0;
    snapshot.volume_step = 0.0;
@@ -72,7 +74,8 @@ bool LTE_LoadMarketSnapshot(const string symbol,
 
    if(!SymbolInfoDouble(symbol, SYMBOL_POINT, snapshot.point) ||
       !SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_SIZE, snapshot.tick_size) ||
-      !SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_VALUE, snapshot.tick_value) ||
+      !SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_VALUE_PROFIT, snapshot.tick_value_profit) ||
+      !SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_VALUE_LOSS, snapshot.tick_value_loss) ||
       !SymbolInfoDouble(symbol, SYMBOL_VOLUME_MIN, snapshot.volume_min) ||
       !SymbolInfoDouble(symbol, SYMBOL_VOLUME_MAX, snapshot.volume_max) ||
       !SymbolInfoDouble(symbol, SYMBOL_VOLUME_STEP, snapshot.volume_step) ||
@@ -85,7 +88,8 @@ bool LTE_LoadMarketSnapshot(const string symbol,
 
    if(snapshot.point <= 0.0 ||
       snapshot.tick_size <= 0.0 ||
-      snapshot.tick_value <= 0.0)
+      snapshot.tick_value_profit <= 0.0 ||
+      snapshot.tick_value_loss <= 0.0)
    {
       error_message = "Invalid point, tick size or tick value.";
       return false;
