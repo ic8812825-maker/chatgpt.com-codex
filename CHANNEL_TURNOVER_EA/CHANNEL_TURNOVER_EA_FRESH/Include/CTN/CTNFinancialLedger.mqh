@@ -201,9 +201,23 @@ bool CTN_FinancialReadState(const ulong magic,const string symbol,
                             const ulong cycle_id,CTN_FINANCIAL_STATE &state)
 {
    string file=CTN_FinancialStateFile(magic,symbol,cycle_id);
-   if(!FileIsExist(file,CTN_StorageLocationFlag())) return false;
+   if(!FileIsExist(file,CTN_StorageLocationFlag()))
+   {
+      CTN_LogDiagnostic("ERROR","FinancialLedger","ReadState","SNAPSHOT_FILE_NOT_FOUND",
+                        magic,symbol,cycle_id,0,0,0,StringFormat("file='%s'",file));
+      return false;
+   }
+   ResetLastError();
    int handle=FileOpen(file,FILE_READ|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
-   if(handle==INVALID_HANDLE) return false;
+   if(handle==INVALID_HANDLE)
+   {
+      int err=GetLastError();
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","ReadState","SNAPSHOT_FILE_OPEN_FAILED",
+                        magic,symbol,cycle_id,0,0,0,
+                        StringFormat("file='%s' error=%d description='%s'",
+                                     file,err,ErrorDescription(err)));
+      return false;
+   }
    string content="";
    while(!FileIsEnding(handle))
    {
@@ -213,15 +227,37 @@ bool CTN_FinancialReadState(const ulong magic,const string symbol,
    FileClose(handle);
 
    int checksum_pos=StringFind(content,"checksum=");
-   if(checksum_pos<=0) return false;
+   if(checksum_pos<=0)
+   {
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","ReadState","CHECKSUM_FIELD_MISSING",
+                        magic,symbol,cycle_id,0,0,0,
+                        StringFormat("file='%s' content_length=%d",file,StringLen(content)));
+      return false;
+   }
    string body=StringSubstr(content,0,checksum_pos);
    string checksum=StringSubstr(content,checksum_pos+9);
    StringReplace(checksum,"\r","");
    StringReplace(checksum,"\n","");
-   if(StringToInteger(checksum)!=(long)CTN_RecoveryHash(body)) return false;
+   long stored_checksum=StringToInteger(checksum);
+   uint calculated_checksum=CTN_RecoveryHash(body);
+   if(stored_checksum!=(long)calculated_checksum)
+   {
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","ReadState","CHECKSUM_MISMATCH",
+                        magic,symbol,cycle_id,0,0,0,
+                        StringFormat("file='%s' stored_checksum=%I64d calculated_checksum=%u body_length=%d",
+                                     file,stored_checksum,calculated_checksum,StringLen(body)));
+      return false;
+   }
    string lines[];
    int count=StringSplit(body,StringGetCharacter("\n",0),lines);
-   if(count<2 || lines[0]!="CTN_FINANCIAL_LEDGER_V2") return false;
+   if(count<2 || lines[0]!="CTN_FINANCIAL_LEDGER_V2")
+   {
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","ReadState","UNSUPPORTED_OR_TRUNCATED_FILE_FORMAT",
+                        magic,symbol,cycle_id,0,0,0,
+                        StringFormat("file='%s' line_count=%d header='%s'",
+                                     file,count,(count>0 ? lines[0] : "")));
+      return false;
+   }
 
    // t2_loss_deal_tickets is intentionally empty in the initial T1 snapshot.
    // Validate that the key exists, but do not require a non-empty value until
@@ -230,8 +266,21 @@ bool CTN_FinancialReadState(const ulong magic,const string symbol,
                               "cycle_start","loss_ready","loser_position_id",
                               "initial_loss"};
    for(int f=0;f<9;f++)
-      if(CTN_FinancialField(body,required_fields[f])=="") return false;
-   if(StringFind(body,"t2_loss_deal_tickets=")<0) return false;
+   {
+      if(CTN_FinancialField(body,required_fields[f])=="")
+      {
+         CTN_LogDiagnostic("CRITICAL","FinancialLedger","ReadState","REQUIRED_FIELD_MISSING",
+                           magic,symbol,cycle_id,0,0,0,
+                           StringFormat("file='%s' field='%s'",file,required_fields[f]));
+         return false;
+      }
+   }
+   if(StringFind(body,"t2_loss_deal_tickets=")<0)
+   {
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","ReadState","T2_DEAL_TICKETS_FIELD_MISSING",
+                        magic,symbol,cycle_id,0,0,0,StringFormat("file='%s'",file));
+      return false;
+   }
 
    state.login=(long)StringToInteger(CTN_FinancialField(body,"login"));
    state.server=CTN_FinancialField(body,"server");
