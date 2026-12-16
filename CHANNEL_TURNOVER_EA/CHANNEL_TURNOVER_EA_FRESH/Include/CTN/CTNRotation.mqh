@@ -11,9 +11,8 @@
 bool SaveState();
 
 // Ротация адресуется сохранёнными POSITION_IDENTIFIER.
-// Поколение 2 — тройка, зарегистрированная после T2.
-// В следующем поколении сохраняется прежняя третья позиция,
-// а BIG и SMALL берутся из двух исполненных заявок новой пары.
+// В каждой тройке INITIAL_SURVIVOR хранит Carry к закрытию на следующем переходе,
+// BIG хранит LIMIT, который сохраняется на один переход, SMALL хранит STOP к закрытию.
 
 string CTN_RolePrefix(const ulong magic,const string symbol,
                       const int generation,const string role)
@@ -422,7 +421,7 @@ bool CTN_PositionRemainingVolumeMatchesOrders(const string symbol,const ulong ma
 }
 
 // Вызывается только после полного исполнения обеих заявок очередной точки.
-// Старые BIG и SMALL закрываются; старый INITIAL_SURVIVOR сохраняется.
+// Закрываются Carry и SMALL/STOP; BIG/LIMIT сохраняется.
 // Новые роли регистрируются лишь после подтверждения конечной тройки.
 // Возвращает исходный объём позиции по её точному POSITION_IDENTIFIER.
 // Объём берётся из истории входящих сделок, а не угадывается по BIG/SMALL.
