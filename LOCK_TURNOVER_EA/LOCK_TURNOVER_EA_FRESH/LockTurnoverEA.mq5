@@ -4,6 +4,7 @@
 
 #include "Include/LTE/LTETradeTransactionBridge.mqh"
 #include "Include/LTE/LTEGeometry.mqh"
+#include "Include/LTE/LTEPathModel.mqh"
 #include "Include/LTE/LTETradeExecutor.mqh"
 #include "Include/LTE/LTEInitialLock.mqh"
 #include "Include/LTE/LTEInitialLockJournal.mqh"
@@ -200,19 +201,59 @@ bool LTE_LogGeometryBaseline()
       return false;
    }
 
-   double continuation_at_return_break_even =
-      model.continuation_profit_per_point +
-      model.return_break_even_flip_volume * buy_money_per_point;
+   double buy_loss_per_point =
+      market.tick_value_loss * market.point / market.tick_size;
+   double sell_profit_per_point =
+      market.tick_value_profit * market.point / market.tick_size;
+   double sell_loss_per_point =
+      market.tick_value_loss * market.point / market.tick_size;
 
    Print("LTE GEOMETRY RESEARCH ONLY: realized partial-close result=",
          DoubleToString(model.realized_close_result, 2),
          "; residual BUY=", DoubleToString(model.remaining_buy_volume, 8),
          "; residual SELL=", DoubleToString(model.remaining_sell_volume, 8),
-         "; return break-even flip BUY volume=",
+         "; theoretical return break-even flip BUY volume=",
          DoubleToString(model.return_break_even_flip_volume, 8),
-         "; continuation P/L per point at return break-even flip=",
-         DoubleToString(continuation_at_return_break_even, 8),
-         ". Costs/slippage and executable volume-step rounding are not included. ",
+         ". Scenario path results follow; all are gross estimates before costs.");
+
+   double scenario_displacements[5];
+   scenario_displacements[0] = 0.0;
+   scenario_displacements[1] = InitialTriggerPoints * 0.5;
+   scenario_displacements[2] = InitialTriggerPoints;
+   scenario_displacements[3] = InitialTriggerPoints * 2.0;
+   scenario_displacements[4] = InitialTriggerPoints * 3.0;
+
+   for(int i = 0; i < ArraySize(scenario_displacements); i++)
+   {
+      LTE_PathScenario scenario;
+      string scenario_error = "";
+      if(!LTE_EvaluateFlipPathScenario(
+            InitialBuyLots, InitialSellLots,
+            ProfitSideCloseLots, LossSideCloseLots,
+            InitialTriggerPoints, 1,
+            model.return_break_even_flip_volume,
+            scenario_displacements[i],
+            buy_money_per_point, buy_loss_per_point,
+            sell_profit_per_point, sell_loss_per_point,
+            scenario, scenario_error))
+      {
+         Print("LTE PATH MODEL ERROR at displacement ",
+               DoubleToString(scenario_displacements[i], 1),
+               ": ", scenario_error);
+         return false;
+      }
+
+      Print("LTE PATH SCENARIO: displacement=",
+            DoubleToString(scenario.displacement_points, 1),
+            " points; realized=", DoubleToString(scenario.realized_result, 2),
+            "; floating=", DoubleToString(scenario.floating_result, 2),
+            "; total gross=", DoubleToString(scenario.total_result, 2),
+            "; net BUY volume=", DoubleToString(scenario.net_buy_volume, 8),
+            "; net SELL volume=", DoubleToString(scenario.net_sell_volume, 8));
+   }
+
+   Print("LTE PATH MODEL NOTE: theoretical flip volume is not rounded to broker volume step; ",
+         "spread, commission, swap, slippage, gaps and margin are not included. ",
          "No parameter is approved and no trade was sent.");
    return true;
 }
