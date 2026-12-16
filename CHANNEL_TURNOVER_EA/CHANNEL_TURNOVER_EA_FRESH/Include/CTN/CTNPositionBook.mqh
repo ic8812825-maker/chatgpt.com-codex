@@ -574,6 +574,16 @@ bool CTN_PositionOriginMatches(const string symbol,const ulong magic,
    return true;
 }
 
+bool CTN_PositionOriginMatchesOrder(const string symbol,const ulong magic,
+                                        const ulong position_id,const ulong order_ticket)
+{
+   if(position_id==0 || order_ticket==0) return false;
+   string generation_key=CTN_PositionOriginScalarKey("G",magic,symbol,position_id);
+   if(generation_key=="" || !GlobalVariableCheck(generation_key)) return false;
+   int generation=(int)GlobalVariableGet(generation_key);
+   return CTN_PositionOriginMatches(symbol,magic,position_id,generation,order_ticket);
+}
+
 bool CTN_RegisterPositionOrigin(const string symbol,const ulong magic,
                                 const ulong position_id,const int generation,
                                 const ulong expected_order_ticket)
@@ -593,7 +603,6 @@ bool CTN_RegisterPositionOrigin(const string symbol,const ulong magic,
    string direction_key=CTN_PositionOriginScalarKey("T",magic,symbol,position_id);
    string volume_key=CTN_PositionOriginScalarKey("V",magic,symbol,position_id);
    if(generation_key=="" || direction_key=="" || volume_key=="") return false;
-   double tolerance=MathMax(1.0e-8,SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP)*0.25);
    if(GlobalVariableCheck(generation_key) || GlobalVariableCheck(direction_key) ||
       GlobalVariableCheck(volume_key))
    {
