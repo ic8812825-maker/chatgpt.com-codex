@@ -831,8 +831,12 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
 
    // Обратная привязка хранит полный Magic и исходный Symbol, а не только хеш.
    string ticket_text=StringFormat("%I64u",ticket);
-   string reverse_prefix="CTN.ID.TR."+ticket_text;
    uint scope_hash=CTN_IdentityScopeHash(magic,symbol);
+   // Ticket может повторно использоваться в другом тестовом запуске, на другом
+   // счёте/символе или в следующем цикле. Поэтому обратная связь обязательно
+   // ограничена scope + sequence + точным ticket, а не одним номером ticket.
+   string reverse_prefix=StringFormat("CTN.ID.TR.%08X.%I64u.%s",
+                                      scope_hash,sequence,ticket_text);
    string reverse_key=reverse_prefix+".v";
    string fields[4]={"h","q","g","l"};
    double values[4]={(double)scope_hash,(double)sequence,
