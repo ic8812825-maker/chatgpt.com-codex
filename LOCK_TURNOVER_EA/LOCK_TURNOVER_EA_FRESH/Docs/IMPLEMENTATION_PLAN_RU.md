@@ -34,8 +34,7 @@
 - [x] LTEObjectRegistry.mqh: первая изолированная реализация append-only реестра, блокировки, checksum, sequence, идемпотентной регистрации и поиска.
 - [x] LTEObjectRegistry.mqh: добавлена загрузка записей одного цикла и проверка графа DEAL → ORDER / POSITION; неразрешённые связи возвращаются отдельными счётчиками.
 - [x] Docs/OBJECT_REGISTRY_STATIC_REVIEW_RU.md: зафиксированы результаты ручной проверки и незакрытые ограничения.
-- [x] LTEObjectRegistry.mqh: добавлены загрузка записей цикла и статическая проверка графа ORDER → DEAL → POSITION; результат incomplete отдельно маркируется.
-- [ ] Довести и проверить LTEObjectRegistry.mqh: MetaEditor-компиляция, межэкземплярная блокировка, частичные fills и crash recovery (исходник обновлён; проверки не подтверждены).
+- [ ] Довести и проверить LTEObjectRegistry.mqh: разрешение всех ссылок ORDER/POSITION, MetaEditor-компиляция, межэкземплярная блокировка, частичные fills и crash recovery (графовый API добавлен; проверки не подтверждены).
 - [ ] Перевести LTEInventory.mqh с comment-only фильтра на подтверждённый реестр идентификаторов (до компиляции и испытаний нового реестра не подключать).
 - [x] LTEStateMachine.mqh: таблица разрешённых переходов и защитный переход в LTE_RECOVERY.
 - [ ] Подключение identity/state machine к главному EA и проверка восстановления.
