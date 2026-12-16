@@ -131,10 +131,12 @@ int OnInit()
       int backfilled_orders = 0;
       int backfilled_deals = 0;
       string backfill_error = "";
-      if(!LTE_BackfillTradeHistory(g_cycle_identity,
+      bool broker_history_backfill_ok =
+         LTE_BackfillTradeHistory(g_cycle_identity,
                                    backfilled_orders,
                                    backfilled_deals,
-                                   backfill_error))
+                                   backfill_error);
+      if(!broker_history_backfill_ok)
       {
          g_state = LTE_RECOVERY;
          g_initial_lock_preflight_done = true;
@@ -172,6 +174,37 @@ int OnInit()
                (journal_snapshot.sell_found ?
                 LTE_OperationStatusText(journal_snapshot.sell_record.status) : "MISSING"),
                "; Reason=", journal_snapshot.explanation);
+
+         if(broker_history_backfill_ok &&
+            journal_snapshot.buy_found && journal_snapshot.sell_found)
+         {
+            double observed_buy = 0.0;
+            double observed_sell = 0.0;
+            int observed_buy_positions = 0;
+            int observed_sell_positions = 0;
+            string broker_reconcile_error = "";
+
+            bool broker_lock_confirmed =
+               LTE_VerifyInitialLockRegistry(
+                  g_cycle_identity,
+                  journal_snapshot.buy_record.requested_volume,
+                  journal_snapshot.sell_record.requested_volume,
+                  g_initial_lock_plan,
+                  observed_buy,
+                  observed_sell,
+                  observed_buy_positions,
+                  observed_sell_positions,
+                  broker_reconcile_error);
+
+            Print("LTE STARTUP BROKER RECONCILIATION: confirmed=",
+                  (broker_lock_confirmed ? "true" : "false"),
+                  "; BUY volume=", DoubleToString(observed_buy, 8),
+                  "; SELL volume=", DoubleToString(observed_sell, 8),
+                  "; BUY positions=", observed_buy_positions,
+                  "; SELL positions=", observed_sell_positions,
+                  "; Detail=", broker_reconcile_error,
+                  ". EA remains in RECOVERY; no automatic retry or trade is allowed.");
+         }
       }
    }
    long margin_mode = AccountInfoInteger(ACCOUNT_MARGIN_MODE);
