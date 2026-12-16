@@ -1,6 +1,8 @@
 #ifndef CTN_RECOVERY_MANAGER_MQH
 #define CTN_RECOVERY_MANAGER_MQH
 
+#include "CTNMarket.mqh"
+
 #include "CTNIdentity.mqh"
 
 // Локальное устойчивое хранилище восстановления и append-only журнал.
