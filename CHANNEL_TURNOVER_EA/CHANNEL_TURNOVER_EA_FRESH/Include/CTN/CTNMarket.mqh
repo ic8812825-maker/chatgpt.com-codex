@@ -3,6 +3,13 @@
 
 #include <Trade/Trade.mqh>
 
+// Не зависим от необязательного stdlib.mqh: в журнале сохраняем
+// стабильный числовой код терминальной ошибки в текстовом поле.
+string CTN_ErrorDescription(const int error_code)
+{
+   return StringFormat("terminal error %d",error_code);
+}
+
 // Forward declarations: CTNMarket is included before CTNInventory in the EA.
 ulong CTN_GetCycleSequenceContext();
 void CTN_LogDiagnostic(const string severity,const string module,
