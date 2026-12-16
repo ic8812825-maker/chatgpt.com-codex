@@ -4300,7 +4300,7 @@ bool CTN_FinalizeFinancialCycle()
 bool CTN_ReconcileFilledRotationInRecovery()
 {
    if(!EnableTrading || g_cycle_identity_sequence==0 ||
-      g_cycle_generation<2)
+      cycle_generation<2)
       return false;
 
    int next_generation=cycle_generation+1;
