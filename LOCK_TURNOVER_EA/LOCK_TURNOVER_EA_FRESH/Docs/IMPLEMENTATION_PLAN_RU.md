@@ -32,7 +32,8 @@
 - [x] LTEStateMachine.mqh: таблица разрешённых переходов и защитный переход в LTE_RECOVERY.
 - [ ] Подключение identity/state machine к главному EA и проверка восстановления.
 - [x] LTEInventory.mqh: read-only инвентаризация позиций, активных заявок и истории сделок по Symbol + Magic + Cycle ID.
-- [ ] Журнал PREPARED/SENT/CONFIRMED.
+- [x] LTEOperationJournal.mqh: append-only журнал PREPARED/SENT/UNKNOWN/CONFIRMED/REJECTED с проверкой переходов.
+- [ ] Интеграция журнала с реальными request/order/deal identifiers и проверка устойчивости при аварийном завершении.
 - [ ] Checkpoint и безопасное восстановление.
 
 ## Этап 3 — lock
