@@ -13,7 +13,7 @@ bool CTN_IdentityNameCycleSequence(const string name,const string prefix,
 // Общий диагностический канал: Experts log + постоянный append-only recovery log.
 bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
                           const int state,const string details,
-                          const uint retcode=0);
+                          const uint retcode);
 void CTN_LogDiagnostic(const string severity,const string module,
                        const string stage,const string reason,
                        const ulong magic,const string symbol,
