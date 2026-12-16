@@ -304,7 +304,7 @@ bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magi
          g_ctn_history_access_uncertain=true;
          CTN_LogDiagnostic("CRITICAL","PositionBook","CollectCycleInventoryExact","HISTORY_SELECT_BY_POSITION_FAILED",
                            magic,symbol,sequence,0,0,position_id,
-                           StringFormat("error=%d description='%s'",err,ErrorDescription(err)));
+                           StringFormat("error=%d description='%s'",err,CTN_ErrorDescription(err)));
          return false;
       }
 
@@ -408,7 +408,7 @@ bool CTN_CollectCyclePositionInventoryExact(const string symbol,const ulong magi
       CTN_LogDiagnostic("CRITICAL","PositionBook","CollectCycleInventoryExact","RESTORE_FULL_HISTORY_FAILED",
                         magic,symbol,sequence,0,0,0,
                         StringFormat("error=%d description='%s' positions=%d",
-                                     err,ErrorDescription(err),position_count));
+                                     err,CTN_ErrorDescription(err),position_count));
       return false;
    }
    CTN_LogDiagnostic("INFO","PositionBook","CollectCycleInventoryExact","INVENTORY_CONFIRMED",
