@@ -1,6 +1,8 @@
 #ifndef CTN_INSTANCE_MQH
 #define CTN_INSTANCE_MQH
 
+#include "CTNMarket.mqh"
+
 // Эти объявления нужны и при независимой проверке заголовка.
 ulong CTN_GetCycleSequenceContext();
 void CTN_LogDiagnostic(const string severity,const string module,
