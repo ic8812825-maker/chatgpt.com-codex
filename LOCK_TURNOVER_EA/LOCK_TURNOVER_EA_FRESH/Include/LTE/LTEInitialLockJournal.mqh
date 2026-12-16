@@ -1,0 +1,162 @@
+#ifndef LTE_INITIAL_LOCK_JOURNAL_MQH
+#define LTE_INITIAL_LOCK_JOURNAL_MQH
+
+#include "LTEInitialLock.mqh"
+#include "LTEOperationJournal.mqh"
+
+// Persistent two-leg operation identity. This module journals intent only;
+// it never sends or retries a broker request.
+string LTE_InitialLockOperationId(const LTE_CycleIdentity &identity,
+                                  const bool buy_leg)
+{
+   if(!identity.valid)
+      return "";
+   return "IL_" + identity.cycle_id + (buy_leg ? "_BUY" : "_SELL");
+}
+
+bool LTE_InitialLockReadLegStatus(const LTE_CycleIdentity &identity,
+                                  const bool buy_leg,
+                                  bool &found,
+                                  LTE_OPERATION_STATUS &status,
+                                  string &error_message)
+{
+   return LTE_GetLastOperationStatus(identity,
+                                      LTE_InitialLockOperationId(identity, buy_leg),
+                                      found, status, error_message);
+}
+
+bool LTE_InitialLockPrepareJournal(const LTE_CycleIdentity &identity,
+                                   const LTE_InitialLockPlan &plan,
+                                   string &error_message)
+{
+   error_message = "";
+   if(!identity.valid || plan.status != LTE_INITIAL_LOCK_PREFLIGHT_READY)
+   {
+      error_message = "Both-leg journal preparation requires a valid identity and successful pair preflight.";
+      return false;
+   }
+
+   bool buy_found = false;
+   bool sell_found = false;
+   LTE_OPERATION_STATUS buy_status = LTE_OP_PREPARED;
+   LTE_OPERATION_STATUS sell_status = LTE_OP_PREPARED;
+
+   if(!LTE_InitialLockReadLegStatus(identity, true, buy_found,
+                                    buy_status, error_message) ||
+      !LTE_InitialLockReadLegStatus(identity, false, sell_found,
+                                    sell_status, error_message))
+      return false;
+
+   // Any prior record means this cycle's leg must be reconciled, never
+   // silently prepared again. This also blocks after a crash between legs.
+   if(buy_found || sell_found)
+   {
+      error_message = "Initial lock journal already contains a leg record; duplicate preparation is forbidden. Reconciliation required.";
+      return false;
+   }
+
+   LTE_OperationRecord record;
+   ZeroMemory(record);
+   record.operation_id = LTE_InitialLockOperationId(identity, true);
+   record.operation_type = "INITIAL_LOCK_BUY";
+   record.status = LTE_OP_PREPARED;
+   record.requested_volume = plan.buy_request.volume;
+   record.requested_price = plan.buy_request.price;
+   record.event_time = (long)TimeCurrent();
+
+   if(!LTE_AppendOperationRecord(identity, record, false, error_message))
+      return false;
+
+   record.operation_id = LTE_InitialLockOperationId(identity, false);
+   record.operation_type = "INITIAL_LOCK_SELL";
+   record.requested_volume = plan.sell_request.volume;
+   record.requested_price = plan.sell_request.price;
+   record.event_time = (long)TimeCurrent();
+
+   if(!LTE_AppendOperationRecord(identity, record, false, error_message))
+   {
+      error_message = "BUY intent was journaled but SELL intent failed; cycle requires recovery. " + error_message;
+      return false;
+   }
+
+   return true;
+}
+
+bool LTE_InitialLockAppendLegStatus(const LTE_CycleIdentity &identity,
+                                    const bool buy_leg,
+                                    const LTE_OPERATION_STATUS next_status,
+                                    const ulong request_id,
+                                    const ulong order_ticket,
+                                    const ulong deal_ticket,
+                                    const double executed_volume,
+                                    const double executed_price,
+                                    const uint server_retcode,
+                                    const bool reconciliation_confirmed,
+                                    string &error_message)
+{
+   error_message = "";
+   bool found = false;
+   LTE_OPERATION_STATUS current = LTE_OP_PREPARED;
+
+   if(!LTE_InitialLockReadLegStatus(identity, buy_leg, found,
+                                    current, error_message))
+      return false;
+
+   if(!found)
+   {
+      error_message = "Cannot advance an initial-lock leg without PREPARED intent.";
+      return false;
+   }
+
+   LTE_OperationRecord record;
+   ZeroMemory(record);
+   record.operation_id = LTE_InitialLockOperationId(identity, buy_leg);
+   record.operation_type = buy_leg ? "INITIAL_LOCK_BUY" : "INITIAL_LOCK_SELL";
+   record.status = next_status;
+   record.request_id = request_id;
+   record.order_ticket = order_ticket;
+   record.deal_ticket = deal_ticket;
+   record.executed_volume = executed_volume;
+   record.executed_price = executed_price;
+   record.server_retcode = server_retcode;
+   record.event_time = (long)TimeCurrent();
+
+   return LTE_AppendOperationRecord(identity, record,
+                                    reconciliation_confirmed,
+                                    error_message);
+}
+
+bool LTE_InitialLockHasUnresolvedLeg(const LTE_CycleIdentity &identity,
+                                     bool &unresolved,
+                                     string &error_message)
+{
+   unresolved = true;
+   bool buy_found = false;
+   bool sell_found = false;
+   LTE_OPERATION_STATUS buy_status = LTE_OP_PREPARED;
+   LTE_OPERATION_STATUS sell_status = LTE_OP_PREPARED;
+
+   if(!LTE_InitialLockReadLegStatus(identity, true, buy_found,
+                                    buy_status, error_message) ||
+      !LTE_InitialLockReadLegStatus(identity, false, sell_found,
+                                    sell_status, error_message))
+      return false;
+
+   if(!buy_found && !sell_found)
+   {
+      unresolved = false;
+      return true;
+   }
+
+   // PREPARED, SENT and UNKNOWN are all non-terminal. CONFIRMED and
+   // REJECTED are terminal journal states, but pair-level strategy
+   // reconciliation is still a separate requirement.
+   unresolved =
+      (buy_found && buy_status != LTE_OP_CONFIRMED &&
+                    buy_status != LTE_OP_REJECTED) ||
+      (sell_found && sell_status != LTE_OP_CONFIRMED &&
+                     sell_status != LTE_OP_REJECTED);
+   return true;
+}
+
+#endif // LTE_INITIAL_LOCK_JOURNAL_MQH
