@@ -23,9 +23,11 @@
 - [ ] Утвердить число попыток и правило L3 unlock.
 
 ## Этап 2 — инфраструктура
-- [ ] Проверка hedging account.
-- [ ] Проверка volume min/max/step.
-- [ ] Проверка tick size/value, margin, spread.
+- [x] LTEConfig.mqh: базовая проверка статической конфигурации без торговых действий.
+- [x] LTEMarket.mqh: чтение основных спецификаций символа и проверка volume min/max/step без округления.
+- [x] LTEMarket.mqh: проверка разрешённого направления по trade mode символа.
+- [ ] Проверка hedging account в составе общей preflight-проверки.
+- [ ] Проверка tick size/value, margin, spread с утверждёнными лимитами.
 - [ ] Изоляция Symbol + Magic + Cycle ID.
 - [ ] Инвентаризация positions/orders/deals.
 - [ ] Журнал PREPARED/SENT/CONFIRMED.
