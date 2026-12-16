@@ -141,19 +141,6 @@ bool LTE_ObjectRegistryAcquire(const LTE_CycleIdentity &identity,
       return false;
    }
 
-   if(FileSize(lock_handle) == 0)
-   {
-      uchar marker = 1;
-      uint written = FileWriteArray(lock_handle, marker, 0, 1);
-      FileFlush(lock_handle);
-      if(written != 1)
-      {
-         error_message = "Cannot initialize registry lock file.";
-         FileClose(lock_handle);
-         lock_handle = INVALID_HANDLE;
-         return false;
-      }
-   }
    return true;
 }
 
@@ -172,7 +159,7 @@ bool LTE_ObjectRegistryValidEntry(const LTE_ObjectRegistryEntry &entry,
 {
    error_message = "";
    if(entry.version != LTE_OBJECT_REGISTRY_VERSION ||
-      entry.cycle_id != identity.cycle_id ||
+      !LTE_IsSafeIdentityToken(entry.cycle_id) ||
       entry.symbol != identity.symbol ||
       entry.magic != identity.magic)
    {
@@ -507,7 +494,8 @@ bool LTE_ObjectRegistryFind(const LTE_CycleIdentity &identity,
 
    for(int i = 0; i < count; i++)
    {
-      if(entries[i].object_type == object_type &&
+      if(entries[i].cycle_id == identity.cycle_id &&
+         entries[i].object_type == object_type &&
          entries[i].object_id == object_id)
       {
          found_entry = entries[i];
