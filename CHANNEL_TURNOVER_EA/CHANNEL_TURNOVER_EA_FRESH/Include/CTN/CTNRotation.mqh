@@ -483,12 +483,12 @@ bool CTN_ExecutePositionRotation(CTrade &trade_context,
    if(positions_before<3 || positions_before>5) return false;
 
    double tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
-   double carry_initial_volume=0.0,carry_exit_volume=0.0;
-   double small_initial_volume=0.0,small_exit_volume=0.0;
-   if(!CTN_PositionIdentifierDealVolumes(symbol,magic,carry_id,
-                                         carry_initial_volume,carry_exit_volume) ||
-      !CTN_PositionIdentifierDealVolumes(symbol,magic,old_small_id,
-                                         small_initial_volume,small_exit_volume))
+   double carry_initial_volume=0.0;
+   double small_initial_volume=0.0;
+   if(!CTN_PositionInitialVolumeForRotation(symbol,magic,carry_id,
+                                            carry_initial_volume) ||
+      !CTN_PositionInitialVolumeForRotation(symbol,magic,old_small_id,
+                                            small_initial_volume))
       return false;
    if(MathAbs(small_initial_volume-expected_small)>tolerance ||
       carry_initial_volume<=tolerance)
