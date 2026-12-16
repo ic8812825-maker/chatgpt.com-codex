@@ -272,6 +272,35 @@ bool LTE_GetLastOperationRecordUnlocked(const LTE_CycleIdentity &identity,
             error_message = "Immutable operation type/initial request parameters changed.";
             return false;
          }
+         if(parsed_record.executed_volume + 0.00000001 < last_record.executed_volume)
+         {
+            FileClose(handle);
+            error_message = "Cumulative executed volume regressed in operation history.";
+            return false;
+         }
+         if(last_record.executed_volume > 0.0 &&
+            MathAbs(parsed_record.executed_volume - last_record.executed_volume) <= 0.00000001 &&
+            parsed_record.executed_price > 0.0 && last_record.executed_price > 0.0 &&
+            MathAbs(parsed_record.executed_price - last_record.executed_price) > 0.00000001)
+         {
+            FileClose(handle);
+            error_message = "Cumulative execution price changed without a volume increase.";
+            return false;
+         }
+         if(last_record.request_id != 0 && parsed_record.request_id != 0 &&
+            parsed_record.request_id != last_record.request_id)
+         {
+            FileClose(handle);
+            error_message = "Broker request ID changed in operation history.";
+            return false;
+         }
+         if(last_record.order_ticket != 0 && parsed_record.order_ticket != 0 &&
+            parsed_record.order_ticket != last_record.order_ticket)
+         {
+            FileClose(handle);
+            error_message = "Broker order ticket changed in operation history.";
+            return false;
+         }
          if(!LTE_IsAllowedOperationStatusChange(true, previous_status,
                                                 parsed_record.status, true))
          {
