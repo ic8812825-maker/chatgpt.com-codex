@@ -460,7 +460,7 @@ bool LTE_LadderSelectBoundedCandidate(const LTE_LadderPosition &positions[],
    if(position_count<=0 || candidate_count<=0 || max_candidates<=0 ||
       candidate_count>max_candidates ||
       ArraySize(positions)<position_count ||
-      ArraySize(candidate_close_volumes)<candidate_count*position_count ||
+      candidate_count>ArraySize(candidate_close_volumes)/position_count ||
       scenario_count<=0 || ArraySize(scenario_prices)<scenario_count)
       return false;
 
