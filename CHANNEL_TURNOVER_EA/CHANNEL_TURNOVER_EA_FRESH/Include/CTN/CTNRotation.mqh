@@ -118,9 +118,24 @@ bool CTN_StoreCloseIntent(const ulong magic,const string symbol,
    string generation_key=CTN_CloseIntentGenerationKey(magic,symbol,position_id);
    string volume_key=CTN_CloseIntentVolumeKey(magic,symbol,position_id);
    if(key=="" || generation_key=="" || volume_key=="" ||
-      StringLen(volume_key)>63 || GlobalVariableCheck(key) ||
-      GlobalVariableCheck(generation_key) || GlobalVariableCheck(volume_key))
+      StringLen(volume_key)>63)
       return false;
+
+   // Повторное закрытие той же позиции разрешено только для полностью
+   // совпадающего intent. Это позволяет продолжить закрытие остатка после
+   // частичного/отклонённого запроса, не меняя POSITION_IDENTIFIER/объём.
+   bool marker_exists=GlobalVariableCheck(key);
+   bool generation_exists=GlobalVariableCheck(generation_key);
+   bool volume_exists=GlobalVariableCheck(volume_key);
+   if(marker_exists || generation_exists || volume_exists)
+   {
+      if(!marker_exists || !generation_exists || !volume_exists ||
+         GlobalVariableGet(key)!=1.0 ||
+         GlobalVariableGet(generation_key)!=(double)generation ||
+         GlobalVariableGet(volume_key)!=expected_volume)
+         return false;
+      return true;
+   }
 
    if(GlobalVariableSet(generation_key,(double)generation)==0 ||
       GlobalVariableSet(volume_key,expected_volume)==0)
