@@ -410,7 +410,6 @@ bool LTE_SummarizeInitialLockEntryDeals(
       }
    }
 
-   string prefix = LTE_CycleCommentPrefix(identity);
    for(int i = 0; i < total; i++)
    {
       ulong deal = tickets[i];
