@@ -132,6 +132,122 @@ bool LTE_ReadLastOperationStatus(const int handle,
    return true;
 }
 
+
+bool LTE_ParseOperationRecordFields(string &fields[],
+                                    LTE_OperationRecord &record)
+{
+   if(ArraySize(fields) != 13)
+      return false;
+
+   LTE_OPERATION_STATUS parsed;
+   if(!LTE_ParseOperationStatus(fields[3], parsed))
+      return false;
+
+   record.operation_id = fields[1];
+   record.operation_type = fields[2];
+   record.status = parsed;
+   record.request_id = (ulong)StringToInteger(fields[4]);
+   record.order_ticket = (ulong)StringToInteger(fields[5]);
+   record.deal_ticket = (ulong)StringToInteger(fields[6]);
+   record.requested_volume = StringToDouble(fields[7]);
+   record.executed_volume = StringToDouble(fields[8]);
+   record.requested_price = StringToDouble(fields[9]);
+   record.executed_price = StringToDouble(fields[10]);
+   record.server_retcode = (uint)StringToInteger(fields[11]);
+   record.event_time = (long)StringToInteger(fields[12]);
+
+   return (record.operation_id != "" &&
+           record.operation_type != "" &&
+           record.event_time > 0 &&
+           record.requested_volume >= 0.0 &&
+           record.executed_volume >= 0.0 &&
+           record.requested_price >= 0.0 &&
+           record.executed_price >= 0.0);
+}
+
+// Returns the complete latest row for an operation. This is used during
+// restart reconciliation so later status rows cannot erase original intent.
+bool LTE_GetLastOperationRecord(const LTE_CycleIdentity &identity,
+                                const string operation_id,
+                                bool &found,
+                                LTE_OperationRecord &last_record,
+                                string &error_message)
+{
+   found = false;
+   error_message = "";
+
+   if(!identity.valid || !LTE_IsSafeJournalToken(operation_id))
+   {
+      error_message = "Invalid identity or operation ID for journal record lookup.";
+      return false;
+   }
+
+   string filename = LTE_JournalFileName(identity);
+   int handle = FileOpen(filename, FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(handle == INVALID_HANDLE)
+   {
+      if(!FileIsExist(filename, FILE_COMMON))
+         return true;
+      error_message = "Cannot open operation journal for record lookup. Error=" +
+                      IntegerToString(GetLastError());
+      return false;
+   }
+
+   if(!FileSeek(handle, 0, SEEK_SET))
+   {
+      FileClose(handle);
+      error_message = "Cannot seek operation journal for record lookup.";
+      return false;
+   }
+
+   while(!FileIsEnding(handle))
+   {
+      string line = FileReadString(handle);
+      if(line == "")
+         continue;
+
+      string fields[];
+      int count = StringSplit(line, (ushort)9, fields);
+      if(count != 13)
+      {
+         FileClose(handle);
+         error_message = "Malformed journal row detected during record lookup.";
+         return false;
+      }
+
+      if(fields[0] != identity.cycle_id)
+      {
+         FileClose(handle);
+         error_message = "Journal row Cycle ID does not match requested identity.";
+         return false;
+      }
+
+      if(fields[1] != operation_id)
+         continue;
+
+      LTE_OperationRecord parsed_record;
+      if(!LTE_ParseOperationRecordFields(fields, parsed_record))
+      {
+         FileClose(handle);
+         error_message = "Invalid operation record fields.";
+         return false;
+      }
+
+      if(found && parsed_record.operation_type != last_record.operation_type)
+      {
+         FileClose(handle);
+         error_message = "Operation type changed within one operation ID.";
+         return false;
+      }
+
+      last_record = parsed_record;
+      found = true;
+   }
+
+   FileClose(handle);
+   return true;
+}
+
 bool LTE_GetLastOperationStatus(const LTE_CycleIdentity &identity,
                                   const string operation_id,
                                   bool &found,
