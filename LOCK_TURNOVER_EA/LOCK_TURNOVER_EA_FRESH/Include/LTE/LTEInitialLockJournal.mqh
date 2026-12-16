@@ -360,6 +360,7 @@ enum LTE_INITIAL_LOCK_JOURNAL_STATE
    LTE_ILJ_BROKER_REJECTED,
    LTE_ILJ_BROKER_CANCELLED,
    LTE_ILJ_BROKER_EXPIRED,
+   LTE_ILJ_TERMINAL_WITH_EXECUTION,
    LTE_ILJ_INCONSISTENT,
    LTE_ILJ_READ_ERROR
 };
@@ -471,6 +472,26 @@ bool LTE_InitialLockLoadJournalSnapshot(
    {
       snapshot.state = LTE_ILJ_PREPARED_PAIR;
       snapshot.explanation = "PREPARED intent exists; this cycle cannot be prepared again or sent automatically.";
+      return true;
+   }
+
+   // A terminal broker state does not mean that no volume was filled.
+   // Preserve this distinction so a cancelled/rejected remainder cannot be
+   // mistaken for a completely unexecuted initial-lock leg.
+   bool buy_terminal_with_fill =
+      ((snapshot.buy_record.status == LTE_OP_REJECTED ||
+        snapshot.buy_record.status == LTE_OP_CANCELLED ||
+        snapshot.buy_record.status == LTE_OP_EXPIRED) &&
+       snapshot.buy_record.executed_volume > 0.00000001);
+   bool sell_terminal_with_fill =
+      ((snapshot.sell_record.status == LTE_OP_REJECTED ||
+        snapshot.sell_record.status == LTE_OP_CANCELLED ||
+        snapshot.sell_record.status == LTE_OP_EXPIRED) &&
+       snapshot.sell_record.executed_volume > 0.00000001);
+   if(buy_terminal_with_fill || sell_terminal_with_fill)
+   {
+      snapshot.state = LTE_ILJ_TERMINAL_WITH_EXECUTION;
+      snapshot.explanation = "At least one broker order ended REJECTED/CANCELLED/EXPIRED after a partial fill; executed volume remains open exposure and requires inventory reconciliation before any further action.";
       return true;
    }
 
