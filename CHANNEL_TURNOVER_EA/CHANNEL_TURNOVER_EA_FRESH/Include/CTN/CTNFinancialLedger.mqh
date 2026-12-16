@@ -395,6 +395,16 @@ bool CTN_FinancialLedgerFixInitialLoss(const ulong magic,const string symbol,
          HistorySelect(0,TimeCurrent());
          return false;
       }
+      // Для уже сохранённой границы проверяем членство каждого тикета,
+      // но не зависим от порядка выдачи истории терминалом.
+      if(state.loss_ready &&
+         StringFind(state.t2_loss_deal_tickets,exact_ticket)<0)
+      {
+         PrintFormat("FINANCIAL LEDGER: обнаружена новая закрывающая сделка вне уже зафиксированной границы T2. deal=%I64u position_id=%I64u.",
+                     deal,loser_id);
+         HistorySelect(0,TimeCurrent());
+         return false;
+      }
       gross+=profit;
       exit_volume+=volume;
       boundary_tickets+=StringFormat("%I64u|",deal);
@@ -428,14 +438,19 @@ bool CTN_FinancialLedgerFixInitialLoss(const ulong magic,const string symbol,
    // совпадают с неизменяемым снимком.
    if(state.loss_ready)
    {
+      int stored_ticket_count=0;
+      for(int p=0;p<StringLen(state.t2_loss_deal_tickets);p++)
+         if(StringGetCharacter(state.t2_loss_deal_tickets,p)==StringGetCharacter("|",0))
+            stored_ticket_count++;
+      stored_ticket_count--;
       double loss_tolerance=MathMax(0.00000001,state.initial_loss*1.0e-10);
       if(state.loser_position_id!=loser_id ||
          MathAbs(state.initial_loss-MathAbs(gross))>loss_tolerance ||
-         state.t2_loss_deal_tickets!=boundary_tickets)
+         stored_ticket_count!=boundary_count)
       {
-         PrintFormat("FINANCIAL LEDGER: повторная сверка T2 не совпала с уже зафиксированной границей. position_id=%I64u stored_position_id=%I64u stored_loss=%.8f history_loss=%.8f stored_tickets=%s history_tickets=%s.",
+         PrintFormat("FINANCIAL LEDGER: повторная сверка T2 не совпала с уже зафиксированной границей. position_id=%I64u stored_position_id=%I64u stored_loss=%.8f history_loss=%.8f stored_deals=%d history_deals=%d.",
                      loser_id,state.loser_position_id,state.initial_loss,
-                     MathAbs(gross),state.t2_loss_deal_tickets,boundary_tickets);
+                     MathAbs(gross),stored_ticket_count,boundary_count);
          return false;
       }
    }
