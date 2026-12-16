@@ -2,6 +2,7 @@
 #define LTE_TRADE_TRANSACTION_BRIDGE_MQH
 
 #include "LTEObjectRegistry.mqh"
+#include "LTEOperationJournal.mqh"
 
 // Translate the broker's final/current order state without confusing a
 // partially filled order with a full fill or a zero-execution rejection.
