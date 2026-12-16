@@ -155,6 +155,26 @@ bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
    return ok;
 }
 
+void CTN_LogDiagnostic(const string severity,const string module,
+                       const string stage,const string reason,
+                       const ulong magic,const string symbol,
+                       const ulong cycle_id,const int generation,
+                       const ulong order_ticket,const ulong position_id,
+                       const string details,const uint retcode=0,
+                       const string retcode_text="")
+{
+   string record=StringFormat("severity=%s module=%s stage=%s reason=%s magic=%I64u symbol='%s' cycle_id=%I64u generation=%d order_ticket=%I64u position_id=%I64u retcode=%u retcode_text='%s' details={%s}",
+                              severity,module,stage,reason,magic,symbol,
+                              cycle_id,generation,order_ticket,position_id,
+                              retcode,retcode_text,details);
+   PrintFormat("CTN DIAGNOSTIC %s",record);
+   if(!CTN_RecoveryLogEvent("DIAGNOSTIC_"+severity,cycle_id,90,record,retcode))
+      PrintFormat("CTN DIAGNOSTIC LOG WRITE FAILED module=%s stage=%s reason=%s cycle_id=%I64u file='%s' storage_ready=%s last_error=%d description='%s'",
+                  module,stage,reason,cycle_id,g_ctn_recovery_log_file,
+                  (g_ctn_recovery_storage_ready ? "true" : "false"),
+                  GetLastError(),ErrorDescription(GetLastError()));
+}
+
 bool CTN_RecoveryCloseoutTransitionAllowed(const string kind,
                                             const bool found,
                                             const string previous_phase,
