@@ -139,18 +139,32 @@ bool LTE_CaptureTradeDeal(const ulong deal_ticket,
       return false;
    }
 
-   if(!HistoryOrderSelect(order_ticket))
+   // A partially filled order can remain active when its first deal
+   // arrives; support both active and historical originating orders.
+   bool active_order = OrderSelect(order_ticket);
+   if(!active_order && !HistoryOrderSelect(order_ticket))
    {
       error_message = "Cannot select originating order for deal " +
                       (string)deal_ticket + ".";
       return false;
    }
 
-   string order_symbol = HistoryOrderGetString(order_ticket, ORDER_SYMBOL);
-   ulong order_magic =
-      (ulong)HistoryOrderGetInteger(order_ticket, ORDER_MAGIC);
-   string order_comment =
-      HistoryOrderGetString(order_ticket, ORDER_COMMENT);
+   string order_symbol = "";
+   ulong order_magic = 0;
+   string order_comment = "";
+
+   if(active_order)
+   {
+      order_symbol = OrderGetString(ORDER_SYMBOL);
+      order_magic = (ulong)OrderGetInteger(ORDER_MAGIC);
+      order_comment = OrderGetString(ORDER_COMMENT);
+   }
+   else
+   {
+      order_symbol = HistoryOrderGetString(order_ticket, ORDER_SYMBOL);
+      order_magic = (ulong)HistoryOrderGetInteger(order_ticket, ORDER_MAGIC);
+      order_comment = HistoryOrderGetString(order_ticket, ORDER_COMMENT);
+   }
 
    if(deal_symbol != identity.symbol || order_symbol != identity.symbol ||
       deal_magic != identity.magic || order_magic != identity.magic)
