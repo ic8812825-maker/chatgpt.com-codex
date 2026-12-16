@@ -429,7 +429,7 @@ bool CTN_OperationSetState(const ulong magic,const string symbol,
                         magic,symbol,sequence,0,0,0,
                         StringFormat("tag='%s' key='%s' old_state=%d new_state=%d set_result=%I64d error=%d description='%s'",
                                      tag,key,old_state,next_state,(long)modified,
-                                     err,ErrorDescription(err)));
+                                     err,CTN_ErrorDescription(err)));
       return false;
    }
    GlobalVariablesFlush();
