@@ -96,14 +96,16 @@ string LTE_ObjectRegistryEncodeSymbol(const string symbol)
 string LTE_ObjectRegistryBaseName(const LTE_CycleIdentity &identity)
 {
    if(!identity.valid || !LTE_IsSafeIdentityToken(identity.cycle_id) ||
-      identity.symbol == "" || identity.magic == 0)
+      identity.symbol == "" || identity.magic == 0 ||
+      (long)AccountInfoInteger(ACCOUNT_LOGIN) <= 0 ||
+      AccountInfoString(ACCOUNT_SERVER) == "")
       return "";
 
    // One account-wide registry prevents the same broker object ID from
    // being assigned to different symbols, magic numbers or cycle IDs.
    return "LTE_OBJECT_REGISTRY_V1_" +
           (string)AccountInfoInteger(ACCOUNT_LOGIN) + "_" +
-          LTE_ObjectRegistryEncodeSymbol(AccountInfoString(ACCOUNT_SERVER));
+          (string)LTE_ObjectRegistryChecksumText(AccountInfoString(ACCOUNT_SERVER));
 }
 
 string LTE_ObjectRegistryFileName(const LTE_CycleIdentity &identity)
@@ -164,6 +166,8 @@ bool LTE_ObjectRegistryValidEntry(const LTE_ObjectRegistryEntry &entry,
       !LTE_IsSafeIdentityToken(entry.cycle_id) ||
       entry.symbol == "" ||
       entry.magic == 0 ||
+      entry.account_login <= 0 ||
+      entry.account_server == "" ||
       entry.account_login != (long)AccountInfoInteger(ACCOUNT_LOGIN) ||
       entry.account_server != AccountInfoString(ACCOUNT_SERVER))
    {
