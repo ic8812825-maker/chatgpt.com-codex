@@ -476,53 +476,92 @@ bool CTN_PositionOriginReadHistory(const string symbol,const ulong magic,
    opening_count=0;
    initial_volume=0.0;
    exit_volume=0.0;
-   if(symbol=="" || magic==0 || position_id==0 ||
-      !HistorySelectByPosition(position_id))
+   if(symbol=="" || magic==0 || position_id==0)
+      return false;
+   if(!HistorySelectByPosition(position_id))
    {
       g_ctn_history_access_uncertain=true;
       return false;
    }
+
+   bool valid=true;
    bool direction_set=false;
    for(int i=0;i<HistoryDealsTotal();i++)
    {
       ulong deal=HistoryDealGetTicket(i);
-      if(deal==0) return false;
-      if((ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID)!=position_id ||
+      if(deal==0 ||
+         (ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID)!=position_id ||
          HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol)
-         return false;
+      {
+         valid=false;
+         break;
+      }
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
       double volume=HistoryDealGetDouble(deal,DEAL_VOLUME);
-      if(!MathIsValidNumber(volume) || volume<=0.0) return false;
+      if(!MathIsValidNumber(volume) || volume<=0.0)
+      {
+         valid=false;
+         break;
+      }
       if(entry==DEAL_ENTRY_IN)
       {
-         if((ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic) return false;
+         if((ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic)
+         {
+            valid=false;
+            break;
+         }
          ENUM_DEAL_TYPE deal_type=(ENUM_DEAL_TYPE)HistoryDealGetInteger(deal,DEAL_TYPE);
          ENUM_POSITION_TYPE deal_direction;
          if(deal_type==DEAL_TYPE_BUY) deal_direction=POSITION_TYPE_BUY;
          else if(deal_type==DEAL_TYPE_SELL) deal_direction=POSITION_TYPE_SELL;
-         else return false;
-         if(direction_set && direction!=deal_direction) return false;
+         else
+         {
+            valid=false;
+            break;
+         }
+         if(direction_set && direction!=deal_direction)
+         {
+            valid=false;
+            break;
+         }
          direction=deal_direction;
          direction_set=true;
          ulong order=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
-         if(order==0 || (opening_order!=0 && opening_order!=order)) return false;
+         if(order==0 || (opening_order!=0 && opening_order!=order))
+         {
+            valid=false;
+            break;
+         }
          opening_order=order;
          int next=opening_count+1;
-         if(ArrayResize(opening_deals,next)!=next) return false;
+         if(ArrayResize(opening_deals,next)!=next)
+         {
+            valid=false;
+            break;
+         }
          opening_deals[opening_count]=deal;
          opening_count=next;
          initial_volume+=volume;
       }
       else if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY)
       {
-         if((ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic) return false;
+         if((ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic)
+         {
+            valid=false;
+            break;
+         }
          exit_volume+=volume;
       }
-      else return false;
+      else
+      {
+         valid=false;
+         break;
+      }
    }
+
    bool restored=HistorySelect(0,TimeCurrent());
    if(!restored) g_ctn_history_access_uncertain=true;
-   return (restored && direction_set && opening_order!=0 && opening_count>0 &&
+   return (valid && restored && direction_set && opening_order!=0 && opening_count>0 &&
            initial_volume>0.0 && MathIsValidNumber(initial_volume) &&
            MathIsValidNumber(exit_volume) && exit_volume<=initial_volume+1.0e-8);
 }
@@ -561,6 +600,7 @@ bool CTN_PositionOriginMatches(const string symbol,const ulong magic,
    if(!CTN_PositionOriginStoreTicketSet(CTN_PositionOriginDealPrefix(magic,symbol,position_id),
                                         deals,deal_count))
       return false;
+   GlobalVariablesFlush();
    ulong live_ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,position_id);
    if(live_ticket!=0)
    {
@@ -603,6 +643,7 @@ bool CTN_RegisterPositionOrigin(const string symbol,const ulong magic,
    string direction_key=CTN_PositionOriginScalarKey("T",magic,symbol,position_id);
    string volume_key=CTN_PositionOriginScalarKey("V",magic,symbol,position_id);
    if(generation_key=="" || direction_key=="" || volume_key=="") return false;
+   double tolerance=MathMax(1.0e-8,SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP)*0.25);
    bool generation_exists=GlobalVariableCheck(generation_key);
    bool direction_exists=GlobalVariableCheck(direction_key);
    bool volume_exists=GlobalVariableCheck(volume_key);
