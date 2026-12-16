@@ -307,9 +307,22 @@ bool CTN_OperationPrepare(const ulong magic,const string symbol,const string tag
    state=CTN_OP_ABSENT;
    ulong sequence=CTN_GetCycleSequenceContext();
    if(sequence==0 || magic==0 || symbol=="" || tag=="" || kind<1 || kind>2 ||
-      lots<=0.0 || !MathIsValidNumber(price) || price<0.0 ||
-      !CTN_OperationEnsureIdentity(magic,symbol,tag,sequence))
+      lots<=0.0 || !MathIsValidNumber(price) || price<0.0)
+   {
+      CTN_LogDiagnostic("ERROR","OperationJournal","Prepare","INVALID_OPERATION_PARAMETERS",
+                        magic,symbol,sequence,0,0,0,
+                        StringFormat("tag='%s' kind=%d order_type=%d lots=%.8f price=%.8f",
+                                     tag,kind,(int)order_type,lots,price));
       return false;
+   }
+   if(!CTN_OperationEnsureIdentity(magic,symbol,tag,sequence))
+   {
+      CTN_LogDiagnostic("CRITICAL","OperationJournal","Prepare","OPERATION_IDENTITY_WRITE_FAILED",
+                        magic,symbol,sequence,0,0,0,
+                        StringFormat("tag='%s' kind=%d order_type=%d lots=%.8f price=%.8f",
+                                     tag,kind,(int)order_type,lots,price));
+      return false;
+   }
 
    string prefix=CTN_OperationBase(magic,symbol,tag,sequence);
    if(GlobalVariableCheck(prefix+".s"))
@@ -398,12 +411,38 @@ bool CTN_OperationSetState(const ulong magic,const string symbol,
    if(old_state==CTN_OP_REJECTED || old_state==CTN_OP_CANCELLED ||
       old_state==CTN_OP_EXECUTED || old_state==CTN_OP_CONFIRMED)
       if(next_state==CTN_OP_RECONCILED) allowed=true;
-   if(!allowed) return false;
+   if(!allowed)
+   {
+      CTN_LogDiagnostic("CRITICAL","OperationJournal","SetState","ILLEGAL_STATE_TRANSITION",
+                        magic,symbol,sequence,0,0,0,
+                        StringFormat("tag='%s' key='%s' old_state=%d requested_state=%d",
+                                     tag,key,old_state,next_state));
+      return false;
+   }
    if(current==(double)next_state) return true;
-   if(!GlobalVariableSet(key,(double)next_state)) return false;
+   ResetLastError();
+   datetime modified=GlobalVariableSet(key,(double)next_state);
+   int err=GetLastError();
+   if(modified==0)
+   {
+      CTN_LogDiagnostic("CRITICAL","OperationJournal","SetState","STATE_WRITE_FAILED",
+                        magic,symbol,sequence,0,0,0,
+                        StringFormat("tag='%s' key='%s' old_state=%d new_state=%d set_result=%I64d error=%d description='%s'",
+                                     tag,key,old_state,next_state,(long)modified,
+                                     err,ErrorDescription(err)));
+      return false;
+   }
    GlobalVariablesFlush();
-   return (GlobalVariableCheck(key) &&
-           GlobalVariableGet(key)==(double)next_state);
+   if(!GlobalVariableCheck(key) || GlobalVariableGet(key)!=(double)next_state)
+   {
+      CTN_LogDiagnostic("CRITICAL","OperationJournal","SetState","STATE_READBACK_FAILED",
+                        magic,symbol,sequence,0,0,0,
+                        StringFormat("tag='%s' key='%s' old_state=%d expected_state=%d actual=%.16f",
+                                     tag,key,old_state,next_state,
+                                     (GlobalVariableCheck(key) ? GlobalVariableGet(key) : -1.0)));
+      return false;
+   }
+   return true;
 }
 
 string CTN_OperationSessionKey(const ulong magic,const string symbol)
