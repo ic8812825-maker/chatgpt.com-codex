@@ -34,7 +34,11 @@
 - [x] LTEInventory.mqh: read-only инвентаризация позиций, активных заявок и истории сделок по Symbol + Magic + Cycle ID.
 - [x] LTEOperationJournal.mqh: append-only журнал PREPARED/SENT/UNKNOWN/CONFIRMED/REJECTED с проверкой переходов.
 - [ ] Интеграция журнала с реальными request/order/deal identifiers и проверка устойчивости при аварийном завершении.
-- [ ] Checkpoint и безопасное восстановление.
+- [x] LTERecovery.mqh: append-only checkpoint с версией, Cycle ID, последовательностью и контрольной суммой.
+- [x] LTERecovery.mqh: сверка количества/объёмов позиций и отложенных ордеров с live inventory.
+- [ ] Сверка незавершённых операций журнала с брокерской историей перед восстановлением.
+- [ ] Устойчивое восстановление ledger peak/max DD из checkpoint и проверка crash-consistency.
+- [ ] Подключение recovery к OnInit/OnTick главного EA.
 
 ## Этап 3 — lock
 - [ ] Открытие двух сторон с обработкой одностороннего исполнения.
