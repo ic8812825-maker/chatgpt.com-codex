@@ -504,10 +504,10 @@ bool LTE_VerifyInitialLockRegistry(const LTE_CycleIdentity &identity,
    return false;
 }
 
-// Confirmation is based on observed open inventory, never on a successful
-// request/preflight. This is still a provisional comment-identity snapshot;
-// the authoritative registry/history reconciliation must be connected before
-// any future execution authorization.
+// Legacy compatibility entry point. Comment-based inventory is not an
+// authoritative source for initial-lock confirmation; only the exact
+// operation-journal + ORDER->DEAL->POSITION registry path may confirm it.
+// Keep the signature to avoid breaking any external include, but fail closed.
 bool LTE_VerifyInitialLockInventory(const LTE_CycleIdentity &identity,
                                     const double expected_buy_volume,
                                     const double expected_sell_volume,
@@ -515,56 +515,10 @@ bool LTE_VerifyInitialLockInventory(const LTE_CycleIdentity &identity,
                                     LTE_InventorySnapshot &inventory,
                                     string &error_message)
 {
-   error_message = "";
-
-   if(plan.status != LTE_INITIAL_LOCK_PREFLIGHT_READY &&
-      plan.status != LTE_INITIAL_LOCK_WAITING_FOR_BUY_AND_SELL)
-   {
-      error_message = "Initial lock plan is not in a verifiable state.";
-      plan.last_error = error_message;
-      return false;
-   }
-
-   if(!LTE_LoadInventory(identity, (datetime)identity.created_time,
-                         TimeCurrent(), inventory, error_message))
-   {
-      plan.status = LTE_INITIAL_LOCK_RECOVERY;
-      plan.last_error = "Inventory read failed: " + error_message;
-      error_message = plan.last_error;
-      return false;
-   }
-
-   LTE_MarketSnapshot market;
-   if(!LTE_LoadMarketSnapshot(identity.symbol, market, error_message))
-   {
-      plan.status = LTE_INITIAL_LOCK_RECOVERY;
-      plan.last_error = "Cannot load volume tolerance: " + error_message;
-      error_message = plan.last_error;
-      return false;
-   }
-
-   double tolerance = MathMax(1e-8, market.volume_step * 1e-6);
-   bool buy_ok = (MathAbs(inventory.buy_volume - expected_buy_volume) <= tolerance);
-   bool sell_ok = (MathAbs(inventory.sell_volume - expected_sell_volume) <= tolerance);
-
-   if(inventory.pending_orders != 0 ||
-      inventory.buy_positions <= 0 ||
-      inventory.sell_positions <= 0 ||
-      !buy_ok || !sell_ok)
-   {
-      plan.status = LTE_INITIAL_LOCK_WAITING_FOR_BUY_AND_SELL;
-      plan.last_error =
-         "Initial lock not confirmed: observed BUY=" +
-         DoubleToString(inventory.buy_volume, 8) +
-         ", SELL=" + DoubleToString(inventory.sell_volume, 8) +
-         ", pending=" + IntegerToString(inventory.pending_orders) + ".";
-      error_message = plan.last_error;
-      return false;
-   }
-
-   plan.status = LTE_INITIAL_LOCK_CONFIRMED;
-   plan.last_error = "";
-   return true;
+   error_message = "Comment-based inventory confirmation is disabled; use LTE_VerifyInitialLockRegistry for authoritative initial-lock reconciliation.";
+   plan.status = LTE_INITIAL_LOCK_RECOVERY;
+   plan.last_error = error_message;
+   return false;
 }
 
 #endif // LTE_INITIAL_LOCK_MQH
