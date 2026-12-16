@@ -230,4 +230,109 @@ bool LTE_CaptureTradeDeal(const ulong deal_ticket,
    return true;
 }
 
+
+// Rebuild the cycle's broker-object index after EA restart.
+// History is selected across the account's available range because the
+// cycle creation timestamp is not yet persisted independently. Only objects
+// with exact Symbol + Magic + LTE:<CycleId>: ownership are registered.
+// This routine is read-only with respect to the broker; it never trades.
+bool LTE_BackfillTradeHistory(const LTE_CycleIdentity &identity,
+                              int &orders_registered,
+                              int &deals_registered,
+                              string &error_message)
+{
+   orders_registered = 0;
+   deals_registered = 0;
+   error_message = "";
+
+   if(!identity.valid)
+   {
+      error_message = "History backfill requires a valid cycle identity.";
+      return false;
+   }
+
+   datetime to_time = TimeCurrent();
+   if(to_time <= 0)
+   {
+      error_message = "Broker/server time unavailable for history backfill.";
+      return false;
+   }
+
+   ResetLastError();
+   if(!HistorySelect((datetime)0, to_time))
+   {
+      error_message = "HistorySelect failed during cycle backfill. Error=" +
+                      IntegerToString(GetLastError());
+      return false;
+   }
+
+   // Register historical orders first so DEAL -> ORDER links can resolve.
+   int history_orders = HistoryOrdersTotal();
+   for(int i = 0; i < history_orders; i++)
+   {
+      ulong ticket = HistoryOrderGetTicket(i);
+      if(ticket == 0)
+      {
+         error_message = "Cannot read historical order ticket during backfill.";
+         return false;
+      }
+
+      bool captured = false;
+      string capture_error = "";
+      if(!LTE_CaptureTradeOrder(ticket, identity, captured, capture_error))
+      {
+         error_message = "Historical ORDER backfill failed for ticket " +
+                         (string)ticket + ": " + capture_error;
+         return false;
+      }
+      if(captured) orders_registered++;
+   }
+
+   // Also index currently active orders; they may not yet be in history.
+   int active_orders = OrdersTotal();
+   for(int i = 0; i < active_orders; i++)
+   {
+      ulong ticket = OrderGetTicket(i);
+      if(ticket == 0)
+      {
+         error_message = "Cannot read active order ticket during backfill.";
+         return false;
+      }
+
+      bool captured = false;
+      string capture_error = "";
+      if(!LTE_CaptureTradeOrder(ticket, identity, captured, capture_error))
+      {
+         error_message = "Active ORDER backfill failed for ticket " +
+                         (string)ticket + ": " + capture_error;
+         return false;
+      }
+      if(captured) orders_registered++;
+   }
+
+   // Deals are processed only after their source orders have been indexed.
+   int history_deals = HistoryDealsTotal();
+   for(int i = 0; i < history_deals; i++)
+   {
+      ulong ticket = HistoryDealGetTicket(i);
+      if(ticket == 0)
+      {
+         error_message = "Cannot read historical deal ticket during backfill.";
+         return false;
+      }
+
+      bool captured = false;
+      string capture_error = "";
+      if(!LTE_CaptureTradeDeal(ticket, identity, captured, capture_error))
+      {
+         error_message = "Historical DEAL backfill failed for ticket " +
+                         (string)ticket + ": " + capture_error;
+         return false;
+      }
+      if(captured) deals_registered++;
+   }
+
+   return true;
+}
+
 #endif // LTE_TRADE_TRANSACTION_BRIDGE_MQH
