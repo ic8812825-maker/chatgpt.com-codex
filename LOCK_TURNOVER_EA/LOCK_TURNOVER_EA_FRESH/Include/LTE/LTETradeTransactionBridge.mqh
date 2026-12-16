@@ -3,6 +3,52 @@
 
 #include "LTEObjectRegistry.mqh"
 
+// Translate the broker's final/current order state without confusing a
+// partially filled order with a full fill or a zero-execution rejection.
+// The caller must still reconcile deal history before treating this as the
+// operation's final executed-volume result.
+bool LTE_MapBrokerOrderState(const ENUM_ORDER_STATE broker_state,
+                             LTE_OPERATION_STATUS &operation_status,
+                             bool &is_terminal)
+{
+   is_terminal = false;
+   switch(broker_state)
+   {
+      case ORDER_STATE_STARTED:
+      case ORDER_STATE_PLACED:
+         operation_status = LTE_OP_SENT;
+         return true;
+
+      case ORDER_STATE_PARTIAL:
+         operation_status = LTE_OP_PARTIAL;
+         return true;
+
+      case ORDER_STATE_FILLED:
+         operation_status = LTE_OP_CONFIRMED;
+         is_terminal = true;
+         return true;
+
+      case ORDER_STATE_CANCELED:
+         operation_status = LTE_OP_CANCELLED;
+         is_terminal = true;
+         return true;
+
+      case ORDER_STATE_REJECTED:
+         operation_status = LTE_OP_REJECTED;
+         is_terminal = true;
+         return true;
+
+      case ORDER_STATE_EXPIRED:
+         operation_status = LTE_OP_EXPIRED;
+         is_terminal = true;
+         return true;
+
+      default:
+         operation_status = LTE_OP_UNKNOWN;
+         return false;
+   }
+}
+
 // Captures broker-assigned identifiers after a real BUY/SELL deal appears.
 // This bridge is observational: it never submits, modifies or closes trades.
 // A deal is registered only when its deal/order comment explicitly carries
