@@ -369,6 +369,10 @@ bool LTE_LadderScoreStageCandidate(const LTE_LadderPosition &positions[],
       if(!LTE_LadderVolumeOnStep(close_volumes[i],volume_step,minimum_volume) ||
          close_volumes[i]>positions[i].volume+1e-8)
          return false;
+      double remaining_volume=positions[i].volume-close_volumes[i];
+      if(remaining_volume>1e-8 &&
+         !LTE_LadderVolumeOnStep(remaining_volume,volume_step,minimum_volume))
+         return false;
    }
 
    LTE_LadderClosePlan close_plan;
