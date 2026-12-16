@@ -1873,7 +1873,8 @@ bool CTN_ValidateSurvivorRole(const int generation)
       double tolerance=(step>0.0 ? step*0.25 : 0.0000001);
       return (survivor==expected_id &&
               (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)==expected_type &&
-              MathAbs(PositionGetDouble(POSITION_VOLUME)-expected_lots)<=tolerance);
+              MathAbs(PositionGetDouble(POSITION_VOLUME)-expected_lots)<=tolerance &&
+              CTN_PositionOriginMatches(_Symbol,InstanceMagic(),survivor,1,0));
    }
 
    ulong previous_big=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,
@@ -1888,7 +1889,9 @@ bool CTN_ValidateSurvivorRole(const int generation)
                                               CTN_PointBigTag(generation-1));
    return (previous_big_order!=0 &&
            CTN_ValidatePositionAgainstOrder(survivor,previous_big_order,
-                                             CTN_NormalizeVolume(_Symbol,ReversalLots)));
+                                             CTN_NormalizeVolume(_Symbol,ReversalLots)) &&
+           CTN_PositionOriginMatches(_Symbol,InstanceMagic(),survivor,
+                                      generation-1,previous_big_order));
 }
 
 bool CTN_CompleteT3Rotation()
@@ -2231,7 +2234,9 @@ bool CTN_ValidatePositionBookGeneration(const int generation,const int expected_
       !CTN_ValidatePositionAgainstOrder(big,big_order,
                                         CTN_NormalizeVolume(_Symbol,ReversalLots)) ||
       !CTN_ValidatePositionAgainstOrder(small,small_order,
-                                        CTN_NormalizeVolume(_Symbol,ContinuationLots)))
+                                        CTN_NormalizeVolume(_Symbol,ContinuationLots)) ||
+      !CTN_PositionOriginMatches(_Symbol,InstanceMagic(),big,generation,big_order) ||
+      !CTN_PositionOriginMatches(_Symbol,InstanceMagic(),small,generation,small_order))
       return false;
    return true;
 }
@@ -2250,6 +2255,15 @@ bool CTN_ValidateLivePointPositionSet(const int generation,
    ulong old_small=CTN_LoadPositionRoleIdentifier(InstanceMagic(),_Symbol,generation,"SMALL");
    if(carry==0 || retained_big==0 || old_small==0 ||
       carry==retained_big || carry==old_small || retained_big==old_small)
+      return false;
+
+   int carry_origin_generation=(generation==2 ? 1 : generation-1);
+   ulong retained_origin_order=CTN_GenerationBigOrder(generation);
+   ulong small_origin_order=CTN_GenerationSmallOrder(generation);
+   if(retained_origin_order==0 || small_origin_order==0 ||
+      !CTN_PositionOriginMatches(_Symbol,InstanceMagic(),carry,carry_origin_generation,0) ||
+      !CTN_PositionOriginMatches(_Symbol,InstanceMagic(),retained_big,generation,retained_origin_order) ||
+      !CTN_PositionOriginMatches(_Symbol,InstanceMagic(),old_small,generation,small_origin_order))
       return false;
 
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
