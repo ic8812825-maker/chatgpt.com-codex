@@ -1,6 +1,8 @@
 #ifndef CTN_FINANCIAL_LEDGER_MQH
 #define CTN_FINANCIAL_LEDGER_MQH
 
+#include "CTNMarket.mqh"
+
 #include "CTNRecoveryManager.mqh"
 
 // Точный сборщик PositionBook объявлен здесь, поскольку ledger подключается раньше PositionBook.
