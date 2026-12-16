@@ -20,7 +20,13 @@ bool CTN_RealTradingAllowed()
 {
    // NO блокирует только реальный торговый счёт; тестер и демо остаются доступны.
    ENUM_ACCOUNT_TRADE_MODE mode=(ENUM_ACCOUNT_TRADE_MODE)AccountInfoInteger(ACCOUNT_TRADE_MODE);
-   return (REAL_TRADING_ALLOWED || mode!=ACCOUNT_TRADE_MODE_REAL);
+   bool allowed=(REAL_TRADING_ALLOWED || mode!=ACCOUNT_TRADE_MODE_REAL);
+   if(!allowed)
+      CTN_LogDiagnostic("WARN","Market","RealTradingGuard","REAL_ACCOUNT_TRADING_HARD_BLOCKED",
+                        0,_Symbol,CTN_GetCycleSequenceContext(),0,0,0,
+                        StringFormat("REAL_TRADING_ALLOWED=%s account_trade_mode=%d EnableTrading_input_is_not_an_override",
+                                     (REAL_TRADING_ALLOWED ? "true" : "false"),(int)mode));
+   return allowed;
 }
 
 // Общие функции работы с параметрами торгового символа.
@@ -35,18 +41,30 @@ bool CTN_PendingPriceAllowed(const string symbol,const ENUM_ORDER_TYPE type,
    if(!SymbolInfoDouble(symbol,SYMBOL_POINT,point) || point<=0.0)
    {
       reason="не удалось получить корректный SYMBOL_POINT";
+      CTN_LogDiagnostic("ERROR","Market","PendingPriceAllowed","SYMBOL_POINT_UNAVAILABLE",
+                        0,symbol,CTN_GetCycleSequenceContext(),0,0,0,
+                        StringFormat("order_type=%d price=%.10f bid=%.10f ask=%.10f",
+                                     (int)type,price,tick.bid,tick.ask));
       return false;
    }
    if(!SymbolInfoInteger(symbol,SYMBOL_TRADE_STOPS_LEVEL,stops_level) ||
       stops_level<0)
    {
       reason="не удалось получить корректный SYMBOL_TRADE_STOPS_LEVEL";
+      CTN_LogDiagnostic("ERROR","Market","PendingPriceAllowed","STOPS_LEVEL_UNAVAILABLE",
+                        0,symbol,CTN_GetCycleSequenceContext(),0,0,0,
+                        StringFormat("order_type=%d price=%.10f point=%.10f stops_level=%I64d",
+                                     (int)type,price,point,stops_level));
       return false;
    }
    if(price<=0.0 || tick.ask<=0.0 || tick.bid<=0.0 || tick.ask<tick.bid)
    {
       reason=StringFormat("некорректная цена/котировка: price=%.8f bid=%.8f ask=%.8f",
                           price,tick.bid,tick.ask);
+      CTN_LogDiagnostic("ERROR","Market","PendingPriceAllowed","INVALID_PRICE_OR_TICK",
+                        0,symbol,CTN_GetCycleSequenceContext(),0,0,0,
+                        StringFormat("order_type=%d price=%.10f bid=%.10f ask=%.10f",
+                                     (int)type,price,tick.bid,tick.ask));
       return false;
    }
    double minimum_distance=(double)stops_level*point;
@@ -58,6 +76,9 @@ bool CTN_PendingPriceAllowed(const string symbol,const ENUM_ORDER_TYPE type,
    else
    {
       reason="тип не является поддерживаемой отложенной заявкой";
+      CTN_LogDiagnostic("ERROR","Market","PendingPriceAllowed","UNSUPPORTED_PENDING_ORDER_TYPE",
+                        0,symbol,CTN_GetCycleSequenceContext(),0,0,0,
+                        StringFormat("order_type=%d price=%.10f",(int)type,price));
       return false;
    }
    double tolerance=point*0.1;
@@ -65,6 +86,11 @@ bool CTN_PendingPriceAllowed(const string symbol,const ENUM_ORDER_TYPE type,
    {
       reason=StringFormat("distance=%.8f minimum=%.8f stops_level=%d points",
                           actual_distance,minimum_distance,(int)stops_level);
+      CTN_LogDiagnostic("WARN","Market","PendingPriceAllowed","PENDING_PRICE_TOO_CLOSE",
+                        0,symbol,CTN_GetCycleSequenceContext(),0,0,0,
+                        StringFormat("order_type=%d price=%.10f bid=%.10f ask=%.10f distance=%.10f minimum_distance=%.10f stops_level=%d point=%.10f",
+                                     (int)type,price,tick.bid,tick.ask,actual_distance,
+                                     minimum_distance,(int)stops_level,point));
       return false;
    }
    return true;
@@ -116,10 +142,20 @@ bool CTN_PendingOrderInsideFreezeLevel(const string symbol,
 // Вызывается непосредственно перед созданием новых торговых обязательств.
 bool CTN_TradeEnvironmentAllowed()
 {
-   return (MQLInfoInteger(MQL_TRADE_ALLOWED) &&
-           TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) &&
-           AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) &&
-           AccountInfoInteger(ACCOUNT_TRADE_EXPERT));
+   bool mql_allowed=(bool)MQLInfoInteger(MQL_TRADE_ALLOWED);
+   bool terminal_allowed=(bool)TerminalInfoInteger(TERMINAL_TRADE_ALLOWED);
+   bool account_allowed=(bool)AccountInfoInteger(ACCOUNT_TRADE_ALLOWED);
+   bool expert_allowed=(bool)AccountInfoInteger(ACCOUNT_TRADE_EXPERT);
+   bool allowed=(mql_allowed && terminal_allowed && account_allowed && expert_allowed);
+   if(!allowed)
+      CTN_LogDiagnostic("WARN","Market","TradeEnvironmentAllowed","TRADE_PERMISSION_DENIED",
+                        0,_Symbol,CTN_GetCycleSequenceContext(),0,0,0,
+                        StringFormat("mql_allowed=%s terminal_allowed=%s account_allowed=%s expert_allowed=%s",
+                                     (mql_allowed ? "true" : "false"),
+                                     (terminal_allowed ? "true" : "false"),
+                                     (account_allowed ? "true" : "false"),
+                                     (expert_allowed ? "true" : "false")));
+   return allowed;
 }
 
 // Проверяет торговый режим символа и маску разрешённых типов заявок.
