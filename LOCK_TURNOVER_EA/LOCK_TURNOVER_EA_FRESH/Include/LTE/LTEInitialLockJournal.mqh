@@ -124,6 +124,21 @@ bool LTE_InitialLockAppendLegStatus(const LTE_CycleIdentity &identity,
       return false;
    }
 
+   if(!MathIsValidNumber(executed_volume) ||
+      !MathIsValidNumber(executed_price) ||
+      executed_volume < 0.0 || executed_price < 0.0)
+   {
+      error_message = "Cumulative execution volume/price must be finite and non-negative.";
+      return false;
+   }
+
+   if(executed_volume > 0.0 &&
+      executed_volume + 0.00000001 < previous_record.executed_volume)
+   {
+      error_message = "Cumulative executed volume cannot decrease between journal events.";
+      return false;
+   }
+
    LTE_OperationRecord record;
    record.operation_id = previous_record.operation_id;
    record.operation_type = previous_record.operation_type;
@@ -135,6 +150,8 @@ bool LTE_InitialLockAppendLegStatus(const LTE_CycleIdentity &identity,
    record.request_id = (request_id != 0 ? request_id : previous_record.request_id);
    record.order_ticket = (order_ticket != 0 ? order_ticket : previous_record.order_ticket);
    record.deal_ticket = (deal_ticket != 0 ? deal_ticket : previous_record.deal_ticket);
+   // executed_volume is cumulative for the entire operation, not the latest fill.
+   // executed_price must be the cumulative volume-weighted average price.
    record.executed_volume = (executed_volume > 0.0 ?
                              executed_volume : previous_record.executed_volume);
    record.executed_price = (executed_price > 0.0 ?
