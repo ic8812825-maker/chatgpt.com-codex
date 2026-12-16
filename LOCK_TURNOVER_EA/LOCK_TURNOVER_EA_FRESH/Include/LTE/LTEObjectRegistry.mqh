@@ -191,15 +191,17 @@ bool LTE_ObjectRegistryValidEntry(const LTE_ObjectRegistryEntry &entry,
       return false;
    }
    if(entry.object_type == LTE_OBJECT_DEAL &&
-      entry.related_order_id == 0)
+      (entry.related_order_id == 0 || entry.related_deal_id != 0))
    {
-      error_message = "DEAL row requires its confirmed DEAL_ORDER identifier.";
+      error_message = "DEAL row requires DEAL_ORDER; related_deal_id is reserved and must be zero.";
       return false;
    }
    if(entry.object_type == LTE_OBJECT_POSITION &&
-      (entry.related_order_id != 0 || entry.related_deal_id != 0))
+      (entry.related_order_id != 0 ||
+       entry.related_deal_id != 0 ||
+       entry.related_position_id != 0))
    {
-      error_message = "POSITION row stores its stable identifier only.";
+      error_message = "POSITION row stores its stable identifier only; all relation fields must be zero.";
       return false;
    }
    return true;
