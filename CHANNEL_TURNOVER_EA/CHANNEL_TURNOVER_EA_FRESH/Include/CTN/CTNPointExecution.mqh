@@ -42,6 +42,64 @@ bool CTN_CancelNewPointOrder(CTrade &trade_context,const ulong ticket)
            !CTN_OrderHasAnyFill(ticket));
 }
 
+bool CTN_SendNextPointOrder(CTrade &trade_context,const string symbol,
+                              const ulong magic,const int generation,
+                              const string tag,const int slot,
+                              const ENUM_ORDER_TYPE order_type,
+                              const double lots,const double price,
+                              ulong &ticket)
+{
+   ticket=0;
+   if(!CTN_OperationSetState(magic,symbol,tag,CTN_OP_SENT))
+      return false;
+
+   bool ok=false;
+   if(order_type==ORDER_TYPE_BUY_STOP)
+      ok=trade_context.BuyStop(lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,tag);
+   else if(order_type==ORDER_TYPE_SELL_STOP)
+      ok=trade_context.SellStop(lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,tag);
+   else if(order_type==ORDER_TYPE_SELL_LIMIT)
+      ok=trade_context.SellLimit(lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,tag);
+   else if(order_type==ORDER_TYPE_BUY_LIMIT)
+      ok=trade_context.BuyLimit(lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,tag);
+   else
+      return false;
+
+   uint retcode=trade_context.ResultRetcode();
+   ulong result_ticket=trade_context.ResultOrder();
+   if(!ok || !CTN_TradeResultAccepted(trade_context) || result_ticket==0)
+   {
+      CTN_OperationSetState(magic,symbol,tag,CTN_OP_RESULT_UNKNOWN);
+      PrintFormat("ОШИБКА ОТПРАВКИ: T%d %s type=%d volume=%.2f price=%.*f bool=%s retcode=%u (%s) order=%I64u deal=%I64u. Вторая заявка не считается установленной.",
+                  generation,(slot==1 ? "SMALL/STOP" : "BIG/LIMIT"),
+                  (int)order_type,lots,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS),
+                  price,(ok ? "true" : "false"),retcode,
+                  trade_context.ResultRetcodeDescription(),
+                  result_ticket,trade_context.ResultDeal());
+      return false;
+   }
+
+   ticket=result_ticket;
+   if(!CTN_StoreOrderTicket(magic,symbol,tag,ticket) ||
+      !CTN_IdentityBindOrderTicket(magic,symbol,generation,slot,tag,ticket) ||
+      !CTN_OrderMatchesPlan(ticket,symbol,magic,order_type,price,lots))
+   {
+      CTN_OperationSetState(magic,symbol,tag,CTN_OP_RESULT_UNKNOWN);
+      PrintFormat("T%d %s: сервер вернул ticket=%I64u, но запись/проверка ticket не подтверждена.",
+                  generation,(slot==1 ? "SMALL/STOP" : "BIG/LIMIT"),ticket);
+      return false;
+   }
+   if(!CTN_OperationSetState(magic,symbol,tag,CTN_OP_SERVER_ACCEPTED))
+      return false;
+
+   PrintFormat("T%d: запрос %s отправлен и подтверждён сервером: ticket=%I64u type=%d volume=%.2f price=%.*f retcode=%u (%s).",
+               generation,(slot==1 ? "SMALL/STOP" : "BIG/LIMIT"),
+               ticket,(int)order_type,lots,
+               (int)SymbolInfoInteger(symbol,SYMBOL_DIGITS),price,
+               retcode,trade_context.ResultRetcodeDescription());
+   return true;
+}
+
 bool CTN_PlaceNextPointPair(CTrade &trade_context,const string symbol,
                             const ulong magic,const int next_generation,
                             const double current_point,const double planned_target_point,
@@ -64,16 +122,8 @@ bool CTN_PlaceNextPointPair(CTrade &trade_context,const string symbol,
       !CTN_SymbolOrderAllowed(symbol,small_type) ||
       !CTN_SymbolOrderAllowed(symbol,big_type))
    {
-      PrintFormat("Точка %d не размещена: торговля запрещена терминалом/аккаунтом или режимом символа.",next_generation);
-      return false;
-   }
-
-   // Проверяем брокерскую минимальную дистанцию и маржу до записи/отправки пары.
-   string distance_reason="";
-   if(!CTN_PendingPriceAllowed(symbol,small_type,price,tick,distance_reason) ||
-      !CTN_PendingPriceAllowed(symbol,big_type,price,tick,distance_reason))
-   {
-      PrintFormat("Следующая точка не размещена: нарушен stop level: %s",distance_reason);
+      PrintFormat("T%d: пара не отправлена: торговля запрещена терминалом/аккаунтом или режимом символа; STOP=%d LIMIT=%d.",
+                  next_generation,(int)small_type,(int)big_type);
       return false;
    }
 
@@ -83,14 +133,19 @@ bool CTN_PlaceNextPointPair(CTrade &trade_context,const string symbol,
    if(!CTN_IdentityEnsurePair(magic,symbol,next_generation,small_tag,big_tag,
                               cycle_id,point_id,pair_id,
                               small_operation_id,big_operation_id))
+   {
+      PrintFormat("T%d: пара не отправлена: не удалось подготовить Cycle/Point/Pair ID.",next_generation);
       return false;
-   // SMALL и BIG обрабатываются независимо. Найденная заявка не отправляется
-   // повторно; отсутствующая может быть отправлена только из PREPARED.
+   }
    if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous ||
       !intents_checkpointed ||
       !CTN_OrderIntentExists(magic,symbol,small_tag) ||
       !CTN_OrderIntentExists(magic,symbol,big_tag))
+   {
+      PrintFormat("T%d: пара не отправлена: история/инвентаризация неоднозначна или оба intent/checkpoint не подтверждены.",
+                  next_generation);
       return false;
+   }
 
    int small_state=CTN_OP_ABSENT;
    int big_state=CTN_OP_ABSENT;
@@ -98,162 +153,176 @@ bool CTN_PlaceNextPointPair(CTrade &trade_context,const string symbol,
                             small_lots,price,small_state) ||
       !CTN_OperationPrepare(magic,symbol,big_tag,2,big_type,
                             big_lots,price,big_state))
+   {
+      PrintFormat("T%d: пара не отправлена: не удалось прочитать/подготовить оба operation journal state (STOP=%d LIMIT=%d).",
+                  next_generation,small_state,big_state);
       return false;
+   }
 
+   // СНАЧАЛА разрешаем и проверяем ОБЕ ноги. Ни один OrderSend не выполняется,
+   // пока не установлены ticket/state/intent и все предварительные условия второй ноги.
    ulong small_ticket=CTN_LoadOrderTicket(magic,symbol,small_tag);
    bool small_missing=(small_ticket==0);
-   if(g_ctn_history_access_uncertain || (g_ctn_order_inventory_ambiguous &&
-                                         !g_ctn_order_intent_unresolved))
+   if(g_ctn_history_access_uncertain ||
+      (g_ctn_order_inventory_ambiguous && !g_ctn_order_intent_unresolved))
+   {
+      PrintFormat("T%d: STOP ticket не удалось однозначно восстановить; LIMIT не отправляется.",
+                  next_generation);
       return false;
+   }
    if(!small_missing &&
       !CTN_IdentityBindOrderTicket(magic,symbol,next_generation,1,small_tag,small_ticket))
       return false;
+   if(small_missing && small_state!=CTN_OP_PREPARED)
+   {
+      PrintFormat("T%d: STOP отсутствует, но его journal state=%d (нужен PREPARED); повторный запрос запрещён.",
+                  next_generation,small_state);
+      return false;
+   }
+   if(g_ctn_order_intent_unresolved)
+   {
+      g_ctn_order_inventory_ambiguous=false;
+      g_ctn_order_intent_unresolved=false;
+      g_ctn_order_candidate_ambiguous=false;
+   }
+
+   ulong big_ticket=CTN_LoadOrderTicket(magic,symbol,big_tag);
+   bool big_missing=(big_ticket==0);
+   if(g_ctn_history_access_uncertain ||
+      (g_ctn_order_inventory_ambiguous && !g_ctn_order_intent_unresolved))
+   {
+      PrintFormat("T%d: LIMIT ticket не удалось однозначно восстановить; ни один новый запрос не отправляется.",
+                  next_generation);
+      return false;
+   }
+   if(!big_missing &&
+      !CTN_IdentityBindOrderTicket(magic,symbol,next_generation,2,big_tag,big_ticket))
+      return false;
+   if(big_missing && big_state!=CTN_OP_PREPARED)
+   {
+      PrintFormat("T%d: LIMIT отсутствует, но его journal state=%d (нужен PREPARED); повторный запрос запрещён.",
+                  next_generation,big_state);
+      return false;
+   }
+   if(g_ctn_order_intent_unresolved)
+   {
+      g_ctn_order_inventory_ambiguous=false;
+      g_ctn_order_intent_unresolved=false;
+      g_ctn_order_candidate_ambiguous=false;
+   }
+
+   if((!small_missing &&
+       !CTN_OrderMatchesPlan(small_ticket,symbol,magic,small_type,price,small_lots)) ||
+      (!big_missing &&
+       !CTN_OrderMatchesPlan(big_ticket,symbol,magic,big_type,price,big_lots)))
+   {
+      PrintFormat("T%d: существующий STOP/LIMIT ticket не соответствует плану; отправка заблокирована.",
+                  next_generation);
+      return false;
+   }
+
+   if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
+      return false;
+
+   // Предварительно проверяем обе ещё не существующие заявки ДО первой отправки.
+   double margin_required=0.0;
+   double additional_buy=0.0;
+   double additional_sell=0.0;
+   string distance_reason="";
    if(small_missing)
    {
-      if(small_state!=CTN_OP_PREPARED) return false;
-      // CTN_LoadOrderTicket выставляет intent-unresolved только если серверная
-      // инвентаризация доступна, но ticket/comment пока не обнаружены.
-      if(g_ctn_order_intent_unresolved)
+      if(!CTN_PendingPriceAllowed(symbol,small_type,price,tick,distance_reason) ||
+         !CTN_AddOrderMargin(symbol,small_type,small_lots,price,margin_required))
       {
-         g_ctn_order_inventory_ambiguous=false;
-         g_ctn_order_intent_unresolved=false;
-         g_ctn_order_candidate_ambiguous=false;
-      }
-      MqlTick send_tick;
-      string send_distance_reason="";
-      if(!SymbolInfoTick(symbol,send_tick) ||
-         !CTN_PendingPriceAllowed(symbol,small_type,price,send_tick,send_distance_reason))
-      {
-         PrintFormat("Заявка SMALL точки %d не отправлена: stop level изменился: %s",
-                     next_generation,send_distance_reason);
+         PrintFormat("T%d: STOP не прошёл предварительную проверку цены/маржи: %s.",
+                     next_generation,distance_reason);
          return false;
       }
-      if(!CTN_OrderMarginFitsFree(symbol,small_type,small_lots,price))
-      {
-         PrintFormat("Заявка SMALL точки %d не отправлена: маржа не рассчитана или недостаточна.",
-                     next_generation);
-         return false;
-      }
-      if(!CTN_TradeEnvironmentAllowed() || !CTN_SymbolOrderAllowed(symbol,small_type) ||
-         !CTN_VolumeLimitFits(symbol,
-            (small_type==ORDER_TYPE_BUY_STOP ? small_lots : 0.0),
-            (small_type==ORDER_TYPE_SELL_STOP ? small_lots : 0.0)))
-         return false;
-      if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SENT))
-         return false;
-      bool ok=false;
-      if(small_type==ORDER_TYPE_BUY_STOP)
-         ok=trade_context.BuyStop(small_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,small_tag);
-      else
-         ok=trade_context.SellStop(small_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,small_tag);
-      if(!ok || !CTN_TradeResultAccepted(trade_context) || trade_context.ResultOrder()==0)
-      {
-         CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_RESULT_UNKNOWN);
-         return false;
-      }
-      small_ticket=trade_context.ResultOrder();
-      if(!CTN_StoreOrderTicket(magic,symbol,small_tag,small_ticket) ||
-         !CTN_IdentityBindOrderTicket(magic,symbol,next_generation,1,small_tag,small_ticket) ||
-         !CTN_OrderMatchesPlan(small_ticket,symbol,magic,small_type,price,small_lots))
-      {
-         CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_RESULT_UNKNOWN);
-         return false;
-      }
-      if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SERVER_ACCEPTED))
-         return false;
+      if(small_type==ORDER_TYPE_BUY_STOP) additional_buy+=small_lots;
+      else additional_sell+=small_lots;
    }
-   else
+   if(big_missing)
    {
-      if(!CTN_OrderMatchesPlan(small_ticket,symbol,magic,small_type,price,small_lots))
+      if(!CTN_PendingPriceAllowed(symbol,big_type,price,tick,distance_reason) ||
+         !CTN_AddOrderMargin(symbol,big_type,big_lots,price,margin_required))
+      {
+         PrintFormat("T%d: LIMIT не прошёл предварительную проверку цены/маржи ДО отправки STOP: %s.",
+                     next_generation,distance_reason);
          return false;
+      }
+      if(big_type==ORDER_TYPE_BUY_LIMIT) additional_buy+=big_lots;
+      else additional_sell+=big_lots;
+   }
+
+   double free_margin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+   if(!MathIsValidNumber(free_margin) || free_margin<0.0 ||
+      margin_required>free_margin)
+   {
+      PrintFormat("T%d: пара не отправлена целиком: суммарная предварительная маржа %.2f превышает свободную %.2f. Ни STOP, ни LIMIT не отправлялись.",
+                  next_generation,margin_required,free_margin);
+      return false;
+   }
+   if(!CTN_VolumeLimitFits(symbol,additional_buy,additional_sell))
+   {
+      PrintFormat("T%d: пара не отправлена: совместная проверка SYMBOL_VOLUME_LIMIT не пройдена (BUY +%.2f, SELL +%.2f).",
+                  next_generation,additional_buy,additional_sell);
+      return false;
+   }
+
+   // Оба journal переводятся в SENT до первого OrderSend. Поэтому отказ
+   // подготовить вторую ногу не может произойти после установки первой.
+   if(small_missing &&
+      !CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SENT))
+      return false;
+   if(big_missing &&
+      !CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SENT))
+      return false;
+
+   if(!small_missing)
+   {
       if(small_state==CTN_OP_PREPARED)
       {
-         if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SENT)) return false;
-         small_state=CTN_OP_SENT;
+         if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SERVER_ACCEPTED))
+            return false;
       }
-      if(small_state==CTN_OP_SENT || small_state==CTN_OP_RESULT_UNKNOWN)
+      else if(small_state==CTN_OP_SENT || small_state==CTN_OP_RESULT_UNKNOWN)
       {
          if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SERVER_ACCEPTED))
             return false;
       }
    }
-
-   ulong big_ticket=CTN_LoadOrderTicket(magic,symbol,big_tag);
-   bool big_missing=(big_ticket==0);
-   if(g_ctn_history_access_uncertain || (g_ctn_order_inventory_ambiguous &&
-                                         !g_ctn_order_intent_unresolved))
-      return false;
-   if(!big_missing &&
-      !CTN_IdentityBindOrderTicket(magic,symbol,next_generation,2,big_tag,big_ticket))
-      return false;
-   if(big_missing)
+   if(!big_missing)
    {
-      if(big_state!=CTN_OP_PREPARED) return false;
-      if(g_ctn_order_intent_unresolved)
-      {
-         g_ctn_order_inventory_ambiguous=false;
-         g_ctn_order_intent_unresolved=false;
-         g_ctn_order_candidate_ambiguous=false;
-      }
-      MqlTick send_tick;
-      string send_distance_reason="";
-      if(!SymbolInfoTick(symbol,send_tick) ||
-         !CTN_PendingPriceAllowed(symbol,big_type,price,send_tick,send_distance_reason))
-      {
-         PrintFormat("Заявка BIG точки %d не отправлена: stop level изменился: %s",
-                     next_generation,send_distance_reason);
-         return false;
-      }
-      if(!CTN_OrderMarginFitsFree(symbol,big_type,big_lots,price))
-      {
-         PrintFormat("Заявка BIG точки %d не отправлена: маржа не рассчитана или недостаточна.",
-                     next_generation);
-         return false;
-      }
-      if(!CTN_TradeEnvironmentAllowed() || !CTN_SymbolOrderAllowed(symbol,big_type) ||
-         !CTN_VolumeLimitFits(symbol,
-            (big_type==ORDER_TYPE_BUY_LIMIT ? big_lots : 0.0),
-            (big_type==ORDER_TYPE_SELL_LIMIT ? big_lots : 0.0)))
-         return false;
-      if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SENT))
-         return false;
-      bool ok=false;
-      if(big_type==ORDER_TYPE_SELL_LIMIT)
-         ok=trade_context.SellLimit(big_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,big_tag);
-      else
-         ok=trade_context.BuyLimit(big_lots,price,symbol,0.0,0.0,ORDER_TIME_GTC,0,big_tag);
-      if(!ok || !CTN_TradeResultAccepted(trade_context) || trade_context.ResultOrder()==0)
-      {
-         CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_RESULT_UNKNOWN);
-         return false;
-      }
-      big_ticket=trade_context.ResultOrder();
-      if(!CTN_StoreOrderTicket(magic,symbol,big_tag,big_ticket) ||
-         !CTN_IdentityBindOrderTicket(magic,symbol,next_generation,2,big_tag,big_ticket) ||
-         !CTN_OrderMatchesPlan(big_ticket,symbol,magic,big_type,price,big_lots))
-      {
-         CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_RESULT_UNKNOWN);
-         return false;
-      }
-      if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SERVER_ACCEPTED))
-         return false;
-   }
-   else
-   {
-      if(!CTN_OrderMatchesPlan(big_ticket,symbol,magic,big_type,price,big_lots))
-         return false;
       if(big_state==CTN_OP_PREPARED)
       {
-         if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SENT)) return false;
-         big_state=CTN_OP_SENT;
+         if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SERVER_ACCEPTED))
+            return false;
       }
-      if(big_state==CTN_OP_SENT || big_state==CTN_OP_RESULT_UNKNOWN)
+      else if(big_state==CTN_OP_SENT || big_state==CTN_OP_RESULT_UNKNOWN)
       {
          if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SERVER_ACCEPTED))
             return false;
       }
    }
-   return true;
+
+   // Отправляем STOP, затем немедленно LIMIT. Между ними нет повторной
+   // проверки маржи/лимитов, которая могла бы заблокировать второй запрос
+   // из-за изменения свободной маржи после принятия первой заявки.
+   if(small_missing &&
+      !CTN_SendNextPointOrder(trade_context,symbol,magic,next_generation,
+                              small_tag,1,small_type,small_lots,price,small_ticket))
+      return false;
+
+   if(big_missing &&
+      !CTN_SendNextPointOrder(trade_context,symbol,magic,next_generation,
+                              big_tag,2,big_type,big_lots,price,big_ticket))
+   {
+      PrintFormat("T%d: STOP ticket=%I64u уже был принят, но LIMIT не подтверждён. Пара неполная; цикл должен перейти в RECOVERY, ротация запрещена.",
+                  next_generation,small_ticket);
+      return false;
+   }
+
+   return (small_ticket!=0 && big_ticket!=0);
 }
 
 bool CTN_RefreshPointOperationState(const ulong magic,const string symbol,
