@@ -282,7 +282,8 @@ bool CTN_PlaceNextPointPair(CTrade &trade_context,const string symbol,
    {
       if(small_state==CTN_OP_PREPARED)
       {
-         if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SERVER_ACCEPTED))
+         if(!CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SENT) ||
+            !CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_SERVER_ACCEPTED))
             return false;
       }
       else if(small_state==CTN_OP_SENT || small_state==CTN_OP_RESULT_UNKNOWN)
@@ -295,7 +296,8 @@ bool CTN_PlaceNextPointPair(CTrade &trade_context,const string symbol,
    {
       if(big_state==CTN_OP_PREPARED)
       {
-         if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SERVER_ACCEPTED))
+         if(!CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SENT) ||
+            !CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_SERVER_ACCEPTED))
             return false;
       }
       else if(big_state==CTN_OP_SENT || big_state==CTN_OP_RESULT_UNKNOWN)
