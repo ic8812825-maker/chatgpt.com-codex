@@ -41,7 +41,7 @@ void FillBaseEntry(LTE_ObjectRegistryEntry &entry,
    entry.related_deal_id = 0;
    entry.related_position_id = 0;
    entry.source = LTE_OBJECT_SOURCE_HISTORY;
-   entry.event_time_msc = (long)TimeCurrent() * 1000;
+   entry.event_time_msc = (long)TimeLocal() * 1000;
 }
 
 void OnStart()
@@ -52,7 +52,7 @@ void OnStart()
    LTE_CycleIdentity identity;
    string error = "";
    bool identity_ok = LTE_InitCycleIdentity("TESTCYCLE01", _Symbol, 987654,
-                                              (long)TimeCurrent(),
+                                              (long)TimeLocal(),
                                               identity, error);
    Check("IDN-001", identity_ok, identity_ok ? "valid test identity" : error);
 
@@ -171,7 +171,7 @@ void OnStart()
    string other_error = "";
    bool other_identity_ok =
       LTE_InitCycleIdentity("TESTCYCLE02", _Symbol, 987655,
-                            (long)TimeCurrent(), other_identity, other_error);
+                            (long)TimeLocal(), other_identity, other_error);
 
    LTE_ObjectRegistryEntry cross_owner_graph[];
    ArrayResize(cross_owner_graph, 2);
