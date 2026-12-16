@@ -554,17 +554,35 @@ bool LTE_InitialLockHasUnresolvedLeg(const LTE_CycleIdentity &identity,
       return true;
    }
 
-   // PARTIAL is non-terminal. CANCELLED/EXPIRED/REJECTED are terminal
-   // broker outcomes, but their executed volume still needs reconciliation.
+   LTE_OperationRecord buy_record;
+   LTE_OperationRecord sell_record;
+   if(buy_found &&
+      !LTE_GetLastOperationRecord(identity,
+                                  LTE_InitialLockOperationId(identity, true),
+                                  buy_found, buy_record, error_message))
+      return false;
+   if(sell_found &&
+      !LTE_GetLastOperationRecord(identity,
+                                  LTE_InitialLockOperationId(identity, false),
+                                  sell_found, sell_record, error_message))
+      return false;
+
+   // PARTIAL is non-terminal. A terminal rejection/cancellation/expiry with
+   // nonzero executed volume is also unresolved until the resulting inventory
+   // has been reconciled; terminal order state alone does not close that risk.
+   bool buy_terminal = (buy_status == LTE_OP_CONFIRMED ||
+                        buy_status == LTE_OP_REJECTED ||
+                        buy_status == LTE_OP_CANCELLED ||
+                        buy_status == LTE_OP_EXPIRED);
+   bool sell_terminal = (sell_status == LTE_OP_CONFIRMED ||
+                         sell_status == LTE_OP_REJECTED ||
+                         sell_status == LTE_OP_CANCELLED ||
+                         sell_status == LTE_OP_EXPIRED);
    unresolved =
-      (buy_found && buy_status != LTE_OP_CONFIRMED &&
-                    buy_status != LTE_OP_REJECTED &&
-                    buy_status != LTE_OP_CANCELLED &&
-                    buy_status != LTE_OP_EXPIRED) ||
-      (sell_found && sell_status != LTE_OP_CONFIRMED &&
-                     sell_status != LTE_OP_REJECTED &&
-                     sell_status != LTE_OP_CANCELLED &&
-                     sell_status != LTE_OP_EXPIRED);
+      (buy_found && (!buy_terminal ||
+                     buy_record.executed_volume > 0.00000001)) ||
+      (sell_found && (!sell_terminal ||
+                      sell_record.executed_volume > 0.00000001));
    return true;
 }
 
