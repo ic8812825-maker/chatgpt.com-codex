@@ -1,5 +1,5 @@
 #property strict
-#property version   "000.100"
+#property version   "1.00"
 #property description "LOCK TURNOVER EA: isolated research scaffold; trade execution is not implemented."
 
 // -----------------------------------------------------------------------------
