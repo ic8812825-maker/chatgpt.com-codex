@@ -372,21 +372,28 @@ bool CTN_PlaceNextPointPair(CTrade &trade_context,const string symbol,
       !CTN_SendNextPointOrder(trade_context,symbol,magic,next_generation,
                               big_tag,2,big_type,big_lots,price,big_ticket))
    {
+      bool limit_neutralized=(big_ticket==0);
       if(big_ticket!=0)
       {
-         if(CTN_CancelNewPointOrder(trade_context,big_ticket))
-         {
-            if(CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_CANCELLED))
-               PrintFormat("T%d: LIMIT ticket=%I64u принят сервером, но не зарегистрирован; отменён и проверен. STOP не отправлялся.",
-                           next_generation,big_ticket);
-            else
-               PrintFormat("T%d: LIMIT ticket=%I64u отменён и проверен, но journal не подтвердил CANCELLED; требуется RECOVERY. STOP не отправлялся.",
-                           next_generation,big_ticket);
-         }
-         else
-            PrintFormat("T%d: LIMIT ticket=%I64u не удалось безопасно отменить после ошибки регистрации; требуется RECOVERY. STOP не отправлялся.",
-                        next_generation,big_ticket);
+         limit_neutralized=CTN_CancelNewPointOrder(trade_context,big_ticket);
+         if(limit_neutralized &&
+            !CTN_OperationSetState(magic,symbol,big_tag,CTN_OP_CANCELLED))
+            limit_neutralized=false;
       }
+      // При восстановлении мог уже существовать STOP от предыдущей попытки.
+      // Если LIMIT не удалось установить, такой одиночный STOP тоже снимается,
+      // но только после проверки отсутствия fill и подтверждения отмены.
+      bool stop_neutralized=true;
+      if(!small_missing && small_ticket!=0)
+      {
+         stop_neutralized=CTN_CancelNewPointOrder(trade_context,small_ticket);
+         if(stop_neutralized &&
+            !CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_CANCELLED))
+            stop_neutralized=false;
+      }
+      PrintFormat("T%d: LIMIT не установлен; компенсация LIMIT=%s STOP=%s. Продолжение запрещено до полной сверки.",
+                  next_generation,(limit_neutralized ? "OK" : "FAIL"),
+                  (stop_neutralized ? "OK" : "FAIL"));
       return false;
    }
 
