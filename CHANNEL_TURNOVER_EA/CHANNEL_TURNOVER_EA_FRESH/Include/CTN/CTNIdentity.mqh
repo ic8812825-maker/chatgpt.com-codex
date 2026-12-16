@@ -589,24 +589,51 @@ bool CTN_IdentityRestoreCycle(const ulong magic,const string symbol,
 }
 
 bool CTN_IdentityReadActiveCycle(const ulong magic,const string symbol,
-                                 ulong &cycle_sequence,string &cycle_id)
+                                  ulong &cycle_sequence,string &cycle_id)
 {
    cycle_sequence=0;
    cycle_id="";
-   if(!CTN_IdentityEnsureScope(magic,symbol) ||
-      GlobalVariableCheck(CTN_IdentityPendingKey(magic,symbol)) ||
-      !CTN_IdentityReadInteger(CTN_IdentityActiveKey(magic,symbol),cycle_sequence))
+   if(!CTN_IdentityEnsureScope(magic,symbol))
+   {
+      PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=ENSURE_SCOPE_FAILED magic=%I64u symbol='%s'",magic,symbol);
       return false;
-
+   }
+   string pending_key=CTN_IdentityPendingKey(magic,symbol);
+   if(GlobalVariableCheck(pending_key))
+   {
+      PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=PENDING_CYCLE_MARKER_EXISTS key='%s' value=%.16f",pending_key,GlobalVariableGet(pending_key));
+      return false;
+   }
+   string active_key=CTN_IdentityActiveKey(magic,symbol);
+   if(!CTN_IdentityReadInteger(active_key,cycle_sequence))
+   {
+      PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=ACTIVE_SEQUENCE_UNREADABLE key='%s'",active_key);
+      return false;
+   }
    string counter_key=CTN_IdentityCounterKey(magic,symbol);
-   if(!GlobalVariableCheck(counter_key) ||
-      GlobalVariableGet(counter_key)!=(double)cycle_sequence ||
-      !CTN_IdentityValidateCommittedMarker(magic,symbol,cycle_sequence))
+   if(!GlobalVariableCheck(counter_key))
+   {
+      PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=COUNTER_KEY_MISSING key='%s' active_sequence=%I64u",counter_key,cycle_sequence);
       return false;
-
-   cycle_id=StringFormat("C%I64u.%s.%I64u",magic,
-                         CTN_KeyFingerprint(symbol),cycle_sequence);
-   return (cycle_id!="");
+   }
+   double counter_value=GlobalVariableGet(counter_key);
+   if(counter_value!=(double)cycle_sequence)
+   {
+      PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=COUNTER_SEQUENCE_MISMATCH key='%s' counter=%.16f active=%I64u",counter_key,counter_value,cycle_sequence);
+      return false;
+   }
+   if(!CTN_IdentityValidateCommittedMarker(magic,symbol,cycle_sequence))
+   {
+      PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=COMMITTED_MARKER_INVALID magic=%I64u symbol='%s' sequence=%I64u",magic,symbol,cycle_sequence);
+      return false;
+   }
+   cycle_id=StringFormat("C%I64u.%s.%I64u",magic,CTN_KeyFingerprint(symbol),cycle_sequence);
+   if(cycle_id=="")
+   {
+      PrintFormat("IDENTITY DIAG FAIL stage=ReadActiveCycle reason=EMPTY_CYCLE_ID magic=%I64u symbol='%s' sequence=%I64u",magic,symbol,cycle_sequence);
+      return false;
+   }
+   return true;
 }
 
 uint CTN_IdentityScopeHash(const ulong magic,const string symbol)
