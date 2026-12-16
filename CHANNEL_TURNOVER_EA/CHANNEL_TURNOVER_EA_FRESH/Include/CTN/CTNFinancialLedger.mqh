@@ -64,6 +64,13 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
       state.cycle_start<=0 || StringFind(state.server,"\n")>=0 ||
       StringFind(state.symbol,"\n")>=0)
    {
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","WriteState","INVALID_SNAPSHOT_FIELDS",
+                        state.magic,state.symbol,state.cycle_id,0,0,0,
+                        StringFormat("file='%s' file_length=%d login=%I64d server_empty=%s symbol_empty=%s cycle_start=%I64d",
+                                     file,StringLen(file),state.login,
+                                     (state.server=="" ? "true" : "false"),
+                                     (state.symbol=="" ? "true" : "false"),
+                                     (long)state.cycle_start));
       PrintFormat("FINANCIAL LEDGER: некорректные входные данные. file_len=%d login=%I64d server_empty=%s symbol_empty=%s magic=%I64u cycle_id=%I64u cycle_start=%I64d.",
                   StringLen(file),state.login,(state.server=="" ? "true" : "false"),
                   (state.symbol=="" ? "true" : "false"),state.magic,
@@ -92,8 +99,15 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
    int handle=FileOpen(temp,FILE_WRITE|FILE_TXT|FILE_ANSI|CTN_StorageLocationFlag());
    if(handle==INVALID_HANDLE)
    {
+      int err=GetLastError();
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","WriteState","TEMP_FILE_OPEN_FAILED",
+                        state.magic,state.symbol,state.cycle_id,0,0,0,
+                        StringFormat("temp='%s' target='%s' error=%d description='%s' tester=%s storage_flag=%d",
+                                     temp,file,err,ErrorDescription(err),
+                                     ((bool)MQLInfoInteger(MQL_TESTER) ? "true" : "false"),
+                                     CTN_StorageLocationFlag()));
       PrintFormat("FINANCIAL LEDGER: FileOpen временного файла не выполнен. file=%s error=%d tester=%s.",
-                  temp,GetLastError(),(bool)MQLInfoInteger(MQL_TESTER) ? "true" : "false");
+                  temp,err,(bool)MQLInfoInteger(MQL_TESTER) ? "true" : "false");
       return false;
    }
    uint written=FileWriteString(handle,complete);
@@ -102,6 +116,10 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
    FileClose(handle);
    if(written==0 || size<(ulong)StringLen(complete))
    {
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","WriteState","TEMP_FILE_WRITE_INCOMPLETE",
+                        state.magic,state.symbol,state.cycle_id,0,0,0,
+                        StringFormat("temp='%s' written=%u expected_chars=%d file_size=%I64u",
+                                     temp,written,StringLen(complete),size));
       PrintFormat("FINANCIAL LEDGER: неполная запись временного файла. written=%u expected_chars=%d file_size=%I64u.",
                   written,StringLen(complete),size);
       FileDelete(temp,CTN_StorageLocationFlag());
@@ -110,13 +128,21 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
    ResetLastError();
    if(!FileMove(temp,CTN_StorageLocationFlag(),file,CTN_StorageLocationFlag()|FILE_REWRITE))
    {
+      int err=GetLastError();
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","WriteState","ATOMIC_FILE_MOVE_FAILED",
+                        state.magic,state.symbol,state.cycle_id,0,0,0,
+                        StringFormat("source='%s' target='%s' error=%d description='%s'",
+                                     temp,file,err,ErrorDescription(err)));
       PrintFormat("FINANCIAL LEDGER: FileMove временного файла не выполнен. source=%s target=%s error=%d.",
-                  temp,file,GetLastError());
+                  temp,file,err);
       FileDelete(temp,CTN_StorageLocationFlag());
       return false;
    }
    if(!FileIsExist(file,CTN_StorageLocationFlag()))
    {
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","WriteState","TARGET_FILE_MISSING_AFTER_MOVE",
+                        state.magic,state.symbol,state.cycle_id,0,0,0,
+                        StringFormat("target='%s' temp='%s'",file,temp));
       PrintFormat("FINANCIAL LEDGER: целевой файл отсутствует после FileMove. file=%s.",file);
       return false;
    }
@@ -125,8 +151,14 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
    ResetLastError();
    if(!CTN_FinancialReadState(state.magic,state.symbol,state.cycle_id,verify))
    {
+      int err=GetLastError();
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","WriteState","SNAPSHOT_READBACK_FAILED",
+                        state.magic,state.symbol,state.cycle_id,0,0,0,
+                        StringFormat("file='%s' exists=%s error=%d description='%s'",
+                                     file,(FileIsExist(file,CTN_StorageLocationFlag()) ? "true" : "false"),
+                                     err,ErrorDescription(err)));
       PrintFormat("FINANCIAL LEDGER: контрольное чтение записанного снимка не прошло. file=%s exists=%s error=%d; проверьте формат, checksum и поля файла.",
-                  file,FileIsExist(file,CTN_StorageLocationFlag()) ? "true" : "false",GetLastError());
+                  file,FileIsExist(file,CTN_StorageLocationFlag()) ? "true" : "false",err);
       return false;
    }
    bool matches=(verify.login==state.login && verify.server==state.server &&
@@ -141,6 +173,19 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
                  verify.target_reached==state.target_reached &&
                  verify.target_event_logged==state.target_event_logged);
    if(!matches)
+   {
+      CTN_LogDiagnostic("CRITICAL","FinancialLedger","WriteState","SNAPSHOT_FIELD_READBACK_MISMATCH",
+                        state.magic,state.symbol,state.cycle_id,0,0,0,
+                        StringFormat("login=%s server=%s symbol=%s magic=%s cycle_id=%s cycle_start=%s loss_ready=%s initial_loss=%.12f target_reached=%s",
+                                     (verify.login==state.login ? "ok" : "different"),
+                                     (verify.server==state.server ? "ok" : "different"),
+                                     (verify.symbol==state.symbol ? "ok" : "different"),
+                                     (verify.magic==state.magic ? "ok" : "different"),
+                                     (verify.cycle_id==state.cycle_id ? "ok" : "different"),
+                                     (verify.cycle_start==state.cycle_start ? "ok" : "different"),
+                                     (verify.loss_ready==state.loss_ready ? "ok" : "different"),
+                                     state.initial_loss,
+                                     (verify.target_reached==state.target_reached ? "ok" : "different")));
       PrintFormat("FINANCIAL LEDGER: поля снимка после чтения не совпали. login=%s server=%s symbol=%s magic=%s cycle_id=%s cycle_start=%s.",
                   verify.login==state.login ? "ok" : "different",
                   verify.server==state.server ? "ok" : "different",
@@ -148,6 +193,7 @@ bool CTN_FinancialWriteState(const CTN_FINANCIAL_STATE &state)
                   verify.magic==state.magic ? "ok" : "different",
                   verify.cycle_id==state.cycle_id ? "ok" : "different",
                   verify.cycle_start==state.cycle_start ? "ok" : "different");
+   }
    return matches;
 }
 
