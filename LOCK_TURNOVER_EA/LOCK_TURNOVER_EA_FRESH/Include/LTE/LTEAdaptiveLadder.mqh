@@ -189,6 +189,59 @@ bool LTE_LadderEvaluateClosePlan(const LTE_LadderPosition &positions[],
    return true;
 }
 
+// Применяет подтверждённый расчётный план к виртуальной корзине следующего этапа.
+// Это моделирование состояния: функция не закрывает брокерские позиции.
+bool LTE_LadderApplyStage(const LTE_LadderPosition &positions[],
+                         const double &close_volumes[],
+                         const int count,
+                         const LTE_LadderState &state,
+                         const ENUM_POSITION_TYPE flip_side,
+                         const double flip_volume,
+                         LTE_LadderPosition &next_positions[],
+                         int &next_count,
+                         LTE_LadderState &next_state)
+{
+   next_count=0;
+   next_state=state;
+   if(count<=0 || ArraySize(positions)<count || ArraySize(close_volumes)<count ||
+      !LTE_LadderFinite(flip_volume) || flip_volume<0.0 ||
+      (flip_volume>0.0 && flip_side!=POSITION_TYPE_BUY && flip_side!=POSITION_TYPE_SELL))
+      return false;
+
+   if(ArrayResize(next_positions,count+(flip_volume>0.0 ? 1 : 0))!=count+(flip_volume>0.0 ? 1 : 0))
+      return false;
+
+   LTE_LadderClosePlan plan;
+   if(!LTE_LadderEvaluateClosePlan(positions,close_volumes,count,state,plan))
+      return false;
+
+   for(int i=0;i<count;i++)
+   {
+      double remaining=positions[i].volume-close_volumes[i];
+      if(remaining< -1e-8)
+         return false;
+      if(remaining<=1e-8)
+         continue;
+      next_positions[next_count]=positions[i];
+      next_positions[next_count].volume=remaining;
+      next_count++;
+   }
+
+   if(flip_volume>0.0)
+   {
+      ZeroMemory(next_positions[next_count]);
+      next_positions[next_count].position_ticket=0;
+      next_positions[next_count].position_identifier=0;
+      next_positions[next_count].side=flip_side;
+      next_positions[next_count].volume=flip_volume;
+      next_positions[next_count].entry_price=state.current_price;
+      next_count++;
+   }
+
+   next_state.realized_net+=plan.realized_net;
+   return true;
+}
+
 // Решает объем новой позиции указанной стороны так, чтобы результат
 // существующей корзины в заданной цене возврата достиг target_total_result.
 // Расчет использует цену открытия новой позиции = current_price.
