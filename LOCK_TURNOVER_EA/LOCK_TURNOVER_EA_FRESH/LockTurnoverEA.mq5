@@ -178,6 +178,42 @@ int OnInit()
          if(broker_history_backfill_ok &&
             journal_snapshot.buy_found && journal_snapshot.sell_found)
          {
+            LTE_InitialLockDealTotals entry_totals;
+            string entry_summary_error = "";
+            if(!LTE_SummarizeInitialLockEntryDeals(g_cycle_identity,
+                                                    entry_totals,
+                                                    entry_summary_error))
+            {
+               g_state = LTE_RECOVERY;
+               Print("LTE STARTUP RECOVERY: cannot aggregate initial-lock entry deals. ",
+                     entry_summary_error);
+            }
+            else
+            {
+               double buy_average = (entry_totals.buy_volume > 0.0 ?
+                  entry_totals.buy_volume_price / entry_totals.buy_volume : 0.0);
+               double sell_average = (entry_totals.sell_volume > 0.0 ?
+                  entry_totals.sell_volume_price / entry_totals.sell_volume : 0.0);
+               double volume_tolerance = 0.00000001;
+               bool buy_history_complete =
+                  (MathAbs(entry_totals.buy_volume -
+                           journal_snapshot.buy_record.requested_volume) <= volume_tolerance);
+               bool sell_history_complete =
+                  (MathAbs(entry_totals.sell_volume -
+                           journal_snapshot.sell_record.requested_volume) <= volume_tolerance);
+
+               Print("LTE INITIAL-LOCK ENTRY HISTORY: BUY volume=",
+                     DoubleToString(entry_totals.buy_volume, 8),
+                     "; deals=", entry_totals.buy_deal_count,
+                     "; VWAP=", DoubleToString(buy_average, 12),
+                     "; complete=", (buy_history_complete ? "true" : "false"),
+                     "; SELL volume=", DoubleToString(entry_totals.sell_volume, 8),
+                     "; deals=", entry_totals.sell_deal_count,
+                     "; VWAP=", DoubleToString(sell_average, 12),
+                     "; complete=", (sell_history_complete ? "true" : "false"),
+                     ". This is historical entry volume, not current open inventory.");
+            }
+
             double observed_buy = 0.0;
             double observed_sell = 0.0;
             int observed_buy_positions = 0;
