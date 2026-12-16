@@ -1,0 +1,222 @@
+#ifndef __LTE_ADAPTIVE_LADDER_MQH__
+#define __LTE_ADAPTIVE_LADDER_MQH__
+
+// Расчетное ядро многоточечной адаптивной геометрии.
+// ВАЖНО: модуль не отправляет торговые запросы и не изменяет реальные позиции.
+
+struct LTE_LadderPosition
+{
+   ulong              position_ticket;
+   ulong              position_identifier;
+   ENUM_POSITION_TYPE side;
+   double             volume;
+   double             entry_price;
+};
+
+struct LTE_LadderState
+{
+   double realized_net;
+   double current_price;
+   double point_size;
+   double buy_money_per_point_profit;
+   double buy_money_per_point_loss;
+   double sell_money_per_point_profit;
+   double sell_money_per_point_loss;
+   double estimated_close_cost_per_lot;
+};
+
+struct LTE_LadderMetrics
+{
+   double floating_net;
+   double equity_result;
+   double buy_volume;
+   double sell_volume;
+   double net_buy_volume;
+   double gross_volume;
+   double profitable_volume;
+   double losing_volume;
+   double profitable_money;
+   double losing_money_abs;
+   double net_directional_sensitivity;
+};
+
+struct LTE_LadderClosePlan
+{
+   double profitable_close_volume;
+   double losing_close_volume;
+   double realized_gross;
+   double estimated_cost;
+   double realized_net;
+   bool   profitable_lots_exceed_losing_lots;
+   bool   positive_realized_net;
+   bool   valid;
+};
+
+bool LTE_LadderFinite(const double value)
+{
+   return MathIsValidNumber(value) && value>-DBL_MAX && value<DBL_MAX;
+}
+
+double LTE_LadderPositionResultAtPrice(const LTE_LadderPosition &position,
+                                       const double price,
+                                       const LTE_LadderState &state)
+{
+   if(position.volume<=0.0 || state.point_size<=0.0)
+      return 0.0;
+
+   double move_points=(price-position.entry_price)/state.point_size;
+   bool is_profit=false;
+   if(position.side==POSITION_TYPE_BUY)
+      is_profit=(move_points>=0.0);
+   else if(position.side==POSITION_TYPE_SELL)
+      is_profit=(move_points<=0.0);
+   else
+      return 0.0;
+
+   double rate=0.0;
+   if(position.side==POSITION_TYPE_BUY)
+      rate=(is_profit ? state.buy_money_per_point_profit : state.buy_money_per_point_loss);
+   else
+      rate=(is_profit ? state.sell_money_per_point_profit : state.sell_money_per_point_loss);
+
+   return MathAbs(move_points)*position.volume*rate*(is_profit ? 1.0 : -1.0);
+}
+
+bool LTE_LadderEvaluate(const LTE_LadderPosition &positions[],
+                        const int count,
+                        const LTE_LadderState &state,
+                        const double scenario_price,
+                        LTE_LadderMetrics &metrics)
+{
+   ZeroMemory(metrics);
+   if(count<=0 || ArraySize(positions)<count ||
+      !LTE_LadderFinite(scenario_price) ||
+      !LTE_LadderFinite(state.realized_net) ||
+      !LTE_LadderFinite(state.current_price) ||
+      !LTE_LadderFinite(state.point_size) || state.point_size<=0.0 ||
+      state.buy_money_per_point_profit<0.0 ||
+      state.buy_money_per_point_loss<0.0 ||
+      state.sell_money_per_point_profit<0.0 ||
+      state.sell_money_per_point_loss<0.0 ||
+      state.estimated_close_cost_per_lot<0.0)
+      return false;
+
+   for(int i=0;i<count;i++)
+   {
+      if(positions[i].volume<=0.0 || !LTE_LadderFinite(positions[i].volume) ||
+         !LTE_LadderFinite(positions[i].entry_price))
+         return false;
+      if(positions[i].side!=POSITION_TYPE_BUY && positions[i].side!=POSITION_TYPE_SELL)
+         return false;
+
+      double result=LTE_LadderPositionResultAtPrice(positions[i],scenario_price,state);
+      metrics.floating_net+=result;
+      metrics.gross_volume+=positions[i].volume;
+      if(positions[i].side==POSITION_TYPE_BUY)
+         metrics.buy_volume+=positions[i].volume;
+      else
+         metrics.sell_volume+=positions[i].volume;
+
+      if(result>0.0)
+      {
+         metrics.profitable_volume+=positions[i].volume;
+         metrics.profitable_money+=result;
+      }
+      else if(result<0.0)
+      {
+         metrics.losing_volume+=positions[i].volume;
+         metrics.losing_money_abs+=MathAbs(result);
+      }
+   }
+
+   metrics.net_buy_volume=metrics.buy_volume-metrics.sell_volume;
+   metrics.equity_result=state.realized_net+metrics.floating_net;
+   metrics.net_directional_sensitivity=
+      metrics.buy_volume*(state.buy_money_per_point_profit+state.buy_money_per_point_loss)*0.5-
+      metrics.sell_volume*(state.sell_money_per_point_profit+state.sell_money_per_point_loss)*0.5;
+   return true;
+}
+
+// Оценивает уже выбранный план частичного закрытия по фактической цене.
+// close_volumes[] соответствует positions[]; нулевой объем означает не закрывать.
+bool LTE_LadderEvaluateClosePlan(const LTE_LadderPosition &positions[],
+                                 const double &close_volumes[],
+                                 const int count,
+                                 const LTE_LadderState &state,
+                                 LTE_LadderClosePlan &plan)
+{
+   ZeroMemory(plan);
+   if(count<=0 || ArraySize(positions)<count || ArraySize(close_volumes)<count)
+      return false;
+
+   for(int i=0;i<count;i++)
+   {
+      double close_volume=close_volumes[i];
+      if(!LTE_LadderFinite(close_volume) || close_volume<0.0 ||
+         close_volume>positions[i].volume+1e-8)
+         return false;
+      if(close_volume<=0.0)
+         continue;
+
+      double full_result=LTE_LadderPositionResultAtPrice(positions[i],state.current_price,state);
+      double per_lot_result=full_result/positions[i].volume;
+      double closed_result=per_lot_result*close_volume;
+      if(closed_result>0.0)
+      {
+         plan.profitable_close_volume+=close_volume;
+         plan.realized_gross+=closed_result;
+      }
+      else if(closed_result<0.0)
+      {
+         plan.losing_close_volume+=close_volume;
+         plan.realized_gross+=closed_result;
+      }
+   }
+
+   plan.estimated_cost=(plan.profitable_close_volume+plan.losing_close_volume)*
+                       state.estimated_close_cost_per_lot;
+   plan.realized_net=plan.realized_gross-plan.estimated_cost;
+   plan.profitable_lots_exceed_losing_lots=
+      (plan.profitable_close_volume>plan.losing_close_volume+1e-8);
+   plan.positive_realized_net=(plan.realized_net>0.0);
+   plan.valid=true;
+   return true;
+}
+
+// Решает объем новой позиции указанной стороны так, чтобы результат
+// существующей корзины в заданной цене возврата достиг target_total_result.
+// Расчет использует цену открытия новой позиции = current_price.
+bool LTE_LadderSolveFlipVolume(const LTE_LadderPosition &positions[],
+                               const int count,
+                               const LTE_LadderState &state,
+                               const ENUM_POSITION_TYPE flip_side,
+                               const double target_price,
+                               const double target_total_result,
+                               double &flip_volume)
+{
+   flip_volume=0.0;
+   if(flip_side!=POSITION_TYPE_BUY && flip_side!=POSITION_TYPE_SELL)
+      return false;
+
+   LTE_LadderMetrics metrics;
+   if(!LTE_LadderEvaluate(positions,count,state,target_price,metrics))
+      return false;
+
+   double move_points=(target_price-state.current_price)/state.point_size;
+   double unit_result=0.0;
+   if(flip_side==POSITION_TYPE_BUY)
+      unit_result=(move_points>=0.0 ? move_points*state.buy_money_per_point_profit :
+                                      move_points*state.buy_money_per_point_loss);
+   else
+      unit_result=(move_points<=0.0 ? -move_points*state.sell_money_per_point_profit :
+                                      -move_points*state.sell_money_per_point_loss);
+
+   double required=target_total_result-state.realized_net-metrics.floating_net;
+   if(MathAbs(unit_result)<1e-12)
+      return (MathAbs(required)<1e-8);
+
+   flip_volume=required/unit_result;
+   return LTE_LadderFinite(flip_volume) && flip_volume>=0.0;
+}
+
+#endif // __LTE_ADAPTIVE_LADDER_MQH__
