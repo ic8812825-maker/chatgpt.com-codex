@@ -5,6 +5,7 @@
 #include "Include/LTE/LTETradeTransactionBridge.mqh"
 #include "Include/LTE/LTETradeExecutor.mqh"
 #include "Include/LTE/LTEInitialLock.mqh"
+#include "Include/LTE/LTEInitialLockJournal.mqh"
 
 // -----------------------------------------------------------------------------
 // LOCK TURNOVER EA — trade-event integration scaffold
@@ -266,6 +267,23 @@ void OnTick()
                "; free margin=",
                DoubleToString(g_initial_lock_plan.free_margin_at_preflight, 2),
                "; quote time msc=", g_initial_lock_plan.quote_time_msc);
+
+         string journal_error = "";
+         if(!LTE_InitialLockPrepareJournal(g_cycle_identity,
+                                           g_initial_lock_plan,
+                                           journal_error))
+         {
+            g_initial_lock_plan.status = LTE_INITIAL_LOCK_RECOVERY;
+            g_initial_lock_plan.last_error = journal_error;
+            g_state = LTE_RECOVERY;
+            Print("LTE RECOVERY REQUIRED: initial lock intent journal could not be prepared. ",
+                  journal_error);
+         }
+         else
+         {
+            Print("LTE INITIAL LOCK INTENTS JOURNALED: separate BUY and SELL PREPARED records. ",
+                  "This records intent only; no broker request was sent.");
+         }
       }
       else
       {
