@@ -42,12 +42,6 @@ bool LTE_BuildMarketRequest(const LTE_CycleIdentity &identity,
       return false;
    }
 
-   if(!LTE_ExecutionAuthorizationApproved())
-   {
-      // Building a request is permitted for integration/preflight work;
-      // this gate is enforced again by any future sender.
-   }
-
    LTE_MarketSnapshot market;
    if(!LTE_LoadMarketSnapshot(identity.symbol, market, error_message))
       return false;
@@ -90,6 +84,20 @@ bool LTE_BuildMarketRequest(const LTE_CycleIdentity &identity,
       filling != ORDER_FILLING_RETURN)
    {
       error_message = "Unsupported order filling mode.";
+      return false;
+   }
+
+   long execution_mode = 0;
+   if(!SymbolInfoInteger(identity.symbol, SYMBOL_TRADE_EXEMODE, execution_mode))
+   {
+      error_message = "Cannot read SYMBOL_TRADE_EXEMODE.";
+      return false;
+   }
+
+   if(filling == ORDER_FILLING_RETURN &&
+      execution_mode == SYMBOL_TRADE_EXECUTION_MARKET)
+   {
+      error_message = "ORDER_FILLING_RETURN is not allowed for Market Execution.";
       return false;
    }
 
@@ -185,13 +193,26 @@ bool LTE_PreflightMarketRequest(const MqlTradeRequest &request,
    preflight.check_retcode = check.retcode;
    preflight.check_comment = check.comment;
 
-   // A successful API call is not enough: reject any non-success trade
-   // check retcode. The exact server retcode/comment remain available.
-   if(check.retcode != TRADE_RETCODE_DONE)
+   // Per MQL5 OrderCheck semantics, retcode 0 is the normal successful
+   // pre-check result. Some servers/builds may report a positive accepted
+   // status; only the documented accepted statuses are allowed.
+   bool accepted_retcode =
+      (check.retcode == 0 ||
+       check.retcode == TRADE_RETCODE_DONE ||
+       check.retcode == TRADE_RETCODE_PLACED ||
+       check.retcode == TRADE_RETCODE_DONE_PARTIAL);
+
+   if(!accepted_retcode)
    {
-      error_message = "OrderCheck did not return TRADE_RETCODE_DONE. Retcode=" +
+      error_message = "OrderCheck returned a non-accepted retcode=" +
                       IntegerToString((int)check.retcode) +
                       "; Comment=" + check.comment;
+      return false;
+   }
+
+   if(!MathIsValidNumber(check.margin_free) || check.margin_free <= 0.0)
+   {
+      error_message = "OrderCheck reports non-positive/invalid post-trade free margin.";
       return false;
    }
 
