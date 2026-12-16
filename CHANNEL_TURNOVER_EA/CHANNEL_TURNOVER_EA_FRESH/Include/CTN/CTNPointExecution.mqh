@@ -103,13 +103,20 @@ bool CTN_SendNextPointOrder(CTrade &trade_context,const string symbol,
    }
 
    ticket=result_ticket;
-   if(!CTN_StoreOrderTicket(magic,symbol,tag,ticket) ||
-      !CTN_IdentityBindOrderTicket(magic,symbol,generation,slot,tag,ticket) ||
-      !CTN_OrderMatchesPlan(ticket,symbol,magic,order_type,price,lots))
+   bool ticket_stored=CTN_StoreOrderTicket(magic,symbol,tag,ticket);
+   bool identity_bound=CTN_IdentityBindOrderTicket(magic,symbol,generation,slot,tag,ticket);
+   bool plan_matches=CTN_OrderMatchesPlan(ticket,symbol,magic,order_type,price,lots);
+   if(!ticket_stored || !identity_bound || !plan_matches)
    {
       CTN_OperationSetState(magic,symbol,tag,CTN_OP_RESULT_UNKNOWN);
-      PrintFormat("T%d %s: сервер вернул ticket=%I64u, но запись/проверка ticket не подтверждена.",
-                  generation,(slot==1 ? "SMALL/STOP" : "BIG/LIMIT"),ticket);
+      PrintFormat("T%d %s: сервер принял ордер, но локальная регистрация не завершена. ticket=%I64u; StoreOrderTicket=%s; IdentityBind=%s; OrderMatchesPlan=%s; history_uncertain=%s; inventory_ambiguous=%s; expected_type=%d expected_volume=%.2f expected_price=%.*f. Требуется RECOVERY.",
+                  generation,(slot==1 ? "SMALL/STOP" : "BIG/LIMIT"),ticket,
+                  (ticket_stored ? "OK" : "FAIL"),
+                  (identity_bound ? "OK" : "FAIL"),
+                  (plan_matches ? "OK" : "FAIL"),
+                  (g_ctn_history_access_uncertain ? "true" : "false"),
+                  (g_ctn_order_inventory_ambiguous ? "true" : "false"),
+                  (int)order_type,lots,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS),price);
       return false;
    }
    if(!CTN_OperationSetState(magic,symbol,tag,CTN_OP_SERVER_ACCEPTED))
@@ -362,7 +369,28 @@ bool CTN_PlaceNextPointPair(CTrade &trade_context,const string symbol,
    if(small_missing &&
       !CTN_SendNextPointOrder(trade_context,symbol,magic,next_generation,
                               small_tag,1,small_type,small_lots,price,small_ticket))
+   {
+      // Сервер мог принять STOP, хотя локальная запись ticket/identity не удалась.
+      // Если ticket известен, немедленно пытаемся безопасно снять именно его.
+      // При наличии fill или неопределённой истории отмена запрещена: RECOVERY
+      // выполнит повторную сверку и не допустит слепой повторной отправки пары.
+      if(small_ticket!=0)
+      {
+         if(CTN_CancelNewPointOrder(trade_context,small_ticket))
+         {
+            if(CTN_OperationSetState(magic,symbol,small_tag,CTN_OP_CANCELLED))
+               PrintFormat("T%d: STOP ticket=%I64u принят сервером, но не зарегистрирован; отменён и проверен. LIMIT не отправлялся.",
+                           next_generation,small_ticket);
+            else
+               PrintFormat("T%d: STOP ticket=%I64u отменён и проверен, но journal не подтвердил CANCELLED; требуется RECOVERY. LIMIT не отправлялся.",
+                           next_generation,small_ticket);
+         }
+         else
+            PrintFormat("T%d: STOP ticket=%I64u не удалось безопасно отменить после ошибки регистрации; требуется RECOVERY. LIMIT не отправлялся.",
+                        next_generation,small_ticket);
+      }
       return false;
+   }
 
    if(big_missing &&
       !CTN_SendNextPointOrder(trade_context,symbol,magic,next_generation,

@@ -841,11 +841,12 @@ bool CTN_CancelPendingOrdersInRecovery();
 
 void EnterRecovery(const string reason)
 {
+   // Даже при временно недоступной истории немедленно фиксируем RECOVERY:
+   // ожидание истории не должно оставлять уже принятые pending-ордера активными.
    if(CTN_HistoryAccessUncertain())
    {
       g_restore_waiting_for_history=true;
-      Print("RECOVERY отложен: история временно недоступна, сверка будет повторена. Причина: ",reason);
-      return;
+      Print("RECOVERY: история временно недоступна; торговое продолжение заблокировано, отмена активных заявок всё равно будет предпринята. Причина: ",reason);
    }
    cycle_state=CYCLE_RECOVERY;
    if(g_checkpoint_commit_uncertain)
@@ -4340,28 +4341,30 @@ void OnTick()
       return;
    }
    CTN_UpdateFinancialCalculationPanel();
-   if(g_restore_waiting_for_history && !CTN_ValidateRestoredTradingState()) return;
-   if(g_ctn_recovery_log_failed)
-   {
-      if(cycle_state!=CYCLE_RECOVERY)
-         EnterRecovery("постоянный журнал событий недоступен; торговые действия заблокированы");
-      return;
-   }
-
    CTN_ResetHistoryAccessStatus();
+
+   // RECOVERY обрабатывается ДО ожидания восстановления полной истории.
+   // Живые pending-ордера можно и нужно пытаться отменять по текущей торговой
+   // книге, даже если доступ к истории временно нарушен.
    if(cycle_state==CYCLE_RECOVERY)
    {
-      // RECOVERY не должен оставлять активные отложенные заявки, способные
-      // увеличить экспозицию после остановки цикла. Отмена повторяется на
-      // каждом тике до подтверждения терминального состояния каждой заявки.
       if(!CTN_CancelPendingOrdersInRecovery() &&
          CTN_HistoryAccessUncertain())
          g_restore_waiting_for_history=true;
 
-      // Сверка незавершённых финансовых close-out операций выполняется отдельно.
-      if(!CTN_ReconcileCloseoutIntentsInRecovery() &&
+      // Close-out reconciliation требует истории и выполняется только когда
+      // предыдущая операция отмены не выявила неопределённость истории.
+      if(!CTN_HistoryAccessUncertain() &&
+         !CTN_ReconcileCloseoutIntentsInRecovery() &&
          CTN_HistoryAccessUncertain())
          g_restore_waiting_for_history=true;
+      return;
+   }
+
+   if(g_restore_waiting_for_history && !CTN_ValidateRestoredTradingState()) return;
+   if(g_ctn_recovery_log_failed)
+   {
+      EnterRecovery("постоянный журнал событий недоступен; торговые действия заблокированы");
       return;
    }
    if(!EnableTrading) return;
