@@ -550,6 +550,13 @@ bool CTN_PositionOriginReadHistory(const string symbol,const ulong magic,
             valid=false;
             break;
          }
+         ENUM_DEAL_TYPE close_type=(ENUM_DEAL_TYPE)HistoryDealGetInteger(deal,DEAL_TYPE);
+         if((direction_set && direction==POSITION_TYPE_BUY && close_type!=DEAL_TYPE_SELL) ||
+            (direction_set && direction==POSITION_TYPE_SELL && close_type!=DEAL_TYPE_BUY))
+         {
+            valid=false;
+            break;
+         }
          exit_volume+=volume;
       }
       else
@@ -592,11 +599,24 @@ bool CTN_PositionOriginMatches(const string symbol,const ulong magic,
       MathAbs(GlobalVariableGet(volume_key)-initial_volume)>tolerance ||
       (expected_order_ticket!=0 && order!=expected_order_ticket))
       return false;
-   string order_key=CTN_PositionOriginOrderPrefix(magic,symbol,position_id)+
-                    StringFormat("%I64u",order);
+   string order_prefix=CTN_PositionOriginOrderPrefix(magic,symbol,position_id);
+   string order_key=order_prefix+StringFormat("%I64u",order);
    if(StringLen(order_key)>63 || !GlobalVariableCheck(order_key) ||
       GlobalVariableGet(order_key)!=1.0)
       return false;
+   int stored_order_count=0;
+   for(int i=GlobalVariablesTotal()-1;i>=0;--i)
+   {
+      string key=GlobalVariableName(i);
+      if(StringFind(key,order_prefix)!=0) continue;
+      string suffix=StringSubstr(key,StringLen(order_prefix));
+      long parsed=StringToInteger(suffix);
+      if(parsed<=0 || StringFormat("%I64u",(ulong)parsed)!=suffix ||
+         (ulong)parsed!=order || GlobalVariableGet(key)!=1.0)
+         return false;
+      stored_order_count++;
+   }
+   if(stored_order_count!=1) return false;
    if(!CTN_PositionOriginStoreTicketSet(CTN_PositionOriginDealPrefix(magic,symbol,position_id),
                                         deals,deal_count))
       return false;
