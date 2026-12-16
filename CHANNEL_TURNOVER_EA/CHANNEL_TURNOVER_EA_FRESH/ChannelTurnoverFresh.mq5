@@ -4293,6 +4293,49 @@ bool CTN_FinalizeFinancialCycle()
    return true;
 }
 
+// В RECOVERY не создаём новые точки и не продолжаем цикл. Но если обе
+// заявки уже полностью исполнены, разрешаем завершить ТОЛЬКО обязательную
+// ротацию текущей точки. Повторный вызов безопасен: закрытия адресованы
+// POSITION_IDENTIFIER, а существующие close-intent допускают сверенный повтор.
+bool CTN_ReconcileFilledRotationInRecovery()
+{
+   if(!EnableTrading || g_cycle_identity_sequence==0 ||
+      g_cycle_generation<2)
+      return false;
+
+   int next_generation=cycle_generation+1;
+   ulong magic=InstanceMagic();
+   ulong small_order=CTN_LoadOrderTicket(magic,_Symbol,
+                                         CTN_PointSmallTag(next_generation));
+   ulong big_order=CTN_LoadOrderTicket(magic,_Symbol,
+                                       CTN_PointBigTag(next_generation));
+   if(small_order==0 || big_order==0 ||
+      g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
+      return false;
+
+   double small_lots=CTN_NormalizeVolume(_Symbol,ContinuationLots);
+   double big_lots=CTN_NormalizeVolume(_Symbol,ReversalLots);
+   if(!CTN_NextPointPairFullyFilled(_Symbol,magic,next_generation,
+                                    small_lots,big_lots))
+      return false;
+
+   bool rotated=false;
+   if(cycle_generation==2)
+      rotated=CTN_CompleteT3Rotation();
+   else if(cycle_generation>=3 && CTN_ValidateSurvivorRole(cycle_generation))
+      rotated=CTN_ProcessPointTransition(trade,_Symbol,magic,cycle_generation,
+                                         big_lots,small_lots,
+                                         SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP));
+
+   if(rotated)
+      PrintFormat("RECOVERY: обязательная ротация T%d подтверждена; новые точки не выставляются, цикл остаётся остановленным.",
+                  next_generation);
+   else
+      PrintFormat("RECOVERY: обе заявки T%d исполнены, но безопасно завершить адресную ротацию пока не удалось. Повторная сверка будет выполнена на следующем тике.",
+                  next_generation);
+   return rotated;
+}
+
 bool CTN_CancelPendingOrdersInRecovery()
 {
    if(!CTN_RealTradingAllowed()) return false;
@@ -4359,12 +4402,19 @@ void OnTick()
    // книге, даже если доступ к истории временно нарушен.
    if(cycle_state==CYCLE_RECOVERY)
    {
-      if(!CTN_CancelPendingOrdersInRecovery() &&
-         CTN_HistoryAccessUncertain())
+      bool pending_orders_clear=CTN_CancelPendingOrdersInRecovery();
+      if(!pending_orders_clear && CTN_HistoryAccessUncertain())
          g_restore_waiting_for_history=true;
 
-      // Close-out reconciliation требует истории и выполняется только когда
-      // предыдущая операция отмены не выявила неопределённость истории.
+      // Если пара текущей точки уже полностью исполнена, RECOVERY может
+      // завершить только обязательное закрытие Carry + предыдущего STOP.
+      // Продолжение цикла и размещение следующей пары здесь запрещены.
+      if(pending_orders_clear && !CTN_HistoryAccessUncertain() &&
+         EnableTrading)
+         CTN_ReconcileFilledRotationInRecovery();
+
+      // Финансовый close-out сверяется отдельно; чужие/неоднозначные позиции
+      // не затрагиваются.
       if(!CTN_HistoryAccessUncertain() &&
          !CTN_ReconcileCloseoutIntentsInRecovery() &&
          CTN_HistoryAccessUncertain())
