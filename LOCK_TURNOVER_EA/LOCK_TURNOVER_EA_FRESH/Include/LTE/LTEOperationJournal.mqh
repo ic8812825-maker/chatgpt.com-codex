@@ -91,6 +91,7 @@ bool LTE_ParseOperationStatus(const string value,
 string LTE_OperationJournalAccountScope(const LTE_CycleIdentity &identity)
 {
    if(!identity.valid ||
+      identity.symbol == "" ||
       identity.magic == 0)
       return "";
 
