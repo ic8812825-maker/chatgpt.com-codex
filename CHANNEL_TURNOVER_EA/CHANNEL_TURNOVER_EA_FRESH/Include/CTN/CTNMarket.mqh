@@ -20,6 +20,9 @@ void CTN_LogDiagnostic(const string severity,const string module,
                        const string details,const uint retcode=0,
                        const string retcode_text="");
 
+// Подробная внутренняя диагностика отключена: оставляем только рабочие события EA.
+const bool CTN_VERBOSE_DIAGNOSTICS=false;
+
 // Независимый переключатель разрешения реальной торговли. Не является input-параметром.
 const bool REAL_TRADING_ALLOWED=false;
 
