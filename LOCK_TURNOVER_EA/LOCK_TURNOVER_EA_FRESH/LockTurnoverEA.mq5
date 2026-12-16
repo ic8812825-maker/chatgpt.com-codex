@@ -329,6 +329,26 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
       if(captured)
          Print("LTE OBJECT REGISTRY: pending/active order registered. Order=",
                trans.order, "; Cycle ID=", CycleId);
+
+      string order_reconcile_error = "";
+      if(!LTE_InitialLockReconcileBrokerOrder(g_cycle_identity, trans.order, order_reconcile_error))
+      {
+         g_state = LTE_RECOVERY;
+         Print("LTE RECOVERY REQUIRED: initial-lock order reconciliation failed. Order=",
+               trans.order, "; Reason=", order_reconcile_error);
+      }
+      return;
+   }
+
+   if(trans.type == TRADE_TRANSACTION_HISTORY_ADD && trans.order != 0)
+   {
+      string history_reconcile_error = "";
+      if(!LTE_InitialLockReconcileBrokerOrder(g_cycle_identity, trans.order, history_reconcile_error))
+      {
+         g_state = LTE_RECOVERY;
+         Print("LTE RECOVERY REQUIRED: historical order reconciliation failed. Order=",
+               trans.order, "; Reason=", history_reconcile_error);
+      }
       return;
    }
 
@@ -350,6 +370,19 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    {
       Print("LTE OBJECT REGISTRY: broker identifiers captured for deal ",
             trans.deal, "; Cycle ID=", CycleId);
+
+      ulong source_order = (ulong)HistoryDealGetInteger(trans.deal, DEAL_ORDER);
+      if(source_order != 0)
+      {
+         string deal_reconcile_error = "";
+         if(!LTE_InitialLockReconcileBrokerOrder(g_cycle_identity, source_order, deal_reconcile_error))
+         {
+            g_state = LTE_RECOVERY;
+            Print("LTE RECOVERY REQUIRED: deal-to-operation reconciliation failed. Deal=",
+                  trans.deal, "; Order=", source_order, "; Reason=", deal_reconcile_error);
+            return;
+         }
+      }
 
       double observed_buy = 0.0;
       double observed_sell = 0.0;
