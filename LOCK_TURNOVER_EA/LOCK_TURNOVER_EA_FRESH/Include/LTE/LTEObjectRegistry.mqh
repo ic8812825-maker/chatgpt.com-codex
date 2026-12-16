@@ -28,6 +28,8 @@ struct LTE_ObjectRegistryEntry
    string cycle_id;
    string symbol;
    ulong magic;
+   long account_login;
+   string account_server;
    ulong sequence;
    LTE_OBJECT_TYPE object_type;
    ulong object_id;
@@ -101,6 +103,8 @@ string LTE_ObjectRegistryBaseName(const LTE_CycleIdentity &identity)
    // being silently assigned to two Cycle IDs using the same strategy key.
    return "LTE_OBJECT_REGISTRY_V1_" +
           (string)identity.magic + "_" +
+          (string)AccountInfoInteger(ACCOUNT_LOGIN) + "_" +
+          LTE_ObjectRegistryEncodeSymbol(AccountInfoString(ACCOUNT_SERVER)) + "_" +
           LTE_ObjectRegistryEncodeSymbol(identity.symbol);
 }
 
@@ -161,7 +165,9 @@ bool LTE_ObjectRegistryValidEntry(const LTE_ObjectRegistryEntry &entry,
    if(entry.version != LTE_OBJECT_REGISTRY_VERSION ||
       !LTE_IsSafeIdentityToken(entry.cycle_id) ||
       entry.symbol != identity.symbol ||
-      entry.magic != identity.magic)
+      entry.magic != identity.magic ||
+      entry.account_login != (long)AccountInfoInteger(ACCOUNT_LOGIN) ||
+      entry.account_server != AccountInfoString(ACCOUNT_SERVER))
    {
       error_message = "Registry row identity/version mismatch.";
       return false;
@@ -221,7 +227,7 @@ bool LTE_ObjectRegistryParseRow(const string line,
    error_message = "";
    string fields[];
    int count = StringSplit(line, (ushort)9, fields);
-   if(count != 13)
+   if(count != 15)
    {
       error_message = "Malformed registry row; the entire registry is blocked.";
       return false;
@@ -232,29 +238,31 @@ bool LTE_ObjectRegistryParseRow(const string line,
    candidate.cycle_id = fields[1];
    candidate.symbol = fields[2];
    candidate.magic = (ulong)StringToInteger(fields[3]);
-   candidate.sequence = (ulong)StringToInteger(fields[4]);
+   candidate.account_login = StringToInteger(fields[4]);
+   candidate.account_server = fields[5];
+   candidate.sequence = (ulong)StringToInteger(fields[6]);
 
-   if(!LTE_ParseObjectType(fields[5], candidate.object_type) ||
-      !LTE_ParseObjectSource(fields[10], candidate.source))
+   if(!LTE_ParseObjectType(fields[7], candidate.object_type) ||
+      !LTE_ParseObjectSource(fields[12], candidate.source))
    {
       error_message = "Unknown registry object type/source.";
       return false;
    }
 
-   candidate.object_id = (ulong)StringToInteger(fields[6]);
-   candidate.related_order_id = (ulong)StringToInteger(fields[7]);
-   candidate.related_deal_id = (ulong)StringToInteger(fields[8]);
-   candidate.related_position_id = (ulong)StringToInteger(fields[9]);
-   candidate.event_time_msc = StringToInteger(fields[11]);
+   candidate.object_id = (ulong)StringToInteger(fields[8]);
+   candidate.related_order_id = (ulong)StringToInteger(fields[9]);
+   candidate.related_deal_id = (ulong)StringToInteger(fields[10]);
+   candidate.related_position_id = (ulong)StringToInteger(fields[11]);
+   candidate.event_time_msc = StringToInteger(fields[13]);
 
    string payload = "";
-   for(int i = 0; i < 12; i++)
+   for(int i = 0; i < 14; i++)
    {
       if(i > 0) payload += "\t";
       payload += fields[i];
    }
 
-   uint stored_checksum = (uint)StringToInteger(fields[12]);
+   uint stored_checksum = (uint)StringToInteger(fields[14]);
    if(LTE_ObjectRegistryChecksumText(payload) != stored_checksum)
    {
       error_message = "Registry checksum mismatch; recovery is blocked.";
@@ -356,6 +364,8 @@ bool LTE_ObjectRegistrySameLinks(const LTE_ObjectRegistryEntry &a,
    return (a.cycle_id == b.cycle_id &&
            a.symbol == b.symbol &&
            a.magic == b.magic &&
+           a.account_login == b.account_login &&
+           a.account_server == b.account_server &&
            a.related_order_id == b.related_order_id &&
            a.related_deal_id == b.related_deal_id &&
            a.related_position_id == b.related_position_id);
@@ -383,6 +393,8 @@ bool LTE_ObjectRegistryRegister(const LTE_CycleIdentity &identity,
    candidate.cycle_id = identity.cycle_id;
    candidate.symbol = identity.symbol;
    candidate.magic = identity.magic;
+   candidate.account_login = (long)AccountInfoInteger(ACCOUNT_LOGIN);
+   candidate.account_server = AccountInfoString(ACCOUNT_SERVER);
    candidate.sequence = 1;
    candidate.object_type = object_type;
    candidate.object_id = object_id;
