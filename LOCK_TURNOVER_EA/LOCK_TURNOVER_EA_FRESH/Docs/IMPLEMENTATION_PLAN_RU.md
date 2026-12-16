@@ -31,7 +31,7 @@
 - [x] LTEIdentity.mqh: контейнер идентичности Symbol + Magic + Cycle ID и проверка комментария объекта.
 - [x] LTEStateMachine.mqh: таблица разрешённых переходов и защитный переход в LTE_RECOVERY.
 - [ ] Подключение identity/state machine к главному EA и проверка восстановления.
-- [ ] Инвентаризация positions/orders/deals.
+- [x] LTEInventory.mqh: read-only инвентаризация позиций, активных заявок и истории сделок по Symbol + Magic + Cycle ID.
 - [ ] Журнал PREPARED/SENT/CONFIRMED.
 - [ ] Checkpoint и безопасное восстановление.
 
