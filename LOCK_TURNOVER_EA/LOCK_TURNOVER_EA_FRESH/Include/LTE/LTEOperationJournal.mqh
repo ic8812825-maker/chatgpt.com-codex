@@ -11,8 +11,11 @@ enum LTE_OPERATION_STATUS
    LTE_OP_PREPARED = 0,
    LTE_OP_SENT,
    LTE_OP_UNKNOWN,
+   LTE_OP_PARTIAL,
    LTE_OP_CONFIRMED,
-   LTE_OP_REJECTED
+   LTE_OP_REJECTED,
+   LTE_OP_CANCELLED,
+   LTE_OP_EXPIRED
 };
 
 struct LTE_OperationRecord
@@ -57,8 +60,11 @@ string LTE_OperationStatusText(const LTE_OPERATION_STATUS status)
       case LTE_OP_PREPARED:  return "PREPARED";
       case LTE_OP_SENT:      return "SENT";
       case LTE_OP_UNKNOWN:   return "UNKNOWN";
+      case LTE_OP_PARTIAL:   return "PARTIAL";
       case LTE_OP_CONFIRMED: return "CONFIRMED";
       case LTE_OP_REJECTED:  return "REJECTED";
+      case LTE_OP_CANCELLED: return "CANCELLED";
+      case LTE_OP_EXPIRED:   return "EXPIRED";
       default:               return "INVALID";
    }
 }
@@ -69,8 +75,11 @@ bool LTE_ParseOperationStatus(const string value,
    if(value == "PREPARED") status = LTE_OP_PREPARED;
    else if(value == "SENT") status = LTE_OP_SENT;
    else if(value == "UNKNOWN") status = LTE_OP_UNKNOWN;
+   else if(value == "PARTIAL") status = LTE_OP_PARTIAL;
    else if(value == "CONFIRMED") status = LTE_OP_CONFIRMED;
    else if(value == "REJECTED") status = LTE_OP_REJECTED;
+   else if(value == "CANCELLED") status = LTE_OP_CANCELLED;
+   else if(value == "EXPIRED") status = LTE_OP_EXPIRED;
    else return false;
    return true;
 }
@@ -309,15 +318,30 @@ bool LTE_IsAllowedOperationStatusChange(const bool found,
 
    if(previous == LTE_OP_SENT)
       return (next == LTE_OP_UNKNOWN ||
+              next == LTE_OP_PARTIAL ||
               next == LTE_OP_CONFIRMED ||
-              next == LTE_OP_REJECTED);
+              next == LTE_OP_REJECTED ||
+              next == LTE_OP_CANCELLED ||
+              next == LTE_OP_EXPIRED);
+
+   if(previous == LTE_OP_PARTIAL)
+      return (next == LTE_OP_PARTIAL ||
+              next == LTE_OP_UNKNOWN ||
+              next == LTE_OP_CONFIRMED ||
+              next == LTE_OP_CANCELLED ||
+              next == LTE_OP_EXPIRED);
 
    if(previous == LTE_OP_UNKNOWN)
       return (reconciliation_confirmed &&
-              (next == LTE_OP_CONFIRMED || next == LTE_OP_REJECTED));
+              (next == LTE_OP_PARTIAL ||
+               next == LTE_OP_CONFIRMED ||
+               next == LTE_OP_REJECTED ||
+               next == LTE_OP_CANCELLED ||
+               next == LTE_OP_EXPIRED));
 
-   // CONFIRMED and REJECTED are terminal states. No later append may
-   // silently rewrite the recorded outcome.
+   // CONFIRMED, REJECTED, CANCELLED and EXPIRED are terminal outcomes.
+   // PARTIAL is deliberately non-terminal: a broker may fill more volume
+   // before the remainder is cancelled or expires.
    return false;
 }
 
