@@ -489,6 +489,39 @@ bool LTE_AppendOperationRecord(const LTE_CycleIdentity &identity,
          LTE_OperationJournalRelease(journal_lock);
          return false;
       }
+
+      if(record.executed_volume + 0.00000001 < previous_record.executed_volume)
+      {
+         error_message = "Cumulative executed volume cannot decrease.";
+         LTE_OperationJournalRelease(journal_lock);
+         return false;
+      }
+
+      if(previous_record.executed_volume > 0.0 &&
+         MathAbs(record.executed_volume - previous_record.executed_volume) <= 0.00000001 &&
+         record.executed_price > 0.0 && previous_record.executed_price > 0.0 &&
+         MathAbs(record.executed_price - previous_record.executed_price) > 0.00000001)
+      {
+         error_message = "Cumulative execution price cannot change without a volume increase.";
+         LTE_OperationJournalRelease(journal_lock);
+         return false;
+      }
+
+      if(previous_record.request_id != 0 && record.request_id != 0 &&
+         record.request_id != previous_record.request_id)
+      {
+         error_message = "Broker request ID cannot change within one operation.";
+         LTE_OperationJournalRelease(journal_lock);
+         return false;
+      }
+
+      if(previous_record.order_ticket != 0 && record.order_ticket != 0 &&
+         record.order_ticket != previous_record.order_ticket)
+      {
+         error_message = "Broker order ticket cannot change within one operation.";
+         LTE_OperationJournalRelease(journal_lock);
+         return false;
+      }
    }
 
    if(!LTE_IsAllowedOperationStatusChange(found,
