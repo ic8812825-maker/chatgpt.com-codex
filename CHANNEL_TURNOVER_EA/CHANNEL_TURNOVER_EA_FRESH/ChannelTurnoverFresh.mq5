@@ -2289,7 +2289,9 @@ bool CTN_ValidateLivePointPositionSet(const int generation,
    ulong small_ticket=CTN_FindPositionTicketByIdentifier(_Symbol,InstanceMagic(),old_small);
    if(!both_orders_filled)
    {
-      if(carry_ticket==0 || small_ticket==0) return false;
+      if(carry_ticket==0 || small_ticket==0 ||
+         !CTN_ValidateSurvivorRole(generation))
+         return false;
       if(!PositionSelectByTicket(carry_ticket) ||
          MathAbs(PositionGetDouble(POSITION_VOLUME)-carry_initial)>tolerance)
          return false;
