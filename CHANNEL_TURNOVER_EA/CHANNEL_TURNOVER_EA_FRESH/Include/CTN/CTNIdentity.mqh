@@ -799,9 +799,6 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
    string leg_code=(leg==1 ? "S" : "B");
    string operation_prefix=CTN_IdentityOperationPrefix(magic,symbol,sequence,
                                                         generation,leg_code);
-   // Маркер существующей записи позволяет безопасно мигрировать старую
-   // обратную привязку, в которой ещё не было полного Magic и Symbol.
-   bool operation_record_preexisting=GlobalVariableCheck(operation_prefix+".ok");
    string point_id,pair_id,operation_id,verified_cycle_id;
    if(!CTN_IdentityEnsureOperation(magic,symbol,generation,leg,tag,
                                    verified_cycle_id,point_id,pair_id,operation_id) ||
