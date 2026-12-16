@@ -150,7 +150,7 @@ bool CTN_RecoveryWriteSnapshot(const ulong magic,const string symbol,
 
 bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
                           const int state,const string details,
-                          const uint retcode=0)
+                          const uint retcode)
 {
    if(!g_ctn_recovery_storage_ready || g_ctn_recovery_log_file=="")
    {
@@ -188,8 +188,8 @@ void CTN_LogDiagnostic(const string severity,const string module,
                        const ulong magic,const string symbol,
                        const ulong cycle_id,const int generation,
                        const ulong order_ticket,const ulong position_id,
-                       const string details,const uint retcode=0,
-                       const string retcode_text="")
+                       const string details,const uint retcode,
+                       const string retcode_text)
 {
    string record=StringFormat("severity=%s module=%s stage=%s reason=%s magic=%I64u symbol='%s' cycle_id=%I64u generation=%d order_ticket=%I64u position_id=%I64u retcode=%u retcode_text='%s' details={%s}",
                               severity,module,stage,reason,magic,symbol,
