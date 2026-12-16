@@ -150,6 +150,17 @@ bool LTE_PrepareInitialLock(const LTE_CycleIdentity &identity,
       return false;
    }
 
+   // Give the two initial-lock legs durable, distinct broker-comment tokens.
+   // These tags are identification only; no request is submitted here.
+   plan.buy_request.comment = LTE_InitialLockLegComment(identity, true);
+   plan.sell_request.comment = LTE_InitialLockLegComment(identity, false);
+   if(plan.buy_request.comment == "" || plan.sell_request.comment == "")
+   {
+      error_message = "Cannot assign stable BUY/SELL initial-lock comment tags.";
+      plan.last_error = error_message;
+      return false;
+   }
+
    MqlTick after_tick;
    if(!SymbolInfoTick(identity.symbol, after_tick) ||
       after_tick.bid <= 0.0 || after_tick.ask <= 0.0 ||
