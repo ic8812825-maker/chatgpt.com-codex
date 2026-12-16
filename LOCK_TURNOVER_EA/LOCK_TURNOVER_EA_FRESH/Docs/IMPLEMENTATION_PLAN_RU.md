@@ -35,6 +35,7 @@
 - [x] LTEObjectRegistry.mqh: добавлена загрузка записей одного цикла и проверка графа DEAL → ORDER / POSITION; неразрешённые связи возвращаются отдельными счётчиками.
 - [x] Docs/OBJECT_REGISTRY_STATIC_REVIEW_RU.md: зафиксированы результаты ручной проверки и незакрытые ограничения.
 - [x] Docs/OBJECT_REGISTRY_TEST_MATRIX_RU.md: подготовлена матрица структурных, графовых, idempotency, partial-fill, lock и crash-recovery испытаний (это план, не отчёт о прохождении).
+- [x] Scripts/LTEObjectRegistryPureTests.mq5: добавлен безопасный in-memory тестовый скрипт без доступа к FILE_COMMON и без торговых вызовов; компиляция/запуск ещё не подтверждены.
 - [ ] Выполнить REG-001…REG-013 и ID-001…ID-007 из матрицы после MetaEditor compile.
 - [ ] Выполнить GRA-001…GRA-012 с проверкой реальных broker IDs и partial fills.
 - [ ] Выполнить LCK-001…LCK-008 на двух EA/двух терминалах и при аварийном завершении.
