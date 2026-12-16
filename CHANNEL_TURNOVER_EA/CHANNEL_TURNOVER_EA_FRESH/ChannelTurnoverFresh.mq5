@@ -4271,12 +4271,15 @@ void OnTick()
          return;
       }
       int following_generation=cycle_generation+1;
+      // In-memory state switches before placement so order validation during
+      // the two-leg placement recognizes the next pair as the active generation.
+      // The durable checkpoint remains CYCLE_FINANCIAL_GATE until both legs exist.
+      cycle_state=CYCLE_POINTS_WAITING;
       if(!CTN_EnsurePointPair(following_generation,latest_point,target_point))
       {
          EnterRecovery("финансовая цель не достигнута, но следующая пара не установлена");
          return;
       }
-      cycle_state=CYCLE_POINTS_WAITING;
       if(!SaveState())
       {
          EnterRecovery("следующая пара установлена после финансового шлюза, но checkpoint не сохранён");
