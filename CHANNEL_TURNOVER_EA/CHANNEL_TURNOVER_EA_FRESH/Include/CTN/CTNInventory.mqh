@@ -1,6 +1,8 @@
 #ifndef CTN_INVENTORY_MQH
 #define CTN_INVENTORY_MQH
 
+#include "CTNMarket.mqh"
+
 // Identity helpers are defined in CTNIdentity.mqh, included after Inventory
 // by the EA. Forward declarations keep the shared Cycle ID guards type-safe.
 bool CTN_IdentityValidateCompletedMarker(const ulong magic,const string symbol,
@@ -24,14 +26,6 @@ void CTN_LogDiagnostic(const string severity,const string module,
                        const ulong cycle_id,const int generation,
                        const ulong order_ticket,const ulong position_id,
                        const string details);
-void CTN_LogDiagnostic(const string severity,const string module,
-                       const string stage,const string reason,
-                       const ulong magic,const string symbol,
-                       const ulong cycle_id,const int generation,
-                       const ulong order_ticket,const ulong position_id,
-                       const string details,const uint retcode,
-                       const string retcode_text);
-
 bool g_ctn_history_access_uncertain=false;
 bool g_ctn_order_inventory_ambiguous=false;
 bool g_ctn_order_intent_unresolved=false;
