@@ -241,8 +241,15 @@ bool LTE_GetLastOperationRecordUnlocked(const LTE_CycleIdentity &identity,
          return false;
       }
 
-      if(fields[1] != operation_id)
-         continue;
+      // Validate every row in the cycle journal, not only the requested
+      // operation. A corrupt unrelated row must not be hidden by a lookup.
+      if(!LTE_IsSafeJournalToken(fields[1]) ||
+         !LTE_IsSafeJournalToken(fields[2]))
+      {
+         FileClose(handle);
+         error_message = "Unsafe operation ID/type found in journal.";
+         return false;
+      }
 
       LTE_OperationRecord parsed_record;
       if(!LTE_ParseOperationRecordFields(fields, parsed_record))
@@ -251,6 +258,9 @@ bool LTE_GetLastOperationRecordUnlocked(const LTE_CycleIdentity &identity,
          error_message = "Invalid operation record fields.";
          return false;
       }
+
+      if(fields[1] != operation_id)
+         continue;
 
       if(found)
       {
