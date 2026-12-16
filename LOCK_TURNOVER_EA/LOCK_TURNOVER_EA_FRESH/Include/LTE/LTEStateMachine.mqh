@@ -127,10 +127,24 @@ bool LTE_TransitionEngineState(const LTE_ENGINE_STATE current_state,
          error_message = "Recovery exit denied: reconciliation is not complete.";
          return false;
       }
-      if(next_state == LTE_ENGINE_RECOVERY ||
-         next_state == LTE_ENGINE_LOCK_BUILDING)
+      // Recovery may resume only at a stable, already-reconciled state.
+      // Intermediate BUILDING/CLOSE states are deliberately excluded because
+      // replaying an in-flight action could duplicate or compound execution.
+      bool stable_resume_state =
+         (next_state == LTE_ENGINE_IDLE ||
+          next_state == LTE_ENGINE_LOCK_ACTIVE ||
+          next_state == LTE_ENGINE_PARTIAL_VERIFY ||
+          next_state == LTE_ENGINE_FLIP_ACTIVE ||
+          next_state == LTE_ENGINE_PROTECTION ||
+          next_state == LTE_ENGINE_TREND_MANAGEMENT ||
+          next_state == LTE_ENGINE_FLAT_WAIT ||
+          next_state == LTE_ENGINE_REENTRY_WAIT ||
+          next_state == LTE_ENGINE_ENTRY_ACTIVE ||
+          next_state == LTE_ENGINE_LOCKED);
+
+      if(!stable_resume_state)
       {
-         error_message = "Recovery cannot resume a cycle directly; explicit operator/cycle authorization is required.";
+         error_message = "Recovery may resume only at a stable reconciled state; in-flight states are prohibited.";
          return false;
       }
       result_state = next_state;
