@@ -436,6 +436,15 @@ bool LTE_SummarizeInitialLockEntryDeals(
          continue;
 
       string deal_comment = HistoryDealGetString(deal, DEAL_COMMENT);
+      double volume = HistoryDealGetDouble(deal, DEAL_VOLUME);
+      double price = HistoryDealGetDouble(deal, DEAL_PRICE);
+      if(!MathIsValidNumber(volume) || !MathIsValidNumber(price) ||
+         volume <= 0.0 || price <= 0.0)
+      {
+         error_message = "Entry deal has invalid volume or price.";
+         return false;
+      }
+
       ulong order_ticket =
          (ulong)HistoryDealGetInteger(deal, DEAL_ORDER);
       if(order_ticket == 0)
@@ -472,15 +481,6 @@ bool LTE_SummarizeInitialLockEntryDeals(
                     StringFind(order_comment, prefix) == 0);
       if(!owned)
          continue;
-
-      double volume = HistoryDealGetDouble(deal, DEAL_VOLUME);
-      double price = HistoryDealGetDouble(deal, DEAL_PRICE);
-      if(!MathIsValidNumber(volume) || !MathIsValidNumber(price) ||
-         volume <= 0.0 || price <= 0.0)
-      {
-         error_message = "Entry deal has invalid volume or price.";
-         return false;
-      }
 
       if(type == DEAL_TYPE_BUY)
       {
