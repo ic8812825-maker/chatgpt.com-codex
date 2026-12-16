@@ -185,6 +185,8 @@ bool LTE_LogGeometryBaseline()
 
    double buy_money_per_point =
       market.tick_value_profit * market.point / market.tick_size;
+   double buy_loss_per_point =
+      market.tick_value_loss * market.point / market.tick_size;
    double sell_money_per_point =
       market.tick_value_loss * market.point / market.tick_size;
 
@@ -194,15 +196,13 @@ bool LTE_LogGeometryBaseline()
          InitialBuyLots, InitialSellLots,
          ProfitSideCloseLots, LossSideCloseLots,
          InitialTriggerPoints, 0.0,
-         buy_money_per_point, sell_money_per_point,
+         buy_money_per_point, buy_loss_per_point, sell_money_per_point,
          model, geometry_error))
    {
       Print("LTE GEOMETRY: calculation rejected: ", geometry_error);
       return false;
    }
 
-   double buy_loss_per_point =
-      market.tick_value_loss * market.point / market.tick_size;
    double sell_profit_per_point =
       market.tick_value_profit * market.point / market.tick_size;
    double sell_loss_per_point =
