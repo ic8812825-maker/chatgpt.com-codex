@@ -26,7 +26,19 @@ bool LTE_LoadMarketSnapshot(const string symbol,
                             string &error_message)
 {
    error_message = "";
-   ZeroMemory(snapshot);
+   snapshot.symbol = "";
+   snapshot.trade_mode = 0;
+   snapshot.digits = 0;
+   snapshot.spread_points = 0;
+   snapshot.point = 0.0;
+   snapshot.tick_size = 0.0;
+   snapshot.tick_value = 0.0;
+   snapshot.volume_min = 0.0;
+   snapshot.volume_max = 0.0;
+   snapshot.volume_step = 0.0;
+   snapshot.bid = 0.0;
+   snapshot.ask = 0.0;
+   snapshot.hedging_account = false;
 
    if(symbol == "")
    {
@@ -138,8 +150,9 @@ bool LTE_IsVolumeValid(const LTE_MarketSnapshot &snapshot,
    return true;
 }
 
-bool LTE_IsSymbolTradeEnabled(const LTE_MarketSnapshot &snapshot,
-                              string &error_message)
+bool LTE_IsDirectionAllowed(const LTE_MarketSnapshot &snapshot,
+                            const bool is_buy,
+                            string &error_message)
 {
    error_message = "";
 
@@ -152,6 +165,18 @@ bool LTE_IsSymbolTradeEnabled(const LTE_MarketSnapshot &snapshot,
    if(snapshot.trade_mode == SYMBOL_TRADE_MODE_CLOSEONLY)
    {
       error_message = "Symbol is close-only; opening exposure is prohibited.";
+      return false;
+   }
+
+   if(is_buy && snapshot.trade_mode == SYMBOL_TRADE_MODE_SHORTONLY)
+   {
+      error_message = "Symbol currently permits short positions only.";
+      return false;
+   }
+
+   if(!is_buy && snapshot.trade_mode == SYMBOL_TRADE_MODE_LONGONLY)
+   {
+      error_message = "Symbol currently permits long positions only.";
       return false;
    }
 
