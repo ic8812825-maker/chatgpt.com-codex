@@ -202,17 +202,6 @@ void CTN_LogDiagnostic(const string severity,const string module,
                        const ulong magic,const string symbol,
                        const ulong cycle_id,const int generation,
                        const ulong order_ticket,const ulong position_id,
-                       const string details)
-{
-   CTN_LogDiagnostic(severity,module,stage,reason,magic,symbol,cycle_id,
-                     generation,order_ticket,position_id,details,0,"");
-}
-
-void CTN_LogDiagnostic(const string severity,const string module,
-                       const string stage,const string reason,
-                       const ulong magic,const string symbol,
-                       const ulong cycle_id,const int generation,
-                       const ulong order_ticket,const ulong position_id,
                        const string details,const uint retcode,
                        const string retcode_text)
 {
