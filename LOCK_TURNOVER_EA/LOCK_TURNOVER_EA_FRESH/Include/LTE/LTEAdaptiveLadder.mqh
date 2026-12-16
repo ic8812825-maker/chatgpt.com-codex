@@ -331,6 +331,9 @@ bool LTE_LadderVolumeOnStep(const double volume,
       return false;
    if(volume<=1e-10)
       return true;
+   double minimum_steps=minimum_volume/volume_step;
+   if(MathAbs(minimum_steps-MathRound(minimum_steps))>1e-7)
+      return false;
    if(volume+1e-9<minimum_volume)
       return false;
 
