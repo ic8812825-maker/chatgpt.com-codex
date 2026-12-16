@@ -2,7 +2,7 @@
 #property version   "1.00"
 #property description "LOCK TURNOVER EA: trade-event identity capture; order execution remains risk-gated."
 
-#include "Include\\LTE\\LTETradeTransactionBridge.mqh"
+#include "Include/LTE/LTETradeTransactionBridge.mqh"
 
 // -----------------------------------------------------------------------------
 // LOCK TURNOVER EA — safe initial scaffold
@@ -146,12 +146,34 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
                         const MqlTradeRequest &request,
                         const MqlTradeResult &result)
 {
-   if(!g_cycle_identity_ready || trans.type != TRADE_TRANSACTION_DEAL_ADD ||
-      trans.deal == 0)
+   if(!g_cycle_identity_ready)
       return;
 
    bool captured = false;
    string bridge_error = "";
+
+   if(trans.type == TRADE_TRANSACTION_ORDER_ADD && trans.order != 0)
+   {
+      if(!LTE_CaptureTradeOrder(trans.order, g_cycle_identity,
+                                captured, bridge_error))
+      {
+         g_state = LTE_RECOVERY;
+         Print("LTE RECOVERY REQUIRED: order event could not be registered. Order=",
+               trans.order, "; Reason=", bridge_error);
+         return;
+      }
+
+      if(captured)
+         Print("LTE OBJECT REGISTRY: pending/active order registered. Order=",
+               trans.order, "; Cycle ID=", CycleId);
+      return;
+   }
+
+   if(trans.type != TRADE_TRANSACTION_DEAL_ADD || trans.deal == 0)
+      return;
+
+   captured = false;
+   bridge_error = "";
    if(!LTE_CaptureTradeDeal(trans.deal, g_cycle_identity,
                             captured, bridge_error))
    {
