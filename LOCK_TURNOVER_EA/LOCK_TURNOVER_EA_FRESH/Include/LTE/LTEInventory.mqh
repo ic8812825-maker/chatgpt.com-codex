@@ -16,6 +16,8 @@ struct LTE_InventorySnapshot
    double sell_volume;
    double pending_buy_volume;
    double pending_sell_volume;
+   double floating_profit;
+   double floating_swap;
    double realized_gross;
    double commission;
    double swap;
@@ -33,6 +35,8 @@ void LTE_ResetInventory(LTE_InventorySnapshot &inventory)
    inventory.sell_volume = 0.0;
    inventory.pending_buy_volume = 0.0;
    inventory.pending_sell_volume = 0.0;
+   inventory.floating_profit = 0.0;
+   inventory.floating_swap = 0.0;
    inventory.realized_gross = 0.0;
    inventory.commission = 0.0;
    inventory.swap = 0.0;
@@ -94,6 +98,9 @@ bool LTE_LoadInventory(const LTE_CycleIdentity &identity,
 
       if(volume <= 0.0)
          continue;
+
+      inventory.floating_profit += PositionGetDouble(POSITION_PROFIT);
+      inventory.floating_swap += PositionGetDouble(POSITION_SWAP);
 
       if(type == POSITION_TYPE_BUY)
       {
