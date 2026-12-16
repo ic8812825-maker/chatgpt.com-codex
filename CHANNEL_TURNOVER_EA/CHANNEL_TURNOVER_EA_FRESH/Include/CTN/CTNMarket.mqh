@@ -128,13 +128,38 @@ bool CTN_SymbolOrderAllowed(const string symbol,const ENUM_ORDER_TYPE type)
 
    if(is_buy==is_sell || trade_mode==SYMBOL_TRADE_MODE_DISABLED ||
       trade_mode==SYMBOL_TRADE_MODE_CLOSEONLY)
+   {
+      CTN_LogDiagnostic("WARN","Market","SymbolOrderAllowed","SYMBOL_TRADE_MODE_BLOCKS_ORDER",
+                        0,symbol,CTN_GetCycleSequenceContext(),0,0,0,
+                        StringFormat("order_type=%d trade_mode=%d order_mode=%d is_buy=%s is_sell=%s",
+                                     (int)type,(int)trade_mode,order_mode,
+                                     (is_buy ? "true" : "false"),(is_sell ? "true" : "false")));
       return false;
-   if(trade_mode==SYMBOL_TRADE_MODE_LONGONLY && !is_buy) return false;
-   if(trade_mode==SYMBOL_TRADE_MODE_SHORTONLY && !is_sell) return false;
+   }
+   if(trade_mode==SYMBOL_TRADE_MODE_LONGONLY && !is_buy)
+   {
+      CTN_LogDiagnostic("WARN","Market","SymbolOrderAllowed","SHORT_ORDER_BLOCKED_BY_LONGONLY",
+                        0,symbol,CTN_GetCycleSequenceContext(),0,0,0,
+                        StringFormat("order_type=%d trade_mode=%d",(int)type,(int)trade_mode));
+      return false;
+   }
+   if(trade_mode==SYMBOL_TRADE_MODE_SHORTONLY && !is_sell)
+   {
+      CTN_LogDiagnostic("WARN","Market","SymbolOrderAllowed","BUY_ORDER_BLOCKED_BY_SHORTONLY",
+                        0,symbol,CTN_GetCycleSequenceContext(),0,0,0,
+                        StringFormat("order_type=%d trade_mode=%d",(int)type,(int)trade_mode));
+      return false;
+   }
    if(trade_mode!=SYMBOL_TRADE_MODE_FULL &&
       trade_mode!=SYMBOL_TRADE_MODE_LONGONLY &&
       trade_mode!=SYMBOL_TRADE_MODE_SHORTONLY)
+   {
+      CTN_LogDiagnostic("WARN","Market","SymbolOrderAllowed","UNSUPPORTED_SYMBOL_TRADE_MODE",
+                        0,symbol,CTN_GetCycleSequenceContext(),0,0,0,
+                        StringFormat("order_type=%d trade_mode=%d order_mode=%d",
+                                     (int)type,(int)trade_mode,order_mode));
       return false;
+   }
 
    if(type==ORDER_TYPE_BUY || type==ORDER_TYPE_SELL)
       required_mode=SYMBOL_ORDER_MARKET;
@@ -147,7 +172,13 @@ bool CTN_SymbolOrderAllowed(const string symbol,const ENUM_ORDER_TYPE type)
    else
       return false;
 
-   return ((order_mode & required_mode)==required_mode);
+   bool allowed=((order_mode & required_mode)==required_mode);
+   if(!allowed)
+      CTN_LogDiagnostic("WARN","Market","SymbolOrderAllowed","ORDER_TYPE_NOT_ALLOWED_BY_SYMBOL_MASK",
+                        0,symbol,CTN_GetCycleSequenceContext(),0,0,0,
+                        StringFormat("order_type=%d required_mode=%I64d actual_order_mode=%I64d trade_mode=%d",
+                                     (int)type,required_mode,order_mode,(int)trade_mode));
+   return allowed;
 }
 
 // Проверяет SYMBOL_VOLUME_LIMIT с учётом уже открытых позиций,
