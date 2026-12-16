@@ -23,11 +23,76 @@ bool CTN_IdentityValidateCompletedMarker(const ulong magic,const string symbol,
 
 bool CTN_IdentityWriteValue(const string key,const double value)
 {
-   if(StringLen(key)>63 || !MathIsValidNumber(value)) return false;
-   if(GlobalVariableCheck(key))
-      return (GlobalVariableGet(key)==value);
-   if(GlobalVariableSet(key,value)==0) return false;
-   return (GlobalVariableCheck(key) && GlobalVariableGet(key)==value);
+   const int key_length=StringLen(key);
+   if(key_length>63)
+   {
+      PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=KEY_TOO_LONG key='%s' key_length=%d max_length=63 value=%.16f",
+                  key,key_length,value);
+      return false;
+   }
+   if(!MathIsValidNumber(value))
+   {
+      PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=INVALID_NUMBER key='%s' value=%.16f",
+                  key,value);
+      return false;
+   }
+
+   ResetLastError();
+   bool exists=GlobalVariableCheck(key);
+   int check_error=GetLastError();
+   if(exists)
+   {
+      ResetLastError();
+      double stored=GlobalVariableGet(key);
+      int get_error=GetLastError();
+      if(get_error!=0)
+      {
+         PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=READ_EXISTING_FAILED key='%s' key_length=%d stored=%.16f expected=%.16f terminal_error=%d terminal_description='%s'",
+                     key,key_length,stored,value,get_error,ErrorDescription(get_error));
+         return false;
+      }
+      if(stored!=value)
+      {
+         PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=IMMUTABLE_VALUE_CONFLICT key='%s' key_length=%d stored=%.16f expected=%.16f difference=%.16f",
+                     key,key_length,stored,value,stored-value);
+         return false;
+      }
+      return true;
+   }
+   if(check_error!=0)
+      PrintFormat("IDENTITY STORAGE WARN stage=WriteValue reason=CHECK_KEY_RETURNED_ERROR key='%s' terminal_error=%d terminal_description='%s'",
+                  key,check_error,ErrorDescription(check_error));
+
+   ResetLastError();
+   datetime modified=GlobalVariableSet(key,value);
+   int set_error=GetLastError();
+   if(modified==0)
+   {
+      PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=GLOBAL_VARIABLE_SET_FAILED key='%s' key_length=%d value=%.16f set_result=%I64d terminal_error=%d terminal_description='%s' variables_total=%d",
+                  key,key_length,value,(long)modified,set_error,ErrorDescription(set_error),GlobalVariablesTotal());
+      return false;
+   }
+
+   ResetLastError();
+   bool confirmed=GlobalVariableCheck(key);
+   int verify_check_error=GetLastError();
+   if(!confirmed)
+   {
+      PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=VERIFY_KEY_MISSING key='%s' key_length=%d expected=%.16f set_result=%I64d terminal_error=%d terminal_description='%s' verify_error=%d verify_description='%s'",
+                  key,key_length,value,(long)modified,set_error,ErrorDescription(set_error),
+                  verify_check_error,ErrorDescription(verify_check_error));
+      return false;
+   }
+   ResetLastError();
+   double actual=GlobalVariableGet(key);
+   int verify_get_error=GetLastError();
+   if(verify_get_error!=0 || actual!=value)
+   {
+      PrintFormat("IDENTITY STORAGE FAIL stage=WriteValue reason=VERIFY_VALUE_MISMATCH key='%s' key_length=%d actual=%.16f expected=%.16f get_error=%d get_description='%s'",
+                  key,key_length,actual,value,verify_get_error,ErrorDescription(verify_get_error));
+      return false;
+   }
+   return true;
 }
 
 string CTN_IdentityCommittedKey(const ulong magic,const string symbol,
