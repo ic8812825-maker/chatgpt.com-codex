@@ -157,6 +157,8 @@ bool LTE_PrepareInitialLock(const LTE_CycleIdentity &identity,
    }
 
    if(before_tick.time_msc != after_tick.time_msc ||
+      before_tick.bid != after_tick.bid ||
+      before_tick.ask != after_tick.ask ||
       plan.buy_request.price != before_tick.ask ||
       plan.sell_request.price != before_tick.bid)
    {
