@@ -191,9 +191,11 @@ bool LTE_ObjectRegistryValidEntry(const LTE_ObjectRegistryEntry &entry,
       return false;
    }
    if(entry.object_type == LTE_OBJECT_DEAL &&
-      (entry.related_order_id == 0 || entry.related_deal_id != 0))
+      (entry.related_order_id == 0 ||
+       entry.related_position_id == 0 ||
+       entry.related_deal_id != 0))
    {
-      error_message = "DEAL row requires DEAL_ORDER; related_deal_id is reserved and must be zero.";
+      error_message = "DEAL row requires DEAL_ORDER and DEAL_POSITION_ID; related_deal_id is reserved and must be zero.";
       return false;
    }
    if(entry.object_type == LTE_OBJECT_POSITION &&
@@ -517,6 +519,12 @@ bool LTE_ObjectRegistryLoadCycle(const LTE_CycleIdentity &identity,
    }
 
    LTE_ObjectRegistryRelease(lock_handle);
+
+   if(unresolved_order_links != 0 || unresolved_position_links != 0)
+   {
+      error_message = "Cycle object graph is incomplete; unresolved ORDER/POSITION links remain.";
+      return false;
+   }
    return true;
 }
 
