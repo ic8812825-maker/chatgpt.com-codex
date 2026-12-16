@@ -907,7 +907,7 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
          PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=OPERATION_TICKET_MARKER_MISMATCH key='%s' stored=%.16f expected=1",ticket_prefix,marker);
          return false;
       }
-      string high_key=operation_prefix+".th",low_key=operation_prefix+".tl";
+      string high_key=operation_prefix+".th",low_key=operation_prefix+".tlo";
       if(!GlobalVariableCheck(high_key))
       {
          PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=OPERATION_TICKET_HIGH_MISSING key='%s' ticket=%I64u",high_key,ticket);
@@ -933,9 +933,9 @@ bool CTN_IdentityBindOrderTicket(const ulong magic,const string symbol,
          PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=WRITE_TICKET_HIGH_FAILED key='%s' value=%.0f",operation_prefix+".th",(double)ticket_high);
          return false;
       }
-      if(!CTN_IdentityWriteValue(operation_prefix+".tl",(double)ticket_low))
+      if(!CTN_IdentityWriteValue(operation_prefix+".tlo",(double)ticket_low))
       {
-         PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=WRITE_TICKET_LOW_FAILED key='%s' value=%.0f",operation_prefix+".tl",(double)ticket_low);
+         PrintFormat("IDENTITY DIAG FAIL stage=BindOrderTicket reason=WRITE_TICKET_LOW_FAILED key='%s' value=%.0f",operation_prefix+".tlo",(double)ticket_low);
          return false;
       }
       GlobalVariablesFlush();
