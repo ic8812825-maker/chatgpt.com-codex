@@ -112,16 +112,16 @@ bool CTN_PointTransitionAlreadyCommitted(const string symbol,const ulong magic,
                                          const ulong new_big_order,
                                          const ulong new_small_order)
 {
-   ulong old_survivor=CTN_LoadPositionRoleIdentifier(magic,symbol,generation,
-                                                      "INITIAL_SURVIVOR");
+   ulong old_carry=CTN_LoadPositionRoleIdentifier(magic,symbol,generation,
+                                                   "INITIAL_SURVIVOR");
    ulong old_big=CTN_LoadPositionRoleIdentifier(magic,symbol,generation,"BIG");
    ulong old_small=CTN_LoadPositionRoleIdentifier(magic,symbol,generation,"SMALL");
    ulong survivor=CTN_LoadPositionRoleIdentifier(magic,symbol,generation+1,
                                                   "INITIAL_SURVIVOR");
    ulong big=CTN_LoadPositionRoleIdentifier(magic,symbol,generation+1,"BIG");
    ulong small=CTN_LoadPositionRoleIdentifier(magic,symbol,generation+1,"SMALL");
-   if(old_survivor==0 || old_big==0 || old_small==0 ||
-      survivor==0 || big==0 || small==0 || old_survivor!=survivor)
+   if(old_carry==0 || old_big==0 || old_small==0 ||
+      survivor==0 || big==0 || small==0 || old_big!=survivor)
       return false;
 
    ulong expected_big_id=CTN_SinglePositionIdentifierForOrder(new_big_order);
@@ -146,16 +146,28 @@ bool CTN_PointTransitionAlreadyCommitted(const string symbol,const ulong magic,
 
    // Новый marker допускается только после доказанного закрытия обеих старых
    // позиций по истории, относящейся к двум исполненным заявкам этой точки.
-   if(!CTN_PositionExitConfirmedAfterOrders(symbol,magic,old_big,new_big_order,new_small_order,
-                                             expected_big,step) ||
+   double carry_initial_volume=0.0,carry_exit_volume=0.0;
+   if(!CTN_PositionIdentifierDealVolumes(symbol,magic,old_carry,
+                                         carry_initial_volume,carry_exit_volume))
+      return false;
+   if(!CTN_PositionExitConfirmedAfterOrders(symbol,magic,old_carry,new_big_order,new_small_order,
+                                             carry_initial_volume,step) ||
       !CTN_PositionExitConfirmedAfterOrders(symbol,magic,old_small,new_big_order,new_small_order,
                                              expected_small,step))
       return false;
 
-   return (CTN_FindPositionTicketByIdentifier(symbol,magic,survivor)!=0 &&
-           CTN_FindPositionTicketByIdentifier(symbol,magic,big)!=0 &&
-           CTN_FindPositionTicketByIdentifier(symbol,magic,small)!=0 &&
-           CTN_CountStrategyPositions(symbol,magic)==3);
+   // Предыдущая LIMIT/BIG позиция обязана сохраниться; закрываются carry и STOP.
+   ulong retained_ticket=CTN_FindPositionTicketByIdentifier(symbol,magic,old_big);
+   if(retained_ticket==0 || CTN_FindPositionTicketByIdentifier(symbol,magic,survivor)==0 ||
+      CTN_FindPositionTicketByIdentifier(symbol,magic,big)==0 ||
+      CTN_FindPositionTicketByIdentifier(symbol,magic,small)==0 ||
+      CTN_CountStrategyPositions(symbol,magic)!=3)
+      return false;
+   if(!PositionSelectByTicket(retained_ticket) ||
+      MathAbs(PositionGetDouble(POSITION_VOLUME)-expected_big)>
+         (step>0.0 ? step*0.25 : 0.0000001))
+      return false;
+   return true;
 }
 
 bool CTN_ProcessPointTransition(CTrade &trade_context,
