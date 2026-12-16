@@ -146,9 +146,9 @@ bool CTN_PointTransitionAlreadyCommitted(const string symbol,const ulong magic,
 
    // Новый marker допускается только после доказанного закрытия обеих старых
    // позиций по истории, относящейся к двум исполненным заявкам этой точки.
-   double carry_initial_volume=0.0,carry_exit_volume=0.0;
-   if(!CTN_PositionIdentifierDealVolumes(symbol,magic,old_carry,
-                                         carry_initial_volume,carry_exit_volume))
+   double carry_initial_volume=0.0;
+   if(!CTN_PositionInitialVolumeForRotation(symbol,magic,old_carry,
+                                            carry_initial_volume))
       return false;
    if(!CTN_PositionExitConfirmedAfterOrders(symbol,magic,old_carry,new_big_order,new_small_order,
                                              carry_initial_volume,step) ||
