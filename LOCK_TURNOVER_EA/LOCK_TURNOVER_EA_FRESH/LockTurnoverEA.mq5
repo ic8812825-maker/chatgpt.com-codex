@@ -471,23 +471,26 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
       return;
    }
 
+   // Reconcile the source order even when the broker has removed its
+   // Cycle ID comment and the object registry therefore cannot claim the deal.
+   // An exact journal ticket binding may still identify the initial-lock leg.
+   ulong source_order = (ulong)HistoryDealGetInteger(trans.deal, DEAL_ORDER);
+   if(source_order != 0)
+   {
+      string deal_reconcile_error = "";
+      if(!LTE_InitialLockReconcileBrokerOrder(g_cycle_identity, source_order, deal_reconcile_error))
+      {
+         g_state = LTE_RECOVERY;
+         Print("LTE RECOVERY REQUIRED: deal-to-operation reconciliation failed. Deal=",
+               trans.deal, "; Order=", source_order, "; Reason=", deal_reconcile_error);
+         return;
+      }
+   }
+
    if(captured)
    {
       Print("LTE OBJECT REGISTRY: broker identifiers captured for deal ",
             trans.deal, "; Cycle ID=", CycleId);
-
-      ulong source_order = (ulong)HistoryDealGetInteger(trans.deal, DEAL_ORDER);
-      if(source_order != 0)
-      {
-         string deal_reconcile_error = "";
-         if(!LTE_InitialLockReconcileBrokerOrder(g_cycle_identity, source_order, deal_reconcile_error))
-         {
-            g_state = LTE_RECOVERY;
-            Print("LTE RECOVERY REQUIRED: deal-to-operation reconciliation failed. Deal=",
-                  trans.deal, "; Order=", source_order, "; Reason=", deal_reconcile_error);
-            return;
-         }
-      }
 
       double observed_buy = 0.0;
       double observed_sell = 0.0;
