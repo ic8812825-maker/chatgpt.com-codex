@@ -162,7 +162,11 @@ bool LTE_ParseOperationRecordFields(string &fields[],
            record.requested_volume >= 0.0 &&
            record.executed_volume >= 0.0 &&
            record.requested_price >= 0.0 &&
-           record.executed_price >= 0.0);
+           record.executed_price >= 0.0 &&
+           MathIsValidNumber(record.requested_volume) &&
+           MathIsValidNumber(record.executed_volume) &&
+           MathIsValidNumber(record.requested_price) &&
+           MathIsValidNumber(record.executed_price));
 }
 
 // Returns the complete latest row for an operation. This is used during
@@ -200,6 +204,7 @@ bool LTE_GetLastOperationRecord(const LTE_CycleIdentity &identity,
       return false;
    }
 
+   LTE_OPERATION_STATUS previous_status = LTE_OP_PREPARED;
    while(!FileIsEnding(handle))
    {
       string line = FileReadString(handle);
@@ -233,13 +238,32 @@ bool LTE_GetLastOperationRecord(const LTE_CycleIdentity &identity,
          return false;
       }
 
-      if(found && parsed_record.operation_type != last_record.operation_type)
+      if(found)
+      {
+         if(parsed_record.operation_type != last_record.operation_type ||
+            MathAbs(parsed_record.requested_volume - last_record.requested_volume) > 0.00000001 ||
+            MathAbs(parsed_record.requested_price - last_record.requested_price) > 0.000000000001)
+         {
+            FileClose(handle);
+            error_message = "Immutable operation type/initial request parameters changed.";
+            return false;
+         }
+         if(!LTE_IsAllowedOperationStatusChange(true, previous_status,
+                                                parsed_record.status, true))
+         {
+            FileClose(handle);
+            error_message = "Illegal status transition found in operation history.";
+            return false;
+         }
+      }
+      else if(parsed_record.status != LTE_OP_PREPARED)
       {
          FileClose(handle);
-         error_message = "Operation type changed within one operation ID.";
+         error_message = "Operation history does not begin with PREPARED.";
          return false;
       }
 
+      previous_status = parsed_record.status;
       last_record = parsed_record;
       found = true;
    }
@@ -354,35 +378,38 @@ bool LTE_AppendOperationRecord(const LTE_CycleIdentity &identity,
       return false;
    }
 
+   bool found = false;
+   LTE_OperationRecord previous_record;
+   if(!LTE_GetLastOperationRecord(identity, record.operation_id,
+                                  found, previous_record, error_message))
+      return false;
+
+   if(found)
+   {
+      if(record.operation_type != previous_record.operation_type ||
+         MathAbs(record.requested_volume - previous_record.requested_volume) > 0.00000001 ||
+         MathAbs(record.requested_price - previous_record.requested_price) > 0.000000000001)
+      {
+         error_message = "Operation ID cannot change its type or original requested volume/price.";
+         return false;
+      }
+   }
+
+   if(!LTE_IsAllowedOperationStatusChange(found,
+                                          (found ? previous_record.status : LTE_OP_PREPARED),
+                                          record.status,
+                                          reconciliation_confirmed))
+   {
+      error_message = "Illegal journal status transition; record not appended.";
+      return false;
+   }
+
    int handle = FileOpen(filename,
                          FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
    if(handle == INVALID_HANDLE)
    {
       error_message = "Cannot open common operation journal. Error=" +
                       IntegerToString(GetLastError());
-      return false;
-   }
-
-   bool found = false;
-   LTE_OPERATION_STATUS previous = LTE_OP_PREPARED;
-   bool read_ok = LTE_ReadLastOperationStatus(handle,
-                                              record.operation_id,
-                                              found,
-                                              previous,
-                                              error_message);
-   if(!read_ok)
-   {
-      FileClose(handle);
-      return false;
-   }
-
-   if(!LTE_IsAllowedOperationStatusChange(found,
-                                          previous,
-                                          record.status,
-                                          reconciliation_confirmed))
-   {
-      error_message = "Illegal journal status transition; record not appended.";
-      FileClose(handle);
       return false;
    }
 
