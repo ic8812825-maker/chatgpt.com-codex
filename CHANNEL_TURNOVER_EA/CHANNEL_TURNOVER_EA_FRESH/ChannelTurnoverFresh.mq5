@@ -34,7 +34,10 @@ enum ENUM_CYCLE_STATE
    CYCLE_T2_ACTIVE,
    CYCLE_T3_WAITING,
    CYCLE_POINTS_WAITING,
-   CYCLE_RECOVERY
+   CYCLE_RECOVERY,
+   // Durable barrier: rotation and 3-position validation completed;
+   // the financial ledger must decide before the next pending pair exists.
+   CYCLE_FINANCIAL_GATE
 };
 
 enum ENUM_FIRST_BOUNDARY
@@ -401,7 +404,7 @@ bool CTN_ReadCheckpointSlot(const int slot,double &sequence,int &state,
    cycle_identity_sequence=(format_version>=3 ? values[9] : 0.0);
    if(values[0]!=(double)state || values[1]!=(double)direction ||
       values[3]!=(double)generation ||
-      state<(int)CYCLE_IDLE || state>(int)CYCLE_RECOVERY ||
+      state<(int)CYCLE_IDLE || state>(int)CYCLE_FINANCIAL_GATE ||
       direction<(int)BOUNDARY_DOWN || direction>(int)BOUNDARY_UP ||
       generation<2 || price<0.0)
       return false;
@@ -1993,25 +1996,18 @@ void ProcessT3()
       return;
    }
 
-   // T3 завершена: T1 Carry и T2 STOP закрыты; T2 LIMIT сохранена.
-   // Вместе с двумя новыми позициями T3 она образует тройку для цикла T4+.
-   // Следующая точка T4 возвращается к предыдущей границе T2.
+   // T3 завершена: ротация подтверждена, остались T2 LIMIT + T3 LIMIT + T3 STOP.
+   // Сначала устойчиво сохраняем финансовый шлюз; T4 пока НЕ создаётся.
    latest_point=target_point;
    target_point=previous_point;
    cycle_generation=3;
-   if(!CTN_EnsurePointPair(4,latest_point,target_point))
-   {
-      EnterRecovery("не удалось установить пару на T4");
-      return;
-   }
-   cycle_state=CYCLE_POINTS_WAITING;
+   cycle_state=CYCLE_FINANCIAL_GATE;
    if(!SaveState())
    {
-      EnterRecovery("пара T4 установлена, но состояние точки не сохранено");
+      EnterRecovery("ротация T3 подтверждена, но финансовый шлюз не сохранён");
       return;
    }
-   PrintFormat("T3 подтверждена: T1 Carry и T2 STOP закрыты, T2 LIMIT сохранена; пара T4 установлена на %.*f.",
-               _Digits,target_point);
+   Print("T3: ротация и тройка позиций подтверждены. До финансовой проверки пара T4 не выставляется.");
 }
 
 void ProcessLaterPoints()
@@ -2064,19 +2060,16 @@ void ProcessLaterPoints()
    latest_point=reached;
    cycle_generation=next_generation;
 
-   int following_generation=cycle_generation+1;
-   if(!CTN_EnsurePointPair(following_generation,latest_point,target_point))
-   {
-      EnterRecovery("ротация завершена, но следующая пара не установлена");
-      return;
-   }
+   // Тройка после ротации уже проверена выше. Сначала сохраняем финансовый
+   // шлюз без следующей пары; её размещение выполняется отдельной ветвью OnTick.
+   cycle_state=CYCLE_FINANCIAL_GATE;
    if(!SaveState())
    {
-      EnterRecovery("ротация и установка следующей пары выполнены, но checkpoint не сохранён");
+      EnterRecovery("ротация завершена, но финансовый шлюз не сохранён");
       return;
    }
-   PrintFormat("Точка поколения %d завершена; следующая цель %.*f, позиции=3, pending=2.",
-               cycle_generation,_Digits,target_point);
+   PrintFormat("Точка поколения %d завершена; тройка подтверждена, следующая пара ожидает финансовой проверки.",
+               cycle_generation);
 }
 
 bool CTN_ValidateSavedOrderTag(const string tag)
@@ -2392,11 +2385,12 @@ bool CTN_ValidateCyclePointOrderInventory(const ulong &position_ids[],
                                            const ulong &opening_orders[],
                                            const int position_count)
 {
-   if(cycle_state!=CYCLE_T3_WAITING && cycle_state!=CYCLE_POINTS_WAITING)
+   if(cycle_state!=CYCLE_T3_WAITING && cycle_state!=CYCLE_POINTS_WAITING &&
+      cycle_state!=CYCLE_FINANCIAL_GATE)
       return true;
 
    int completed_generation=(cycle_state==CYCLE_T3_WAITING ? 2 : cycle_generation);
-   int last_generation=completed_generation+1;
+   int last_generation=(cycle_state==CYCLE_FINANCIAL_GATE ? completed_generation : completed_generation+1);
    ulong seen_tickets[];
    int seen_count=0;
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
@@ -2520,8 +2514,16 @@ bool CTN_ValidateCyclePointOrderInventory(const ulong &position_ids[],
             return false;
       }
    }
-   // Следующая незавершённая пара может иметь 0, 1 или 2 исполненных ордера.
-   // Исторический список identifiers должен точно отражать эти fills.
+   // В финансовом шлюзе следующая пара ещё не существует: все поколения
+   // до cycle_generation полностью завершены. В остальных состояниях
+   // следующая незавершённая пара может иметь 0, 1 или 2 fills.
+   if(cycle_state==CYCLE_FINANCIAL_GATE)
+   {
+      int next_generation=cycle_generation+1;
+      if(CTN_LoadOrderTicket(InstanceMagic(),_Symbol,CTN_PointSmallTag(next_generation))!=0 ||
+         CTN_LoadOrderTicket(InstanceMagic(),_Symbol,CTN_PointBigTag(next_generation))!=0)
+         return false;
+   }
    if(position_count!=expected_position_count)
       return false;
    return true;
@@ -2624,7 +2626,8 @@ bool CTN_ValidatePersistedStateFields()
    if(cycle_state==CYCLE_T2_PROCESSING ||
       cycle_state==CYCLE_T2_ACTIVE ||
       cycle_state==CYCLE_T3_WAITING ||
-      cycle_state==CYCLE_POINTS_WAITING)
+      cycle_state==CYCLE_POINTS_WAITING ||
+      cycle_state==CYCLE_FINANCIAL_GATE)
    {
       if(first_boundary==BOUNDARY_NONE)
          return false;
@@ -2642,7 +2645,7 @@ bool CTN_ValidatePersistedStateFields()
          return false;
    }
 
-   if(cycle_state==CYCLE_POINTS_WAITING)
+   if(cycle_state==CYCLE_POINTS_WAITING || cycle_state==CYCLE_FINANCIAL_GATE)
    {
       if(cycle_generation<3 ||
          !MathIsValidNumber(previous_point) ||
@@ -2687,7 +2690,7 @@ bool CTN_BackfillCyclePositionIndexFromRoles()
    else if(cycle_state==CYCLE_T2_PROCESSING &&
            CTN_PositionRoleRegistryPresent(magic,_Symbol,2))
       completed_generation=2; // Восстановление после частичной фиксации T2.
-   else if(cycle_state==CYCLE_POINTS_WAITING)
+   else if(cycle_state==CYCLE_POINTS_WAITING || cycle_state==CYCLE_FINANCIAL_GATE)
       completed_generation=cycle_generation;
 
    for(int generation=2;generation<=completed_generation;generation++)
@@ -2789,7 +2792,7 @@ bool CTN_ValidateCyclePositionRoleBindings(const ulong &position_ids[],
    int completed_generation=0;
    if(cycle_state==CYCLE_T2_ACTIVE || cycle_state==CYCLE_T3_WAITING)
       completed_generation=2;
-   else if(cycle_state==CYCLE_POINTS_WAITING)
+   else if(cycle_state==CYCLE_POINTS_WAITING || cycle_state==CYCLE_FINANCIAL_GATE)
       completed_generation=cycle_generation;
 
    for(int generation=2;generation<=completed_generation;generation++)
@@ -2941,6 +2944,13 @@ bool CTN_ValidateRestoredTradingState()
       if(!CTN_ValidateSavedPointPair(expected_generation,pair_from,target_point))
          failure="сохранённая пара текущей точки не соответствует плану";
    }
+   if(failure=="" && cycle_state==CYCLE_FINANCIAL_GATE)
+   {
+      int next_generation=cycle_generation+1;
+      if(CTN_LoadOrderTicket(InstanceMagic(),_Symbol,CTN_PointSmallTag(next_generation))!=0 ||
+         CTN_LoadOrderTicket(InstanceMagic(),_Symbol,CTN_PointBigTag(next_generation))!=0)
+         failure="в финансовом шлюзе обнаружена преждевременно созданная следующая пара";
+   }
 
    if(failure=="" && cycle_state==CYCLE_T2_ACTIVE &&
       !CTN_ValidatePositionBookGeneration(2,3))
@@ -2962,11 +2972,22 @@ bool CTN_ValidateRestoredTradingState()
          !CTN_ValidateLivePointPositionSet(cycle_generation,small_order,big_order))
          failure="позиции точки не совпадают с реестром и фактическими fills пары";
    }
+   else if(failure=="" && cycle_state==CYCLE_FINANCIAL_GATE)
+   {
+      int completed_generation=cycle_generation-1;
+      ulong small_order=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,CTN_PointSmallTag(cycle_generation));
+      ulong big_order=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,CTN_PointBigTag(cycle_generation));
+      if(cycle_generation<3 ||
+         !CTN_ValidateLivePointPositionSet(completed_generation,small_order,big_order))
+         failure="тройка после ротации не подтверждена в финансовом шлюзе";
+   }
 
    if(failure=="" &&
-      (cycle_state==CYCLE_T3_WAITING || cycle_state==CYCLE_POINTS_WAITING))
+      (cycle_state==CYCLE_T3_WAITING || cycle_state==CYCLE_POINTS_WAITING ||
+       cycle_state==CYCLE_FINANCIAL_GATE))
    {
-      int transition_generation=(cycle_state==CYCLE_T3_WAITING ? 2 : cycle_generation);
+      int transition_generation=(cycle_state==CYCLE_T3_WAITING ? 2 :
+                                 (cycle_state==CYCLE_FINANCIAL_GATE ? cycle_generation-1 : cycle_generation));
       int pair_generation=transition_generation+1;
       ulong transition_small=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,
                                                    CTN_PointSmallTag(pair_generation));
@@ -3379,7 +3400,7 @@ int OnInit()
    // Восстановление BUILDING допускается только после совпадения sequence
    // в checkpoint и Identity; все операции далее сверяются по этому контексту.
 
-   if((int)cycle_state<(int)CYCLE_IDLE || (int)cycle_state>(int)CYCLE_RECOVERY ||
+   if((int)cycle_state<(int)CYCLE_IDLE || (int)cycle_state>(int)CYCLE_FINANCIAL_GATE ||
       (int)first_boundary<(int)BOUNDARY_DOWN || (int)first_boundary>(int)BOUNDARY_UP)
    {
       cycle_state=CYCLE_RECOVERY;
@@ -3451,7 +3472,8 @@ bool CTN_PreflightFinancialCloseout(ulong &position_ids[],
       return false;
    if(cycle_state!=CYCLE_T2_ACTIVE &&
       cycle_state!=CYCLE_T3_WAITING &&
-      cycle_state!=CYCLE_POINTS_WAITING)
+      cycle_state!=CYCLE_POINTS_WAITING &&
+      cycle_state!=CYCLE_FINANCIAL_GATE)
       return false;
    if(first_boundary!=BOUNDARY_UP && first_boundary!=BOUNDARY_DOWN)
       return false;
@@ -3499,6 +3521,7 @@ bool CTN_PreflightFinancialCloseout(ulong &position_ids[],
    int last_generation=2;
    if(cycle_state==CYCLE_T3_WAITING) last_generation=3;
    else if(cycle_state==CYCLE_POINTS_WAITING) last_generation=cycle_generation+1;
+   else if(cycle_state==CYCLE_FINANCIAL_GATE) last_generation=cycle_generation;
    for(int generation=3;generation<=last_generation;generation++)
    {
       string tags[2]={CTN_PointSmallTag(generation),CTN_PointBigTag(generation)};
@@ -3515,49 +3538,51 @@ bool CTN_PreflightFinancialCloseout(ulong &position_ids[],
       }
    }
 
-   // Добавляем fills незавершённой пары строго по её двум известным
-   // order tickets. Так частично открытая позиция входит в close-out даже
-   // до появления постоянной role-binding/CTN.PX записи.
-   int incomplete_generation=(cycle_state==CYCLE_T3_WAITING ? 3 : cycle_generation+1);
-   string incomplete_tags[2]={CTN_PointSmallTag(incomplete_generation),
-                              CTN_PointBigTag(incomplete_generation)};
-   double volume_step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
-   double volume_tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
-   for(int leg=0;leg<2;leg++)
+   // До финансового шлюза следующая пара может быть исполнена частично.
+   // В шлюзе все предыдущие пары завершены, а следующая ещё не создана.
+   if(cycle_state!=CYCLE_FINANCIAL_GATE)
    {
-      ulong ticket=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,incomplete_tags[leg]);
-      if(ticket==0) return false;
-      double filled=CTN_OrderFilledVolume(ticket);
-      ulong position_id=CTN_SinglePositionIdentifierForOrder(ticket);
-      if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
-         return false;
-      if(filled>volume_tolerance)
+      int incomplete_generation=(cycle_state==CYCLE_T3_WAITING ? 3 : cycle_generation+1);
+      string incomplete_tags[2]={CTN_PointSmallTag(incomplete_generation),
+                                 CTN_PointBigTag(incomplete_generation)};
+      double volume_step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+      double volume_tolerance=(volume_step>0.0 ? volume_step*0.25 : 0.0000001);
+      for(int leg=0;leg<2;leg++)
       {
-         if(position_id==0) return false;
-         int found=-1;
-         for(int j=0;j<position_count;j++)
-            if(position_ids[j]==position_id)
+         ulong ticket=CTN_LoadOrderTicket(InstanceMagic(),_Symbol,incomplete_tags[leg]);
+         if(ticket==0) return false;
+         double filled=CTN_OrderFilledVolume(ticket);
+         ulong position_id=CTN_SinglePositionIdentifierForOrder(ticket);
+         if(g_ctn_history_access_uncertain || g_ctn_order_inventory_ambiguous)
+            return false;
+         if(filled>volume_tolerance)
+         {
+            if(position_id==0) return false;
+            int found=-1;
+            for(int j=0;j<position_count;j++)
+               if(position_ids[j]==position_id)
+               {
+                  if(found>=0) return false;
+                  found=j;
+               }
+            if(found>=0)
             {
-               if(found>=0) return false;
-               found=j;
+               if(opening_orders[found]!=ticket) return false;
             }
-         if(found>=0)
-         {
-            if(opening_orders[found]!=ticket) return false;
+            else
+            {
+               int next=position_count+1;
+               if(ArrayResize(position_ids,next)!=next ||
+                  ArrayResize(opening_orders,next)!=next)
+                  return false;
+               position_ids[position_count]=position_id;
+               opening_orders[position_count]=ticket;
+               position_count=next;
+            }
          }
-         else
-         {
-            int next=position_count+1;
-            if(ArrayResize(position_ids,next)!=next ||
-               ArrayResize(opening_orders,next)!=next)
-               return false;
-            position_ids[position_count]=position_id;
-            opening_orders[position_count]=ticket;
-            position_count=next;
-         }
+         else if(position_id!=0)
+            return false;
       }
-      else if(position_id!=0)
-         return false;
    }
 
    // Ни одна живая позиция экземпляра не должна остаться вне полного списка,
@@ -4192,13 +4217,27 @@ void OnTick()
       if(EnableTrading) ContinueT1Build();
       return;
    }
-   if(cycle_state>=CYCLE_T2_ACTIVE && cycle_state!=CYCLE_RECOVERY)
+   if(cycle_state>=CYCLE_T2_ACTIVE && cycle_state!=CYCLE_RECOVERY &&
+      cycle_state!=CYCLE_FINANCIAL_GATE)
    {
+      // До завершения очередной ротации выполняется только проверка
+      // целостности/доступности ledger. Решение о достижении цели принимается
+      // исключительно в CYCLE_FINANCIAL_GATE после проверки трёх позиций.
       double accumulated=0.0,target=0.0;
       if(!CTN_FinancialLedgerRefresh(InstanceMagic(),_Symbol,
                                     g_cycle_identity_sequence,accumulated,target))
       {
          EnterRecovery("финансовая история цикла неоднозначна или ledger не подтверждён");
+         return;
+      }
+   }
+   if(cycle_state==CYCLE_FINANCIAL_GATE)
+   {
+      double accumulated=0.0,target=0.0;
+      if(!CTN_FinancialLedgerRefresh(InstanceMagic(),_Symbol,
+                                    g_cycle_identity_sequence,accumulated,target))
+      {
+         EnterRecovery("финансовый шлюз: реестр не подтвердил актуальный результат");
          return;
       }
       bool target_latched=CTN_FinancialLedgerTargetReached(
@@ -4209,35 +4248,45 @@ void OnTick()
                                                   g_cycle_identity_sequence,
                                                   accumulated,target))
          {
-            EnterRecovery("достижение финансовой цели обнаружено, но его устойчивое сохранение не подтверждено");
+            EnterRecovery("финансовая цель достигнута, но устойчивый маркер реестра не подтверждён");
             return;
          }
          target_latched=true;
       }
-      // Устойчивый маркер — команда завершить цикл. Не требуем повторного
-      // достижения порога после реализации результатов ликвидации.
       if(target_latched)
       {
          if(!CTN_ProcessFinancialCloseout())
          {
-            if(CTN_HistoryAccessUncertain())
-               g_restore_waiting_for_history=true;
+            if(CTN_HistoryAccessUncertain()) g_restore_waiting_for_history=true;
             else if(CTN_OrderInventoryAmbiguous())
-               EnterRecovery("неоднозначная торговая книга при финальном закрытии; требуется сверка");
-            else
-               Print("Финальное закрытие ещё не завершено. Советник повторит удаление оставшихся ордеров и закрытие позиций при следующем тике.");
+               EnterRecovery("неоднозначная торговая книга при финальном закрытии");
+            else Print("Финальное закрытие цикла ещё не завершено; следующая пара не выставляется.");
             return;
          }
          if(!CTN_FinalizeFinancialCycle())
          {
-            EnterRecovery("торговая пустота подтверждена, но финансовое завершение/освобождение Cycle ID не завершено");
+            EnterRecovery("торговая пустота подтверждена, но финансовое завершение не завершено");
             return;
          }
-         return; // Не продолжаем торговую стратегию после фиксации финансовой цели.
+         return;
       }
+      int following_generation=cycle_generation+1;
+      if(!CTN_EnsurePointPair(following_generation,latest_point,target_point))
+      {
+         EnterRecovery("финансовая цель не достигнута, но следующая пара не установлена");
+         return;
+      }
+      cycle_state=CYCLE_POINTS_WAITING;
+      if(!SaveState())
+      {
+         EnterRecovery("следующая пара установлена после финансового шлюза, но checkpoint не сохранён");
+         return;
+      }
+      PrintFormat("Финансовая цель не достигнута (накоплено %.2f из %.2f); пара поколения %d разрешена.",
+                  accumulated,target,following_generation);
+      return;
    }
-   // Проверка финансовой цели выполняется ДО ProcessT2 и подготовки новых
-   // ордеров: после достижения цели никакие новые операции цикла не создаются.
+   // До выполнения финансового шлюза обработчик не создаёт следующую пару.
    ProcessT2();
    if(CTN_HistoryAccessUncertain()) { g_restore_waiting_for_history=true; return; }
    if(CTN_OrderInventoryAmbiguous()) { EnterRecovery("неоднозначное соответствие ticket отложенного ордера"); return; }
