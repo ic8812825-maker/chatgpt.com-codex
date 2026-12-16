@@ -346,6 +346,49 @@ bool LTE_IsAllowedOperationStatusChange(const bool found,
    return false;
 }
 
+string LTE_OperationJournalLockName(const LTE_CycleIdentity &identity)
+{
+   string journal_name = LTE_JournalFileName(identity);
+   if(journal_name == "")
+      return "";
+   return journal_name + ".lck";
+}
+
+// Exclusive OS-managed file handle serializes writers for this cycle journal.
+// The lock is released automatically by the terminal if an EA instance exits.
+bool LTE_OperationJournalAcquire(const LTE_CycleIdentity &identity,
+                                 int &lock_handle,
+                                 string &error_message)
+{
+   lock_handle = INVALID_HANDLE;
+   string lock_name = LTE_OperationJournalLockName(identity);
+   if(lock_name == "")
+   {
+      error_message = "Cannot construct operation journal lock name.";
+      return false;
+   }
+
+   ResetLastError();
+   lock_handle = FileOpen(lock_name,
+                          FILE_READ|FILE_WRITE|FILE_BIN|FILE_COMMON);
+   if(lock_handle == INVALID_HANDLE)
+   {
+      error_message = "Operation journal is locked or lock file cannot be opened. Error=" +
+                      IntegerToString(GetLastError());
+      return false;
+   }
+   return true;
+}
+
+void LTE_OperationJournalRelease(int &lock_handle)
+{
+   if(lock_handle != INVALID_HANDLE)
+   {
+      FileClose(lock_handle);
+      lock_handle = INVALID_HANDLE;
+   }
+}
+
 bool LTE_AppendOperationRecord(const LTE_CycleIdentity &identity,
                                const LTE_OperationRecord &record,
                                const bool reconciliation_confirmed,
@@ -392,11 +435,20 @@ bool LTE_AppendOperationRecord(const LTE_CycleIdentity &identity,
       return false;
    }
 
+   // Acquire before reading the previous row: the entire read/validate/
+   // append sequence must be one critical section, not just the final write.
+   int journal_lock = INVALID_HANDLE;
+   if(!LTE_OperationJournalAcquire(identity, journal_lock, error_message))
+      return false;
+
    bool found = false;
    LTE_OperationRecord previous_record;
    if(!LTE_GetLastOperationRecord(identity, record.operation_id,
                                   found, previous_record, error_message))
+   {
+      LTE_OperationJournalRelease(journal_lock);
       return false;
+   }
 
    if(found)
    {
@@ -405,6 +457,7 @@ bool LTE_AppendOperationRecord(const LTE_CycleIdentity &identity,
          MathAbs(record.requested_price - previous_record.requested_price) > 0.000000000001)
       {
          error_message = "Operation ID cannot change its type or original requested volume/price.";
+         LTE_OperationJournalRelease(journal_lock);
          return false;
       }
    }
@@ -415,6 +468,7 @@ bool LTE_AppendOperationRecord(const LTE_CycleIdentity &identity,
                                           reconciliation_confirmed))
    {
       error_message = "Illegal journal status transition; record not appended.";
+      LTE_OperationJournalRelease(journal_lock);
       return false;
    }
 
@@ -424,6 +478,7 @@ bool LTE_AppendOperationRecord(const LTE_CycleIdentity &identity,
    {
       error_message = "Cannot open common operation journal. Error=" +
                       IntegerToString(GetLastError());
+      LTE_OperationJournalRelease(journal_lock);
       return false;
    }
 
@@ -431,6 +486,7 @@ bool LTE_AppendOperationRecord(const LTE_CycleIdentity &identity,
    {
       error_message = "Cannot seek journal to end.";
       FileClose(handle);
+      LTE_OperationJournalRelease(journal_lock);
       return false;
    }
 
@@ -452,6 +508,7 @@ bool LTE_AppendOperationRecord(const LTE_CycleIdentity &identity,
    uint written = FileWriteString(handle, line);
    FileFlush(handle);
    FileClose(handle);
+   LTE_OperationJournalRelease(journal_lock);
 
    if(written != StringLen(line))
    {
