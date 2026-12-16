@@ -10,6 +10,18 @@ bool CTN_IdentityNameCycleSequence(const string name,const string prefix,
 
 // Флаг различает подтверждённое отсутствие событий и временную невозможность
 // прочитать историю. При неопределённости восстановление ждёт повторной сверки.
+// Общий диагностический канал: Experts log + постоянный append-only recovery log.
+bool CTN_RecoveryLogEvent(const string event_name,const ulong cycle_id,
+                          const int state,const string details,
+                          const uint retcode=0);
+void CTN_LogDiagnostic(const string severity,const string module,
+                       const string stage,const string reason,
+                       const ulong magic,const string symbol,
+                       const ulong cycle_id,const int generation,
+                       const ulong order_ticket,const ulong position_id,
+                       const string details,const uint retcode=0,
+                       const string retcode_text="");
+
 bool g_ctn_history_access_uncertain=false;
 bool g_ctn_order_inventory_ambiguous=false;
 bool g_ctn_order_intent_unresolved=false;
