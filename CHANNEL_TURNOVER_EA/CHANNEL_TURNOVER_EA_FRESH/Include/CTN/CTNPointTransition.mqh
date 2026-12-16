@@ -177,18 +177,45 @@ bool CTN_ProcessPointTransition(CTrade &trade_context,
                                 const double expected_small,
                                 const double volume_step)
 {
-   if(current_generation<2) return false;
+   if(current_generation<2)
+   {
+      CTN_LogDiagnostic("ERROR","PointTransition","Process","INVALID_CURRENT_GENERATION",
+                        magic,symbol,CTN_GetCycleSequenceContext(),current_generation,0,0,
+                        "current_generation must be >= 2");
+      return false;
+   }
 
    ulong small_order=CTN_LoadOrderTicket(magic,symbol,
                                          CTN_PointSmallTag(current_generation+1));
    ulong big_order=CTN_LoadOrderTicket(magic,symbol,
                                        CTN_PointBigTag(current_generation+1));
-   if(small_order==0 || big_order==0) return false;
+   if(small_order==0 || big_order==0)
+   {
+      CTN_LogDiagnostic("CRITICAL","PointTransition","Process","NEXT_PAIR_TICKETS_NOT_RESOLVED",
+                        magic,symbol,CTN_GetCycleSequenceContext(),current_generation+1,
+                        (small_order!=0 ? small_order : big_order),0,
+                        StringFormat("small_order=%I64u big_order=%I64u history_uncertain=%s inventory_ambiguous=%s",
+                                     small_order,big_order,
+                                     (g_ctn_history_access_uncertain ? "true" : "false"),
+                                     (g_ctn_order_inventory_ambiguous ? "true" : "false")));
+      return false;
+   }
 
    // Не начинаем ротацию, пока обе позиции новой пары не исполнены полностью.
-   if(!CTN_OrderIsFullyFilled(small_order,expected_small,symbol) ||
-      !CTN_OrderIsFullyFilled(big_order,expected_big,symbol))
+   bool small_filled=CTN_OrderIsFullyFilled(small_order,expected_small,symbol);
+   bool big_filled=CTN_OrderIsFullyFilled(big_order,expected_big,symbol);
+   if(!small_filled || !big_filled)
+   {
+      CTN_LogDiagnostic("INFO","PointTransition","Process","WAITING_FOR_BOTH_FULL_FILLS",
+                        magic,symbol,CTN_GetCycleSequenceContext(),current_generation+1,
+                        0,0,
+                        StringFormat("small_order=%I64u small_filled=%s expected_small=%.8f big_order=%I64u big_filled=%s expected_big=%.8f history_uncertain=%s inventory_ambiguous=%s",
+                                     small_order,(small_filled ? "true" : "false"),expected_small,
+                                     big_order,(big_filled ? "true" : "false"),expected_big,
+                                     (g_ctn_history_access_uncertain ? "true" : "false"),
+                                     (g_ctn_order_inventory_ambiguous ? "true" : "false")));
       return false;
+   }
 
    // Сначала читаем checkpoint завершения, но доверяем ему только при
    // повторном подтверждении трёх фактических позиций и связи с fills.
@@ -210,14 +237,34 @@ bool CTN_ProcessPointTransition(CTrade &trade_context,
    if(!CTN_ExecutePositionRotation(trade_context,symbol,magic,current_generation,
                                    big_order,small_order,expected_big,
                                    expected_small,volume_step))
+   {
+      CTN_LogDiagnostic("CRITICAL","PointTransition","Process","POSITION_ROTATION_FAILED",
+                        magic,symbol,CTN_GetCycleSequenceContext(),current_generation,
+                        big_order,0,
+                        StringFormat("small_order=%I64u big_order=%I64u expected_big=%.8f expected_small=%.8f positions_now=%d",
+                                     small_order,big_order,expected_big,expected_small,
+                                     CTN_CountStrategyPositions(symbol,magic)));
       return false;
+   }
 
    if(!CTN_PointTransitionAlreadyCommitted(symbol,magic,current_generation,
                                             big_order,small_order))
+   {
+      CTN_LogDiagnostic("CRITICAL","PointTransition","Process","ROTATION_POSTCHECK_FAILED",
+                        magic,symbol,CTN_GetCycleSequenceContext(),current_generation,
+                        big_order,0,
+                        StringFormat("small_order=%I64u positions_now=%d",
+                                     small_order,CTN_CountStrategyPositions(symbol,magic)));
       return false;
+   }
 
    if(!CTN_StorePointTransitionCommitted(symbol,magic,current_generation))
+   {
+      CTN_LogDiagnostic("CRITICAL","PointTransition","Process","TRANSITION_CHECKPOINT_COMMIT_FAILED",
+                        magic,symbol,CTN_GetCycleSequenceContext(),current_generation,
+                        big_order,0,StringFormat("small_order=%I64u",small_order));
       return false;
+   }
    return true;
 }
 
