@@ -258,7 +258,8 @@ bool LTE_InitialLockReconcileBrokerOrder(const LTE_CycleIdentity &identity,
    if(next_status == LTE_OP_SENT && previous.status == LTE_OP_SENT && executed <= tolerance)
       return true;
 
-   return LTE_InitialLockAppendLegStatus(identity, buy_leg, next_status, 0, order_ticket, 0,
+   ulong latest_deal_ticket = (buy_leg ? totals.buy_latest_deal_ticket : totals.sell_latest_deal_ticket);
+   return LTE_InitialLockAppendLegStatus(identity, buy_leg, next_status, 0, order_ticket, latest_deal_ticket,
                                          executed, vwap, 0, (state_known && terminal), error_message);
 }
 
