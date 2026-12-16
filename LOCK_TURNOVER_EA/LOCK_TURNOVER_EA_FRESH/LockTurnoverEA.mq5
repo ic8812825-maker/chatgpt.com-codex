@@ -194,24 +194,45 @@ int OnInit()
                   entry_totals.buy_volume_price / entry_totals.buy_volume : 0.0);
                double sell_average = (entry_totals.sell_volume > 0.0 ?
                   entry_totals.sell_volume_price / entry_totals.sell_volume : 0.0);
-               double volume_tolerance = 0.00000001;
-               bool buy_history_complete =
-                  (MathAbs(entry_totals.buy_volume -
-                           journal_snapshot.buy_record.requested_volume) <= volume_tolerance);
-               bool sell_history_complete =
-                  (MathAbs(entry_totals.sell_volume -
-                           journal_snapshot.sell_record.requested_volume) <= volume_tolerance);
+               LTE_MarketSnapshot entry_market;
+               string entry_market_error = "";
+               if(!LTE_LoadMarketSnapshot(g_cycle_identity.symbol,
+                                          entry_market,
+                                          entry_market_error))
+               {
+                  g_state = LTE_RECOVERY;
+                  Print("LTE STARTUP RECOVERY: cannot determine broker volume step for initial-lock history. ",
+                        entry_market_error);
+               }
+               else
+               {
+                  double volume_tolerance =
+                     MathMax(1e-8, entry_market.volume_step * 1e-6);
+                  bool buy_history_complete =
+                     (MathAbs(entry_totals.buy_volume -
+                              journal_snapshot.buy_record.requested_volume) <= volume_tolerance);
+                  bool sell_history_complete =
+                     (MathAbs(entry_totals.sell_volume -
+                              journal_snapshot.sell_record.requested_volume) <= volume_tolerance);
+                  string buy_execution_state =
+                     (entry_totals.buy_volume <= volume_tolerance ? "NO_ENTRY" :
+                     (buy_history_complete ? "FULL_ENTRY" : "PARTIAL_ENTRY"));
+                  string sell_execution_state =
+                     (entry_totals.sell_volume <= volume_tolerance ? "NO_ENTRY" :
+                     (sell_history_complete ? "FULL_ENTRY" : "PARTIAL_ENTRY"));
 
-               Print("LTE INITIAL-LOCK ENTRY HISTORY: BUY volume=",
-                     DoubleToString(entry_totals.buy_volume, 8),
-                     "; deals=", entry_totals.buy_deal_count,
-                     "; VWAP=", DoubleToString(buy_average, 12),
-                     "; complete=", (buy_history_complete ? "true" : "false"),
-                     "; SELL volume=", DoubleToString(entry_totals.sell_volume, 8),
-                     "; deals=", entry_totals.sell_deal_count,
-                     "; VWAP=", DoubleToString(sell_average, 12),
-                     "; complete=", (sell_history_complete ? "true" : "false"),
-                     ". This is historical entry volume, not current open inventory.");
+                  Print("LTE INITIAL-LOCK ENTRY HISTORY: BUY state=", buy_execution_state,
+                        "; volume=", DoubleToString(entry_totals.buy_volume, 8),
+                        "/", DoubleToString(journal_snapshot.buy_record.requested_volume, 8),
+                        "; deals=", entry_totals.buy_deal_count,
+                        "; VWAP=", DoubleToString(buy_average, 12),
+                        "; SELL state=", sell_execution_state,
+                        "; volume=", DoubleToString(entry_totals.sell_volume, 8),
+                        "/", DoubleToString(journal_snapshot.sell_record.requested_volume, 8),
+                        "; deals=", entry_totals.sell_deal_count,
+                        "; VWAP=", DoubleToString(sell_average, 12),
+                        ". Historical entry totals are distinct from current open inventory.");
+               }
             }
 
             double observed_buy = 0.0;
