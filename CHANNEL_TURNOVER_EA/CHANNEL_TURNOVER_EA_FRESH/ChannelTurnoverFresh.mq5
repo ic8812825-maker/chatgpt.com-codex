@@ -104,10 +104,8 @@ string CTN_OrderTypeText(const ENUM_ORDER_TYPE type)
 void CTN_UpdateFinancialCalculationPanel()
 {
    string current_t=CTN_CurrentPointLabel();
-   string positions_text="";
-   string orders_text="";
-   int position_count=0;
-   int order_count=0;
+   string position_rows[];
+   string order_rows[];
    ulong magic=InstanceMagic();
 
    for(int i=PositionsTotal()-1;i>=0;--i)
@@ -117,14 +115,14 @@ void CTN_UpdateFinancialCalculationPanel()
       if(PositionGetString(POSITION_SYMBOL)!=_Symbol ||
          (ulong)PositionGetInteger(POSITION_MAGIC)!=magic)
          continue;
-
-      string item=StringFormat("%s %.2f [%s]",
+      string role=PositionGetString(POSITION_COMMENT);
+      if(StringLen(role)>12) role=StringSubstr(role,0,12);
+      string item=StringFormat("%s %.2f %s",
                                CTN_PositionSideText((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE)),
-                               PositionGetDouble(POSITION_VOLUME),
-                               PositionGetString(POSITION_COMMENT));
-      if(position_count>0) positions_text+="; ";
-      positions_text+=item;
-      position_count++;
+                               PositionGetDouble(POSITION_VOLUME),role);
+      int n=ArraySize(position_rows);
+      if(ArrayResize(position_rows,n+1)!=n+1) break;
+      position_rows[n]=item;
    }
 
    for(int i=OrdersTotal()-1;i>=0;--i)
@@ -134,26 +132,27 @@ void CTN_UpdateFinancialCalculationPanel()
       if(OrderGetString(ORDER_SYMBOL)!=_Symbol ||
          (ulong)OrderGetInteger(ORDER_MAGIC)!=magic)
          continue;
-
-      string item=StringFormat("%s %.2f @ %.*f [%s]",
+      string item=StringFormat("%s %.2f @ %.*f",
                                CTN_OrderTypeText((ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE)),
                                OrderGetDouble(ORDER_VOLUME_CURRENT),
                                (int)SymbolInfoInteger(_Symbol,SYMBOL_DIGITS),
-                               OrderGetDouble(ORDER_PRICE_OPEN),
-                               OrderGetString(ORDER_COMMENT));
-      if(order_count>0) orders_text+="; ";
-      orders_text+=item;
-      order_count++;
+                               OrderGetDouble(ORDER_PRICE_OPEN));
+      int n=ArraySize(order_rows);
+      if(ArrayResize(order_rows,n+1)!=n+1) break;
+      order_rows[n]=item;
    }
 
-   if(position_count==0) positions_text="нет";
-   if(order_count==0) orders_text="нет";
-
+   int rows=MathMax(1,MathMax(ArraySize(position_rows),ArraySize(order_rows)));
    string table="СОСТОЯНИЕ ТОРГОВОГО ЦИКЛА\n";
-   table+="Текущий T       | Открытые позиции                         | Ордера\n";
-   table+="----------------|------------------------------------------|----------------------------------------------\n";
-   table+=StringFormat("%-15s | %-40s | %s\n",
-                       current_t,positions_text,orders_text);
+   table+="Текущий T | Открытые позиции       | Отложенные ордера\n";
+   table+="----------+-------------------------+--------------------------------\n";
+   for(int row=0;row<rows;row++)
+   {
+      string point=(row==0 ? current_t : "");
+      string position=(row<ArraySize(position_rows) ? position_rows[row] : "");
+      string order=(row<ArraySize(order_rows) ? order_rows[row] : "");
+      table+=StringFormat("%-9s | %-23s | %s\n",point,position,order);
+   }
 
    if(g_cycle_identity_sequence==0)
    {
@@ -4274,6 +4273,52 @@ bool CTN_FinalizeFinancialCycle()
    return true;
 }
 
+bool CTN_CancelPendingOrdersInRecovery()
+{
+   if(!CTN_RealTradingAllowed()) return false;
+   bool all_cancelled=true;
+   for(int i=OrdersTotal()-1;i>=0;--i)
+   {
+      ulong ticket=OrderGetTicket(i);
+      if(ticket==0) continue;
+      if(OrderGetString(ORDER_SYMBOL)!=_Symbol ||
+         (ulong)OrderGetInteger(ORDER_MAGIC)!=InstanceMagic())
+         continue;
+
+      bool requested=trade.OrderDelete(ticket);
+      uint retcode=trade.ResultRetcode();
+      if(OrderSelect(ticket))
+      {
+         all_cancelled=false;
+         PrintFormat("RECOVERY: отложенный ордер %I64u ещё активен; отмена=%s retcode=%u (%s). Повтор будет на следующем тике.",
+                     ticket,(requested ? "true" : "false"),retcode,
+                     trade.ResultRetcodeDescription());
+         continue;
+      }
+      if(!HistoryOrderSelect(ticket))
+      {
+         all_cancelled=false;
+         g_ctn_history_access_uncertain=true;
+         PrintFormat("RECOVERY: ордер %I64u исчез из активной книги, но его исторический статус пока недоступен.",
+                     ticket);
+         continue;
+      }
+      ENUM_ORDER_STATE final_state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(ticket,ORDER_STATE);
+      if(final_state==ORDER_STATE_CANCELED)
+         PrintFormat("RECOVERY: отложенный ордер %I64u отменён; исполненный до отмены объём остаётся в позициях для ручной/исторической сверки.",
+                     ticket);
+      else if(final_state!=ORDER_STATE_FILLED &&
+              final_state!=ORDER_STATE_EXPIRED &&
+              final_state!=ORDER_STATE_REJECTED)
+      {
+         all_cancelled=false;
+         PrintFormat("RECOVERY: ордер %I64u не активен, но терминальный статус не подтверждён (state=%d).",
+                     ticket,(int)final_state);
+      }
+   }
+   return all_cancelled;
+}
+
 void OnTick()
 {
    if(!CTN_RealTradingAllowed()) return;
@@ -4298,9 +4343,14 @@ void OnTick()
    CTN_ResetHistoryAccessStatus();
    if(cycle_state==CYCLE_RECOVERY)
    {
-      // Сверка незавершённых close-out операций по истории и торговой книге.
-      // Повторное закрытие возможно только при EnableTrading=true и после
-      // подтверждения фактического остатка позиции; остальные ветви read-only.
+      // RECOVERY не должен оставлять активные отложенные заявки, способные
+      // увеличить экспозицию после остановки цикла. Отмена повторяется на
+      // каждом тике до подтверждения терминального состояния каждой заявки.
+      if(!CTN_CancelPendingOrdersInRecovery() &&
+         CTN_HistoryAccessUncertain())
+         g_restore_waiting_for_history=true;
+
+      // Сверка незавершённых финансовых close-out операций выполняется отдельно.
       if(!CTN_ReconcileCloseoutIntentsInRecovery() &&
          CTN_HistoryAccessUncertain())
          g_restore_waiting_for_history=true;
