@@ -748,10 +748,8 @@ bool CTN_FinancialLedgerRefresh(const ulong magic,const string symbol,
                                      accumulated,target,state.initial_loss));
       return false;
    }
-   CTN_LogDiagnostic("INFO","FinancialLedger","Refresh","FINANCIAL_TOTALS_REBUILT",
-                     magic,symbol,cycle_id,0,0,0,
-                     StringFormat("accumulated=%.8f target=%.8f registered_positions=%d boundary_deals=%d",
-                                  accumulated,target,registered_count,boundary_seen));
+   // Refresh выполняется из OnTick; успешный пересчёт не является событием.
+   // Не пишем FINANCIAL_TOTALS_REBUILT на каждом тике, чтобы не раздувать журнал.
    return true;
 }
 
