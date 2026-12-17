@@ -772,6 +772,8 @@ bool LTE_LadderRunAdaptiveSequence(const LTE_LadderPosition &initial_positions[]
                                    int &final_position_count,
                                    LTE_LadderState &final_state)
 {
+   // Публичные выходы очищаются сразу. Результат строится во временных
+   // массивах и публикуется только после успешного завершения всех этапов.
    final_position_count=0;
    final_state=initial_state;
    ArrayResize(stage_close_volumes,0);
@@ -801,13 +803,23 @@ bool LTE_LadderRunAdaptiveSequence(const LTE_LadderPosition &initial_positions[]
    int working_count=initial_position_count;
    LTE_LadderState working_state=initial_state;
 
-   if(ArrayResize(stage_close_offsets,stage_count+1)!=stage_count+1 ||
-      ArrayResize(stage_position_counts,stage_count)!=stage_count ||
-      ArrayResize(stage_flip_volumes,stage_count)!=stage_count ||
-      ArrayResize(stage_scores,stage_count)!=stage_count ||
-      ArrayResize(stage_selections,stage_count)!=stage_count)
+   double result_close_volumes[];
+   int result_close_offsets[];
+   int result_position_counts[];
+   double result_flip_volumes[];
+   LTE_LadderStageScore result_scores[];
+   LTE_LadderSelection result_selections[];
+   LTE_LadderPosition result_final_positions[];
+   int result_final_count=0;
+   LTE_LadderState result_final_state=initial_state;
+
+   if(ArrayResize(result_close_offsets,stage_count+1)!=stage_count+1 ||
+      ArrayResize(result_position_counts,stage_count)!=stage_count ||
+      ArrayResize(result_flip_volumes,stage_count)!=stage_count ||
+      ArrayResize(result_scores,stage_count)!=stage_count ||
+      ArrayResize(result_selections,stage_count)!=stage_count)
       return false;
-   stage_close_offsets[0]=0;
+   result_close_offsets[0]=0;
 
    for(int stage=0;stage<stage_count;stage++)
    {
@@ -839,20 +851,20 @@ bool LTE_LadderRunAdaptiveSequence(const LTE_LadderPosition &initial_positions[]
                                                 selected_score,selected_selection))
          return false;
 
-      int close_offset=ArraySize(stage_close_volumes);
+      int close_offset=ArraySize(result_close_volumes);
       if(working_count>2147483000-close_offset)
          return false;
-      if(ArrayResize(stage_close_volumes,close_offset+working_count)!=
+      if(ArrayResize(result_close_volumes,close_offset+working_count)!=
          close_offset+working_count)
          return false;
       for(int p=0;p<working_count;p++)
-         stage_close_volumes[close_offset+p]=selected_close[p];
+         result_close_volumes[close_offset+p]=selected_close[p];
 
-      stage_close_offsets[stage+1]=close_offset+working_count;
-      stage_position_counts[stage]=working_count;
-      stage_flip_volumes[stage]=selected_flip;
-      stage_scores[stage]=selected_score;
-      stage_selections[stage]=selected_selection;
+      result_close_offsets[stage+1]=close_offset+working_count;
+      result_position_counts[stage]=working_count;
+      result_flip_volumes[stage]=selected_flip;
+      result_scores[stage]=selected_score;
+      result_selections[stage]=selected_selection;
 
       LTE_LadderPosition next_positions[];
       int next_count=0;
@@ -872,12 +884,57 @@ bool LTE_LadderRunAdaptiveSequence(const LTE_LadderPosition &initial_positions[]
       working_state=next_state;
    }
 
-   if(ArrayResize(final_positions,working_count)!=working_count)
+   if(ArrayResize(result_final_positions,working_count)!=working_count)
       return false;
    for(int p=0;p<working_count;p++)
-      final_positions[p]=working_positions[p];
-   final_position_count=working_count;
-   final_state=working_state;
+      result_final_positions[p]=working_positions[p];
+   result_final_count=working_count;
+   result_final_state=working_state;
+
+   // Публикация атомарна на уровне контракта функции: при любой ошибке
+   // до этой точки вызывающий код видит только очищенные публичные выходы.
+   if(ArrayResize(stage_close_volumes,ArraySize(result_close_volumes))!=
+      ArraySize(result_close_volumes) ||
+      ArrayResize(stage_close_offsets,ArraySize(result_close_offsets))!=
+      ArraySize(result_close_offsets) ||
+      ArrayResize(stage_position_counts,ArraySize(result_position_counts))!=
+      ArraySize(result_position_counts) ||
+      ArrayResize(stage_flip_volumes,ArraySize(result_flip_volumes))!=
+      ArraySize(result_flip_volumes) ||
+      ArrayResize(stage_scores,ArraySize(result_scores))!=
+      ArraySize(result_scores) ||
+      ArrayResize(stage_selections,ArraySize(result_selections))!=
+      ArraySize(result_selections) ||
+      ArrayResize(final_positions,ArraySize(result_final_positions))!=
+      ArraySize(result_final_positions))
+   {
+      ArrayResize(stage_close_volumes,0);
+      ArrayResize(stage_close_offsets,0);
+      ArrayResize(stage_position_counts,0);
+      ArrayResize(stage_flip_volumes,0);
+      ArrayResize(stage_scores,0);
+      ArrayResize(stage_selections,0);
+      ArrayResize(final_positions,0);
+      return false;
+   }
+
+   for(int i=0;i<ArraySize(result_close_volumes);i++)
+      stage_close_volumes[i]=result_close_volumes[i];
+   for(int i=0;i<ArraySize(result_close_offsets);i++)
+      stage_close_offsets[i]=result_close_offsets[i];
+   for(int i=0;i<ArraySize(result_position_counts);i++)
+      stage_position_counts[i]=result_position_counts[i];
+   for(int i=0;i<ArraySize(result_flip_volumes);i++)
+      stage_flip_volumes[i]=result_flip_volumes[i];
+   for(int i=0;i<ArraySize(result_scores);i++)
+      stage_scores[i]=result_scores[i];
+   for(int i=0;i<ArraySize(result_selections);i++)
+      stage_selections[i]=result_selections[i];
+   for(int i=0;i<ArraySize(result_final_positions);i++)
+      final_positions[i]=result_final_positions[i];
+
+   final_position_count=result_final_count;
+   final_state=result_final_state;
    return true;
 }
 
