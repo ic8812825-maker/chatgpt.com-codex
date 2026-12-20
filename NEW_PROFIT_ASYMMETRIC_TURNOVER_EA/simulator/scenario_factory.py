@@ -71,14 +71,15 @@ def build_reference_scenarios(
         for i in range(n)
     ]
 
-    reversal_peak = start + step_size * max(2, n // 3)
+    reversal_peak_index = max(2, n // 3)
+    reversal_peak = start + step_size * reversal_peak_index
     reversal = []
     for i in range(n):
-        if i <= n // 3:
+        if i <= reversal_peak_index:
             value = start + step_size * i
         else:
             # Decline at twice the rise pace after the local peak.
-            value = reversal_peak - 2.0 * step_size * (i - n // 3)
+            value = reversal_peak - 2.0 * step_size * (i - reversal_peak_index)
         reversal.append(max(step_size, value))
 
     return {
