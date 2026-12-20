@@ -3,6 +3,7 @@
 #property description "Наблюдательный каркас NEW PROFIT ASYMMETRIC TURNOVER EA. Торговые операции не выполняются."
 
 #include "NPAFinancialLedger.mqh"
+#include "NPAPositionBook.mqh"
 
 input ulong InpMagicNumber = 26012201;
 input bool  InpEnableTrading = false; // Резервный флаг. Торговая логика ещё не реализована.
@@ -138,61 +139,49 @@ void LogSnapshot(const string reason)
                   realized.profit, realized.commission, realized.swap,
                   realized.fee, realized.net);
 
-      if(InpLogPositionLedger)
+      NPAPositionRecord position_book[];
+      NPAPositionBookSummary book_summary;
+      const bool book_ok = NPACollectPositionBook(
+         _Symbol, InpMagicNumber, realized_positions,
+         position_book, book_summary);
+
+      if(book_ok)
       {
-         for(int i = 0; i < ArraySize(realized_positions); ++i)
+         PrintFormat("[%s] POSITION BOOK | positions=%d "
+                     "BUY=%d/%.2f SELL=%d/%.2f net_volume=%.2f "
+                     "realized_net=%.2f floating_profit=%.2f "
+                     "floating_swap=%.2f lifecycle_net=%.2f",
+                     reason, book_summary.count,
+                     book_summary.buy_count, book_summary.buy_volume,
+                     book_summary.sell_count, book_summary.sell_volume,
+                     book_summary.net_volume, book_summary.realized_net,
+                     book_summary.floating_profit, book_summary.floating_swap,
+                     book_summary.lifecycle_net);
+      }
+      else
+      {
+         PrintFormat("[%s] ERROR: не удалось сформировать Position Book.", reason);
+      }
+
+      if(InpLogPositionLedger && book_ok)
+      {
+         for(int i = 0; i < ArraySize(position_book); ++i)
          {
-            PrintFormat("[%s] REALIZED POSITION_ID=%I64u deals=%d "
-                        "profit=%.2f commission=%.2f swap=%.2f fee=%.2f net=%.2f",
-                        reason, realized_positions[i].position_id,
-                        realized_positions[i].deal_count,
-                        realized_positions[i].profit,
-                        realized_positions[i].commission,
-                        realized_positions[i].swap,
-                        realized_positions[i].fee,
-                        realized_positions[i].net);
-         }
-
-         for(int i = 0; i < PositionsTotal(); ++i)
-         {
-            const ulong ticket = PositionGetTicket(i);
-            if(ticket == 0)
-               continue;
-            if(PositionGetString(POSITION_SYMBOL) != _Symbol)
-               continue;
-            if((ulong)PositionGetInteger(POSITION_MAGIC) != InpMagicNumber)
-               continue;
-
-            const ulong position_id =
-               (ulong)PositionGetInteger(POSITION_IDENTIFIER);
-            const int ledger_index =
-               NPAFindPosition(realized_positions, position_id);
-
-            double realized_net = 0.0;
-            if(ledger_index >= 0)
-               realized_net = realized_positions[ledger_index].net;
-
-            const double floating_profit =
-               PositionGetDouble(POSITION_PROFIT);
-            const double floating_swap =
-               PositionGetDouble(POSITION_SWAP);
-            const double lifecycle_net =
-               realized_net + floating_profit + floating_swap;
-
-            const ENUM_POSITION_TYPE type =
-               (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
-            const string side =
-               (type == POSITION_TYPE_BUY ? "BUY" : "SELL");
-
-            PrintFormat("[%s] OPEN POSITION ticket=%I64u id=%I64u %s "
-                        "volume=%.2f open=%.5f realized_net=%.2f "
-                        "floating_profit=%.2f floating_swap=%.2f "
-                        "lifecycle_net=%.2f",
-                        reason, ticket, position_id, side,
-                        PositionGetDouble(POSITION_VOLUME),
-                        PositionGetDouble(POSITION_PRICE_OPEN),
-                        realized_net, floating_profit, floating_swap,
-                        lifecycle_net);
+            PrintFormat("[%s] POSITION BOOK ITEM ticket=%I64u id=%I64u "
+                        "generation=%I64d %s volume=%.2f open=%.5f current=%.5f "
+                        "realized_net=%.2f floating_profit=%.2f "
+                        "floating_swap=%.2f lifecycle_net=%.2f",
+                        reason, position_book[i].ticket,
+                        position_book[i].position_id,
+                        position_book[i].generation_id,
+                        NPAPositionSideToString(position_book[i].side),
+                        position_book[i].volume,
+                        position_book[i].price_open,
+                        position_book[i].price_current,
+                        position_book[i].realized_net,
+                        position_book[i].floating_profit,
+                        position_book[i].floating_swap,
+                        position_book[i].lifecycle_net);
          }
       }
    }
