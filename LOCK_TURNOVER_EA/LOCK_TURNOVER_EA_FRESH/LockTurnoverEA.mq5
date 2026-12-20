@@ -550,7 +550,38 @@ int OnInit()
                      DoubleToString(broker_ladder_state.buy_money_per_point_loss, 6),
                      "; estimated close cost/lot=",
                      DoubleToString(EstimatedCloseCostPerLot, 2),
-                     ". Price uses bid/ask midpoint; spread and unmodelled costs remain a limitation.");
+                     ". This is a midpoint scenario estimate, not executable liquidation.");
+
+               double liquidation_floating = 0.0;
+               double liquidation_cost = 0.0;
+               double liquidation_net = 0.0;
+               string liquidation_error = "";
+               if(!LTE_EvaluateBrokerLiquidation(_Symbol, cycle_snapshot,
+                                                  broker_ladder_state,
+                                                  liquidation_floating,
+                                                  liquidation_cost,
+                                                  liquidation_net,
+                                                  liquidation_error))
+               {
+                  Print("LTE LIQUIDATION VALUATION BLOCKED: ", liquidation_error);
+               }
+               else
+               {
+                  double live_spread_points =
+                     (SymbolInfoDouble(_Symbol, SYMBOL_ASK) -
+                      SymbolInfoDouble(_Symbol, SYMBOL_BID)) /
+                     broker_ladder_state.point_size;
+                  Print("LTE EXECUTABLE-SIDE LIQUIDATION ESTIMATE: realized net=",
+                        DoubleToString(broker_ladder_state.realized_net, 2),
+                        "; floating at BUY->Bid / SELL->Ask=",
+                        DoubleToString(liquidation_floating, 2),
+                        "; estimated close costs=",
+                        DoubleToString(liquidation_cost, 2),
+                        "; net cycle result after estimated liquidation=",
+                        DoubleToString(liquidation_net, 2),
+                        "; spread points=", DoubleToString(live_spread_points, 1),
+                        ". Estimate excludes unlinked balance commissions and slippage.");
+               }
             }
          }
       }
