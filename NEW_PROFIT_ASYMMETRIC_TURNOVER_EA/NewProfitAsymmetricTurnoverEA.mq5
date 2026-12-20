@@ -252,7 +252,7 @@ void LogSnapshot(const string reason)
                                      "closed_slippage_cost=%.2f closed_commission=%.2f "
                                      "liquidation_spread_cost=%.2f liquidation_slippage_cost=%.2f "
                                      "liquidation_commission=%.2f terminal_commission=%.2f "
-                                     "terminal_net_est=%.2f liquidation_positions=%d "
+                                     "liquidation_positions=%d "
                                     "net=%.8f gross=%.8f positions=%d",
                                     reason,
                                     comparison_rows[row].candidate_index,
@@ -279,7 +279,6 @@ void LogSnapshot(const string reason)
                                     comparison_rows[row].full_liquidation_slippage_cost,
                                     comparison_rows[row].full_liquidation_commission_estimate,
                                     comparison_rows[row].terminal_commission_estimate,
-                                    comparison_rows[row].terminal_net_estimated_result,
                                     comparison_rows[row].full_liquidation_position_count,
                                     comparison_rows[row].remaining_net_volume,
                                     comparison_rows[row].remaining_gross_volume,
