@@ -142,8 +142,8 @@ void LogSnapshot(const string reason)
       {
          for(int i = 0; i < ArraySize(realized_positions); ++i)
          {
-            PrintFormat("[%s] POSITION_ID=%I64u deals=%d profit=%.2f "
-                        "commission=%.2f swap=%.2f fee=%.2f net=%.2f",
+            PrintFormat("[%s] REALIZED POSITION_ID=%I64u deals=%d "
+                        "profit=%.2f commission=%.2f swap=%.2f fee=%.2f net=%.2f",
                         reason, realized_positions[i].position_id,
                         realized_positions[i].deal_count,
                         realized_positions[i].profit,
@@ -151,6 +151,48 @@ void LogSnapshot(const string reason)
                         realized_positions[i].swap,
                         realized_positions[i].fee,
                         realized_positions[i].net);
+         }
+
+         for(int i = 0; i < PositionsTotal(); ++i)
+         {
+            const ulong ticket = PositionGetTicket(i);
+            if(ticket == 0)
+               continue;
+            if(PositionGetString(POSITION_SYMBOL) != _Symbol)
+               continue;
+            if((ulong)PositionGetInteger(POSITION_MAGIC) != InpMagicNumber)
+               continue;
+
+            const ulong position_id =
+               (ulong)PositionGetInteger(POSITION_IDENTIFIER);
+            const int ledger_index =
+               NPAFindPosition(realized_positions, position_id);
+
+            double realized_net = 0.0;
+            if(ledger_index >= 0)
+               realized_net = realized_positions[ledger_index].net;
+
+            const double floating_profit =
+               PositionGetDouble(POSITION_PROFIT);
+            const double floating_swap =
+               PositionGetDouble(POSITION_SWAP);
+            const double lifecycle_net =
+               realized_net + floating_profit + floating_swap;
+
+            const ENUM_POSITION_TYPE type =
+               (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+            const string side =
+               (type == POSITION_TYPE_BUY ? "BUY" : "SELL");
+
+            PrintFormat("[%s] OPEN POSITION ticket=%I64u id=%I64u %s "
+                        "volume=%.2f open=%.5f realized_net=%.2f "
+                        "floating_profit=%.2f floating_swap=%.2f "
+                        "lifecycle_net=%.2f",
+                        reason, ticket, position_id, side,
+                        PositionGetDouble(POSITION_VOLUME),
+                        PositionGetDouble(POSITION_PRICE_OPEN),
+                        realized_net, floating_profit, floating_swap,
+                        lifecycle_net);
          }
       }
    }
