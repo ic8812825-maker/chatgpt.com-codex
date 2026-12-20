@@ -9,6 +9,7 @@
 #include "NPAOperationPlanner.mqh"
 #include "NPAOperationScenarioEvaluator.mqh"
 #include "NPAOperationScenarioMatrix.mqh"
+#include "NPAOperationScenarioComparison.mqh"
 
 input ulong InpMagicNumber = 26012201;
 input bool  InpEnableTrading = false; // Резервный флаг. Торговая логика ещё не реализована.
@@ -192,65 +193,65 @@ void LogSnapshot(const string reason)
                if(NPAPlannerBuildBaseCandidates(_Symbol, position_book,
                                                 operation_candidates))
                {
-                  for(int op = 0; op < ArraySize(operation_candidates); ++op)
+                  if(InpLogScenarioEvaluation)
+               {
+                  double scenario_shifts[];
+                  int shift_count = 1;
+                  if(InpScenarioDownPoints > 0.0)
+                     shift_count++;
+                  if(InpScenarioUpPoints > 0.0)
+                     shift_count++;
+                  ArrayResize(scenario_shifts, shift_count);
+                  int shift_index = 0;
+                  if(InpScenarioDownPoints > 0.0)
+                     scenario_shifts[shift_index++] = -InpScenarioDownPoints * _Point;
+                  scenario_shifts[shift_index++] = 0.0;
+                  if(InpScenarioUpPoints > 0.0)
+                     scenario_shifts[shift_index++] = InpScenarioUpPoints * _Point;
+
+                  NPAOperationScenarioComparisonRow comparison_rows[];
+                  const bool comparison_ok = NPABuildOperationScenarioComparison(
+                     _Symbol, position_book, operation_candidates,
+                     scenario_shifts, comparison_rows);
+                  for(int row = 0; row < ArraySize(comparison_rows); ++row)
                   {
-                     if(InpLogScenarioEvaluation)
+                     if(comparison_rows[row].evaluation_ok)
                      {
-                        double scenario_shifts[];
-                        int shift_count = 1; // Нулевая точка включается всегда.
-                        if(InpScenarioDownPoints > 0.0)
-                           shift_count++;
-                        if(InpScenarioUpPoints > 0.0)
-                           shift_count++;
-                        ArrayResize(scenario_shifts, shift_count);
-                        int shift_index = 0;
-                        if(InpScenarioDownPoints > 0.0)
-                           scenario_shifts[shift_index++] = -InpScenarioDownPoints * _Point;
-                        scenario_shifts[shift_index++] = 0.0;
-                        if(InpScenarioUpPoints > 0.0)
-                           scenario_shifts[shift_index++] = InpScenarioUpPoints * _Point;
-
-                        NPAOperationScenarioMatrixRow matrix_rows[];
-                        const bool matrix_ok = NPABuildOperationScenarioMatrix(
-                           _Symbol, position_book, operation_candidates[op],
-                           scenario_shifts, matrix_rows);
-                        for(int row = 0; row < ArraySize(matrix_rows); ++row)
-                        {
-                           if(matrix_rows[row].evaluation_ok)
-                           {
-                              PrintFormat("[%s] SCENARIO MATRIX %s ticket=%I64u "
-                                          "shift_points=%.1f Bid=%.5f Ask=%.5f "
-                                          "closed_est=%.2f remaining_projected=%.2f "
-                                          "remaining_swap=%.2f total_est=%.2f "
-                                          "remaining_net=%.8f gross=%.8f positions=%d",
-                                          reason,
-                                          NPAOperationKindToString(operation_candidates[op].kind),
-                                          operation_candidates[op].target_ticket,
-                                          matrix_rows[row].price_shift / _Point,
-                                          matrix_rows[row].scenario_bid,
-                                          matrix_rows[row].scenario_ask,
-                                          matrix_rows[row].closed_estimated_result,
-                                          matrix_rows[row].remaining_projected_profit,
-                                          matrix_rows[row].remaining_swap_estimate,
-                                          matrix_rows[row].projected_position_result,
-                                          matrix_rows[row].remaining_net_volume,
-                                          matrix_rows[row].remaining_gross_volume,
-                                          matrix_rows[row].remaining_position_count);
-                           }
-                           else
-                           {
-                              PrintFormat("[%s] SCENARIO MATRIX ERROR %s ticket=%I64u shift_points=%.1f",
-                                          reason,
-                                          NPAOperationKindToString(operation_candidates[op].kind),
-                                          operation_candidates[op].target_ticket,
-                                          matrix_rows[row].price_shift / _Point);
-                           }
-                        }
-                        if(!matrix_ok)
-                           PrintFormat("[%s] WARNING: одна или несколько строк матрицы не рассчитаны.",
-                                       reason);
+                        PrintFormat("[%s] OPERATION COMPARISON candidate=%d %s ticket=%I64u "
+                                    "close=%.8f shift_points=%.1f total_est=%.2f "
+                                    "closed_est=%.2f remaining_profit=%.2f remaining_swap=%.2f "
+                                    "net=%.8f gross=%.8f positions=%d",
+                                    reason,
+                                    comparison_rows[row].candidate_index,
+                                    NPAOperationKindToString(comparison_rows[row].operation_kind),
+                                    comparison_rows[row].target_ticket,
+                                    comparison_rows[row].close_volume,
+                                    comparison_rows[row].price_shift / _Point,
+                                    comparison_rows[row].projected_position_result,
+                                    comparison_rows[row].closed_estimated_result,
+                                    comparison_rows[row].remaining_projected_profit,
+                                    comparison_rows[row].remaining_swap_estimate,
+                                    comparison_rows[row].remaining_net_volume,
+                                    comparison_rows[row].remaining_gross_volume,
+                                    comparison_rows[row].remaining_position_count);
                      }
+                     else
+                     {
+                        PrintFormat("[%s] OPERATION COMPARISON ERROR candidate=%d %s ticket=%I64u shift_points=%.1f",
+                                    reason,
+                                    comparison_rows[row].candidate_index,
+                                    NPAOperationKindToString(comparison_rows[row].operation_kind),
+                                    comparison_rows[row].target_ticket,
+                                    comparison_rows[row].price_shift / _Point);
+                     }
+                  }
+                  if(!comparison_ok)
+                     PrintFormat("[%s] WARNING: часть строк сравнительной таблицы не рассчитана.",
+                                 reason);
+               }
 
+               for(int op = 0; op < ArraySize(operation_candidates); ++op)
+               {
                      PrintFormat("[%s] OPERATION CANDIDATE %s ticket=%I64u "
                                  "close=%.8f remaining_positions=%d "
                                  "BUY=%.8f SELL=%.8f net=%.8f gross=%.8f "
