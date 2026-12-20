@@ -6,12 +6,14 @@
 #include "NPAPositionBook.mqh"
 #include "NPAGenerationManager.mqh"
 #include "NPABasketStateEngine.mqh"
+#include "NPAOperationPlanner.mqh"
 
 input ulong InpMagicNumber = 26012201;
 input bool  InpEnableTrading = false; // Резервный флаг. Торговая логика ещё не реализована.
 input bool  InpLogEachTick = false;
 input datetime InpLedgerFrom = 0; // 0 = вся доступная история счёта.
 input bool  InpLogPositionLedger = false;
+input bool  InpLogOperationCandidates = false; // Только расчёт сценариев, без исполнения.
 
 struct BasketSnapshot
 {
@@ -178,6 +180,40 @@ void LogSnapshot(const string reason)
                         basket_state.floating_profit,
                         basket_state.floating_swap,
                         basket_state.total_equity_effect);
+
+            if(InpLogOperationCandidates)
+            {
+               NPAOperationCandidate operation_candidates[];
+               if(NPAPlannerBuildBaseCandidates(_Symbol, position_book,
+                                                operation_candidates))
+               {
+                  for(int op = 0; op < ArraySize(operation_candidates); ++op)
+                  {
+                     PrintFormat("[%s] OPERATION CANDIDATE %s ticket=%I64u "
+                                 "close=%.8f remaining_positions=%d "
+                                 "BUY=%.8f SELL=%.8f net=%.8f gross=%.8f "
+                                 "closed_est_profit=%.2f closed_est_swap=%.2f "
+                                 "remaining_float=%.2f remaining_swap=%.2f",
+                                 reason,
+                                 NPAOperationKindToString(operation_candidates[op].kind),
+                                 operation_candidates[op].target_ticket,
+                                 operation_candidates[op].normalized_close_volume,
+                                 operation_candidates[op].remaining_position_count,
+                                 operation_candidates[op].remaining_buy_volume,
+                                 operation_candidates[op].remaining_sell_volume,
+                                 operation_candidates[op].remaining_net_volume,
+                                 operation_candidates[op].remaining_gross_volume,
+                                 operation_candidates[op].closed_estimated_profit,
+                                 operation_candidates[op].closed_estimated_swap,
+                                 operation_candidates[op].remaining_floating_profit,
+                                 operation_candidates[op].remaining_floating_swap);
+                  }
+               }
+               else
+               {
+                  PrintFormat("[%s] ERROR: не удалось построить Operation Planner candidates.", reason);
+               }
+            }
 
             if(InpLogPositionLedger)
             {
