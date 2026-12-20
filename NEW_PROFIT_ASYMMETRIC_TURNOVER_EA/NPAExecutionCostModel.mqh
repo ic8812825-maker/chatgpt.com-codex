@@ -20,7 +20,10 @@ void NPAResetExecutionCostAssumptions(NPAExecutionCostAssumptions &assumptions)
 bool NPAValidateExecutionCostAssumptions(
    const NPAExecutionCostAssumptions &assumptions)
 {
-   if(assumptions.close_commission_per_lot < 0.0 ||
+   if(!MathIsValidNumber(assumptions.close_commission_per_lot) ||
+      !MathIsValidNumber(assumptions.adverse_slippage_points) ||
+      !MathIsValidNumber(assumptions.additional_liquidation_spread_points) ||
+      assumptions.close_commission_per_lot < 0.0 ||
       assumptions.adverse_slippage_points < 0.0 ||
       assumptions.additional_liquidation_spread_points < 0.0)
       return false;
