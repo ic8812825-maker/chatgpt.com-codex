@@ -1,6 +1,8 @@
 #ifndef LTE_INITIAL_LOCK_JOURNAL_MQH
 #define LTE_INITIAL_LOCK_JOURNAL_MQH
 
+#include "LTETradeTransactionBridge.mqh"
+
 #include "LTEInitialLock.mqh"
 #include "LTEOperationJournal.mqh"
 
