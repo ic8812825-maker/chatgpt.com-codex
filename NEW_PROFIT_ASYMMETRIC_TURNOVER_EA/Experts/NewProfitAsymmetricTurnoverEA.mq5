@@ -24,6 +24,7 @@ input double InpScenarioUpPoints = 0.0; // Положительный сдвиг
 input double InpEstimatedCloseCommissionPerLot = 0.0; // Валюта счёта на 1 лот за одну сторону закрытия.
 input double InpEstimatedAdverseSlippagePoints = 0.0; // Неблагоприятное проскальзывание каждого закрытия, пункты.
 input double InpAdditionalLiquidationSpreadPoints = 0.0; // Дополнительная полная ширина спреда при будущей ликвидации, пункты.
+input bool   InpUseSupportedBrokerSwapRates = false; // Автоставки только для поддерживаемых режимов.
 input double InpSwapLongPerLotPerRollover = 0.0; // BUY: валюта счёта на 1 лот за обычный перенос.
 input double InpSwapShortPerLotPerRollover = 0.0; // SELL: валюта счёта на 1 лот за обычный перенос.
 input int    InpSwapForecastCalendarDays = 0; // Горизонт будущего удержания в календарных днях.
@@ -233,6 +234,32 @@ void LogSnapshot(const string reason)
                      InpSwapLongPerLotPerRollover;
                   swap_assumptions.short_per_lot_per_rollover =
                      InpSwapShortPerLotPerRollover;
+
+                  if(InpUseSupportedBrokerSwapRates)
+                  {
+                     double broker_buy_swap = 0.0;
+                     double broker_sell_swap = 0.0;
+                     string broker_swap_reason = "";
+                     if(NPAGetBrokerSwapRatesInDepositCurrency(
+                           _Symbol, broker_buy_swap, broker_sell_swap,
+                           broker_swap_reason))
+                     {
+                        swap_assumptions.long_per_lot_per_rollover =
+                           broker_buy_swap;
+                        swap_assumptions.short_per_lot_per_rollover =
+                           broker_sell_swap;
+                        PrintFormat("[%s] Прогноз использует ставки свопа брокера "
+                                    "в валюте депозита: BUY=%.8f SELL=%.8f. %s",
+                                    _Symbol, broker_buy_swap, broker_sell_swap,
+                                    broker_swap_reason);
+                     }
+                     else
+                     {
+                        PrintFormat("[%s] WARNING: автоставки брокера не применены; "
+                                    "используются ручные входы. Причина: %s",
+                                    _Symbol, broker_swap_reason);
+                     }
+                  }
                   swap_assumptions.forecast_calendar_days =
                      InpSwapForecastCalendarDays;
                   swap_assumptions.triple_swap_weekday =
