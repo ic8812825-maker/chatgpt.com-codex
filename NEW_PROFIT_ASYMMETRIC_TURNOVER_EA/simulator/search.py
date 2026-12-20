@@ -141,6 +141,8 @@ def search_scenario(
     the complete path is hindsight selection; results are an oracle benchmark.
 
     At each step every beam node is expanded using candidates from the provider.
+    max_nodes caps the total number of generated child states; expanded_nodes
+    separately counts provider evaluations.
     Candidate IDs are step-prefixed before execution to ensure newly opened
     position IDs remain unique when the same template is reused. The beam is
     ranked using equity and drawdown at the current quote, then residual volume
@@ -168,14 +170,14 @@ def search_scenario(
         quote = quotes[step]
         children: list[_Node] = []
         for node in beam:
-            if expanded >= bound.max_nodes:
-                truncated = True
-                break
             proposals = candidate_provider(
                 deepcopy(node.basket), quote.bid, quote.ask, step
             )
             expanded += 1
             for proposal in proposals:
+                if generated >= bound.max_nodes:
+                    truncated = True
+                    break
                 if not isinstance(proposal, Candidate):
                     raise TypeError("candidate_provider must return Candidate objects")
                 generated += 1
@@ -189,14 +191,20 @@ def search_scenario(
                     ask=quote.ask,
                     config=cfg,
                 )
+                pre_equity = node.basket.liquidation_equity(
+                    quote.bid, quote.ask, cfg.estimated_exit_cost_per_lot
+                )
                 equity = executed.basket.liquidation_equity(
                     quote.bid, quote.ask, cfg.estimated_exit_cost_per_lot
                 )
+                curve = node.equity_curve
+                if step > 0:
+                    curve = curve + (pre_equity,)
                 children.append(
                     _Node(
                         executed.basket,
                         node.candidate_ids + (step_candidate.candidate_id,),
-                        node.equity_curve + (equity,),
+                        curve + (equity,),
                     )
                 )
         if not children:
@@ -209,7 +217,7 @@ def search_scenario(
         if len(children) > bound.beam_width:
             truncated = True
         beam = children[:bound.beam_width]
-        if truncated and expanded >= bound.max_nodes:
+        if truncated and generated >= bound.max_nodes:
             break
 
     terminal_quote = quotes[depth - 1]
