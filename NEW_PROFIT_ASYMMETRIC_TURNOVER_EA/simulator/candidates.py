@@ -52,31 +52,55 @@ def generate_candidates(
     close_fractions: Sequence[float] = (1.0,),
     compensation_fractions: Sequence[float] = (0.0, 0.5, 1.0),
     target_exposures: Sequence[float] = (),
+    open_bundles: Sequence[Sequence[OpenAction]] = (),
+    max_open_positions: int = 2,
     lot_step: float = 0.01,
     next_generation: int | None = None,
     include_noop: bool = True,
 ) -> List[Candidate]:
-    """Enumerate close subsets and optional single-opening responses.
+    """Enumerate close subsets and one- or multi-position opening responses.
 
-    For each selected close subset, opening alternatives are:
-      * no new position;
-      * partial/full compensation fractions of the post-close exposure;
-      * explicit target exposure values.
+    Generated single-opening alternatives include no opening, fractional
+    compensation and explicit target exposures. open_bundles additionally
+    supplies explicit simultaneous opening combinations. A bundle may contain
+    two or more legs, allowing close 1 + open 2, close 2 + open 1, or 2 + 2.
 
-    A target exposure is achieved by opening one position in the required
-    direction. A target equal to current exposure creates no opening.
-    Volumes are rounded DOWN to the supplied lot step; therefore a rounded
-    proposal may not exactly achieve the requested target. The caller should
-    re-check the resulting exposure and broker constraints.
+    Bundles are templates supplied by the research layer; this function does
+    not invent their volumes or directions. Every bundle is paired with each
+    enumerated close subset, and is also emitted as an open-only candidate.
+    The number of legs is bounded by max_open_positions.
+
+    Generated compensation/target volumes are rounded DOWN to lot_step.
+    Explicit bundle volumes are preserved and must already obey the caller's
+    intended lot constraints. The caller must re-check exposure, margin and
+    broker constraints after candidate execution.
     """
     if max_positions_to_close < 0:
         raise ValueError("max_positions_to_close must be non-negative")
+    if max_open_positions < 0:
+        raise ValueError("max_open_positions must be non-negative")
     if lot_step <= 0:
         raise ValueError("lot_step must be positive")
     if any(f < 0 or f > 1 for f in close_fractions):
         raise ValueError("close fractions must be between 0 and 1")
     if any(f < 0 or f > 1 for f in compensation_fractions):
         raise ValueError("compensation fractions must be between 0 and 1")
+
+    normalized_bundles: List[Tuple[OpenAction, ...]] = []
+    for bundle_index, bundle in enumerate(open_bundles):
+        normalized = tuple(bundle)
+        if not normalized:
+            raise ValueError(f"open bundle {bundle_index} must not be empty")
+        if len(normalized) > max_open_positions:
+            raise ValueError(f"open bundle {bundle_index} exceeds max_open_positions")
+        for action in normalized:
+            if action.direction not in (BUY, SELL):
+                raise ValueError("open bundle direction must be BUY or SELL")
+            if action.volume <= 0:
+                raise ValueError("open bundle volume must be positive")
+            if action.generation < 0:
+                raise ValueError("open bundle generation must be non-negative")
+        normalized_bundles.append(normalized)
 
     positions = [p for p in basket.positions.values() if p.volume > 0]
     generation = (
@@ -87,7 +111,11 @@ def generate_candidates(
     candidates: List[Candidate] = []
     seen = set()
 
-    def add(closes: Tuple[CloseAction, ...], opens: Tuple[OpenAction, ...], label: str) -> None:
+    def add(
+        closes: Tuple[CloseAction, ...],
+        opens: Tuple[OpenAction, ...],
+        label: str,
+    ) -> None:
         key = (
             tuple((a.position_id, round(a.volume, 10)) for a in closes),
             tuple((a.direction, round(a.volume, 10), a.generation) for a in opens),
@@ -100,6 +128,9 @@ def generate_candidates(
     if include_noop:
         add((), (), "no_operation")
 
+    for bundle_index, bundle in enumerate(normalized_bundles):
+        add((), bundle, f"open_bundle_{bundle_index}")
+
     max_count = min(max_positions_to_close, len(positions))
     for count in range(1, max_count + 1):
         for selected in combinations(positions, count):
@@ -107,7 +138,7 @@ def generate_candidates(
                 _unique([p.volume * fraction for fraction in close_fractions])
                 for p in selected
             ]
-            # Enumerate a close volume for each selected position.
+
             def walk(index: int, actions: Tuple[CloseAction, ...]) -> None:
                 if index == len(selected):
                     closes = actions
@@ -116,8 +147,9 @@ def generate_candidates(
                     )
                     add(closes, (), "close_only")
 
-                    # Compensation volume is based on the exposure remaining
-                    # after the proposed closes, not the original basket.
+                    for bundle_index, bundle in enumerate(normalized_bundles):
+                        add(closes, bundle, f"close_plus_open_bundle_{bundle_index}")
+
                     for fraction in compensation_fractions:
                         raw = abs(post_close_d) * fraction
                         units = int((raw + 1e-12) / lot_step)
@@ -136,8 +168,7 @@ def generate_candidates(
                         if abs(delta) < 1e-10:
                             add(closes, (), "target_exposure")
                             continue
-                        raw = abs(delta)
-                        units = int((raw + 1e-12) / lot_step)
+                        units = int((abs(delta) + 1e-12) / lot_step)
                         volume = units * lot_step
                         if volume <= 1e-12:
                             continue
@@ -149,10 +180,13 @@ def generate_candidates(
                         )
                     return
 
-                p = selected[index]
+                position = selected[index]
                 for volume in fraction_sets[index]:
-                    if volume <= p.volume + 1e-12:
-                        walk(index + 1, actions + (CloseAction(p.position_id, volume),))
+                    if volume <= position.volume + 1e-12:
+                        walk(
+                            index + 1,
+                            actions + (CloseAction(position.position_id, volume),),
+                        )
 
             walk(0, ())
 
