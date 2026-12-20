@@ -170,6 +170,9 @@ def search_scenario(
         quote = quotes[step]
         children: list[_Node] = []
         for node in beam:
+            if generated >= bound.max_nodes:
+                truncated = True
+                break
             proposals = candidate_provider(
                 deepcopy(node.basket), quote.bid, quote.ask, step
             )
