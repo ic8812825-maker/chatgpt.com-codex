@@ -7,13 +7,14 @@
 #include "NPAGenerationManager.mqh"
 #include "NPABasketStateEngine.mqh"
 #include "NPAOperationPlanner.mqh"
+#include "NPAOperationScenarioEvaluator.mqh"
 
 input ulong InpMagicNumber = 26012201;
 input bool  InpEnableTrading = false; // Резервный флаг. Торговая логика ещё не реализована.
 input bool  InpLogEachTick = false;
 input datetime InpLedgerFrom = 0; // 0 = вся доступная история счёта.
 input bool  InpLogPositionLedger = false;
-input bool  InpLogOperationCandidates = false; // Только расчёт сценариев, без исполнения.
+input bool  InpLogOperationCandidates = false; // Только расчёт сценариев, без исполнения.\ninput bool  InpLogScenarioEvaluation = false; // Переоценка остатка при заданном сдвиге цены.\ninput double InpScenarioShiftPoints = 0.0; // Сдвиг Bid/Ask в пунктах; задаётся вручную.
 
 struct BasketSnapshot
 {
@@ -189,6 +190,41 @@ void LogSnapshot(const string reason)
                {
                   for(int op = 0; op < ArraySize(operation_candidates); ++op)
                   {
+                     if(InpLogScenarioEvaluation)
+                     {
+                        NPAOperationScenarioResult scenario_result;
+                        const double shift = InpScenarioShiftPoints * _Point;
+                        if(NPAEvaluateOperationAtPriceShift(
+                              _Symbol, position_book,
+                              operation_candidates[op], shift,
+                              scenario_result))
+                        {
+                           PrintFormat("[%s] SCENARIO %s ticket=%I64u shift_points=%.1f "
+                                       "Bid=%.5f Ask=%.5f closed_est=%.2f "
+                                       "remaining_projected=%.2f remaining_swap=%.2f "
+                                       "total_est=%.2f remaining_net=%.8f gross=%.8f",
+                                       reason,
+                                       NPAOperationKindToString(operation_candidates[op].kind),
+                                       operation_candidates[op].target_ticket,
+                                       InpScenarioShiftPoints,
+                                       scenario_result.scenario_bid,
+                                       scenario_result.scenario_ask,
+                                       scenario_result.closed_estimated_profit +
+                                       scenario_result.closed_estimated_swap,
+                                       scenario_result.remaining_projected_profit,
+                                       scenario_result.remaining_swap_estimate,
+                                       scenario_result.projected_position_result,
+                                       scenario_result.remaining_net_volume,
+                                       scenario_result.remaining_gross_volume);
+                        }
+                        else
+                        {
+                           PrintFormat("[%s] SCENARIO ERROR ticket=%I64u shift_points=%.1f",
+                                       reason, operation_candidates[op].target_ticket,
+                                       InpScenarioShiftPoints);
+                        }
+                     }
+
                      PrintFormat("[%s] OPERATION CANDIDATE %s ticket=%I64u "
                                  "close=%.8f remaining_positions=%d "
                                  "BUY=%.8f SELL=%.8f net=%.8f gross=%.8f "
