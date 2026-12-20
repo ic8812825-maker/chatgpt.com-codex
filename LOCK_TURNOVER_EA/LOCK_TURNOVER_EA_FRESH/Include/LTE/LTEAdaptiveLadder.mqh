@@ -11,6 +11,7 @@ struct LTE_LadderPosition
    ENUM_POSITION_TYPE side;
    double             volume;
    double             entry_price;
+   double             accrued_swap;
 };
 
 struct LTE_LadderState
@@ -80,7 +81,8 @@ double LTE_LadderPositionResultAtPrice(const LTE_LadderPosition &position,
    else
       rate=(is_profit ? state.sell_money_per_point_profit : state.sell_money_per_point_loss);
 
-   return MathAbs(move_points)*position.volume*rate*(is_profit ? 1.0 : -1.0);
+   return MathAbs(move_points)*position.volume*rate*(is_profit ? 1.0 : -1.0)+
+          position.accrued_swap;
 }
 
 bool LTE_LadderEvaluate(const LTE_LadderPosition &positions[],
@@ -110,7 +112,8 @@ bool LTE_LadderEvaluate(const LTE_LadderPosition &positions[],
    for(int i=0;i<count;i++)
    {
       if(positions[i].volume<=0.0 || !LTE_LadderFinite(positions[i].volume) ||
-         !LTE_LadderFinite(positions[i].entry_price))
+         !LTE_LadderFinite(positions[i].entry_price) ||
+         !LTE_LadderFinite(positions[i].accrued_swap))
          return false;
       if(positions[i].side!=POSITION_TYPE_BUY && positions[i].side!=POSITION_TYPE_SELL)
          return false;
@@ -256,6 +259,8 @@ bool LTE_LadderApplyStage(const LTE_LadderPosition &positions[],
       if(remaining<=1e-8)
          continue;
       next_positions[next_count]=positions[i];
+      next_positions[next_count].accrued_swap=
+         positions[i].accrued_swap*(remaining/positions[i].volume);
       next_positions[next_count].volume=remaining;
       next_count++;
    }
