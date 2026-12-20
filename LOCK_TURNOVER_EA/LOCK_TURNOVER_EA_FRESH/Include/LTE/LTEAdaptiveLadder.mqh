@@ -248,15 +248,16 @@ bool LTE_LadderEvaluateClosePlan(const LTE_LadderPosition &positions[],
 
 // Применяет подтверждённый расчётный план к виртуальной корзине следующего этапа.
 // Это моделирование состояния: функция не закрывает брокерские позиции.
-bool LTE_LadderApplyStage(const LTE_LadderPosition &positions[],
-                         const double &close_volumes[],
-                         const int count,
-                         const LTE_LadderState &state,
-                         const ENUM_POSITION_TYPE flip_side,
-                         const double flip_volume,
-                         LTE_LadderPosition &next_positions[],
-                         int &next_count,
-                         LTE_LadderState &next_state)
+bool LTE_LadderApplyStageWithPlan(const LTE_LadderPosition &positions[],
+                                 const double &close_volumes[],
+                                 const int count,
+                                 const LTE_LadderState &state,
+                                 const LTE_LadderClosePlan &plan,
+                                 const ENUM_POSITION_TYPE flip_side,
+                                 const double flip_volume,
+                                 LTE_LadderPosition &next_positions[],
+                                 int &next_count,
+                                 LTE_LadderState &next_state)
 {
    next_count=0;
    next_state=state;
@@ -268,8 +269,7 @@ bool LTE_LadderApplyStage(const LTE_LadderPosition &positions[],
    if(ArrayResize(next_positions,count+(flip_volume>0.0 ? 1 : 0))!=count+(flip_volume>0.0 ? 1 : 0))
       return false;
 
-   LTE_LadderClosePlan plan;
-   if(!LTE_LadderEvaluateClosePlan(positions,close_volumes,count,state,plan))
+   if(!plan.valid)
       return false;
 
    for(int i=0;i<count;i++)
@@ -300,6 +300,27 @@ bool LTE_LadderApplyStage(const LTE_LadderPosition &positions[],
 
    next_state.realized_net+=plan.realized_net;
    return true;
+}
+
+// Совместимый вход: самостоятельно рассчитывает план закрытия.
+// Оптимизатор ниже передаёт уже проверенный LTE_LadderClosePlan,
+// чтобы не вызывать OrderCalcProfit повторно для тех же позиций.
+bool LTE_LadderApplyStage(const LTE_LadderPosition &positions[],
+                         const double &close_volumes[],
+                         const int count,
+                         const LTE_LadderState &state,
+                         const ENUM_POSITION_TYPE flip_side,
+                         const double flip_volume,
+                         LTE_LadderPosition &next_positions[],
+                         int &next_count,
+                         LTE_LadderState &next_state)
+{
+   LTE_LadderClosePlan plan;
+   if(!LTE_LadderEvaluateClosePlan(positions,close_volumes,count,state,plan))
+      return false;
+   return LTE_LadderApplyStageWithPlan(positions,close_volumes,count,state,plan,
+                                       flip_side,flip_volume,next_positions,
+                                       next_count,next_state);
 }
 
 // Решает объем новой позиции указанной стороны так, чтобы результат
@@ -457,9 +478,9 @@ bool LTE_LadderScoreStageCandidate(const LTE_LadderPosition &positions[],
    LTE_LadderPosition next_positions[];
    int next_count=0;
    LTE_LadderState next_state;
-   if(!LTE_LadderApplyStage(positions,close_volumes,count,state,
-                            flip_side,flip_volume,
-                            next_positions,next_count,next_state))
+   if(!LTE_LadderApplyStageWithPlan(positions,close_volumes,count,state,close_plan,
+                                    flip_side,flip_volume,
+                                    next_positions,next_count,next_state))
       return false;
 
    LTE_LadderMetrics next_inventory;
