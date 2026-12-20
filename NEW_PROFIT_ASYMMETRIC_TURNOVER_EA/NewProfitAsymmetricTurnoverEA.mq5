@@ -234,7 +234,10 @@ void LogSnapshot(const string reason)
                                  comparison_rows[0].base_bid,
                                  (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
                                  comparison_rows[0].base_ask,
-                                 comparison_rows[0].snapshot_time_msc);
+                                 comparison_rows[0].snapshot_time_msc,
+                                  cost_assumptions.close_commission_per_lot,
+                                  cost_assumptions.adverse_slippage_points,
+                                  cost_assumptions.additional_liquidation_spread_points);
                   }
                   for(int row = 0; row < ArraySize(comparison_rows); ++row)
                   {
