@@ -244,7 +244,7 @@ void LogSnapshot(const string reason)
                      if(comparison_rows[row].evaluation_ok)
                      {
                         PrintFormat("[%s] OPERATION COMPARISON candidate=%d %s ticket=%I64u "
-                                    "close=%.8f shift_points=%.1f total_est=%.2f "
+                                    "close=%.8f shift_points=%.1f terminal_net_est=%.2f "
                                     "closed_profit=%.2f closed_swap=%.2f remaining_profit=%.2f remaining_swap=%.2f "
                                     "full_liquidation_profit=%.2f full_liquidation_swap=%.2f "
                                     "liquidation_bid=%.*f liquidation_ask=%.*f "
