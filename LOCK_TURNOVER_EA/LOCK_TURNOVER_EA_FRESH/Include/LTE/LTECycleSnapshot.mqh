@@ -186,4 +186,65 @@ bool LTE_LoadVerifiedCycleLadderSnapshot(
    return true;
 }
 
+bool LTE_BuildBrokerLadderState(const string symbol,
+                                const LTE_CycleLadderSnapshot &snapshot,
+                                const double estimated_close_cost_per_lot,
+                                LTE_LadderState &state,
+                                string &error_message)
+{
+   error_message = "";
+   ZeroMemory(state);
+
+   if(!snapshot.verified || snapshot.position_count <= 0 ||
+      ArraySize(snapshot.positions) < snapshot.position_count)
+   {
+      error_message = "A verified non-empty cycle position snapshot is required.";
+      return false;
+   }
+   if(!MathIsValidNumber(estimated_close_cost_per_lot) ||
+      estimated_close_cost_per_lot < 0.0)
+   {
+      error_message = "Estimated close cost per lot must be a finite non-negative value.";
+      return false;
+   }
+
+   double point = SymbolInfoDouble(symbol, SYMBOL_POINT);
+   double tick_size = SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_SIZE);
+   double tick_profit = SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_VALUE_PROFIT);
+   double tick_loss = SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_VALUE_LOSS);
+   double bid = SymbolInfoDouble(symbol, SYMBOL_BID);
+   double ask = SymbolInfoDouble(symbol, SYMBOL_ASK);
+
+   if(!MathIsValidNumber(point) || !MathIsValidNumber(tick_size) ||
+      !MathIsValidNumber(tick_profit) || !MathIsValidNumber(tick_loss) ||
+      !MathIsValidNumber(bid) || !MathIsValidNumber(ask) ||
+      point <= 0.0 || tick_size <= 0.0 ||
+      tick_profit <= 0.0 || tick_loss <= 0.0 ||
+      bid <= 0.0 || ask < bid)
+   {
+      error_message = "Broker point, tick values, tick size or quotes are invalid.";
+      return false;
+   }
+
+   state.realized_net = snapshot.realized_net;
+   state.current_price = (bid + ask) * 0.5;
+   state.point_size = point;
+   state.buy_money_per_point_profit = tick_profit * point / tick_size;
+   state.buy_money_per_point_loss = tick_loss * point / tick_size;
+   state.sell_money_per_point_profit = tick_profit * point / tick_size;
+   state.sell_money_per_point_loss = tick_loss * point / tick_size;
+   state.estimated_close_cost_per_lot = estimated_close_cost_per_lot;
+
+   if(!MathIsValidNumber(state.current_price) ||
+      !MathIsValidNumber(state.buy_money_per_point_profit) ||
+      !MathIsValidNumber(state.buy_money_per_point_loss) ||
+      state.buy_money_per_point_profit <= 0.0 ||
+      state.buy_money_per_point_loss <= 0.0)
+   {
+      error_message = "Broker money-per-point conversion is invalid.";
+      return false;
+   }
+   return true;
+}
+
 #endif // LTE_CYCLE_SNAPSHOT_MQH
