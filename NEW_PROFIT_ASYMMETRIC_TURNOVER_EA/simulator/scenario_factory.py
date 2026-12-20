@@ -54,16 +54,16 @@ def build_reference_scenarios(
     n = steps
     up = [start + step_size * i for i in range(n)]
 
-    midpoint = n // 2
-    rise_count = max(2, midpoint)
-    rise = [start + step_size * i for i in range(rise_count)]
-    return_path = rise[:]
-    while len(return_path) < n:
-        remaining = n - len(return_path)
-        distance = min(rise_count - 1, remaining)
-        next_value = rise[-1] - step_size * distance
-        return_path.append(max(step_size, next_value))
-    # Ensure the last observation returns exactly to the start.
+    peak_index = max(2, n // 2)
+    peak_price = start + step_size * peak_index
+    return_path = []
+    for i in range(n):
+        if i <= peak_index:
+            value = start + step_size * i
+        else:
+            return_fraction = (i - peak_index) / (n - 1 - peak_index)
+            value = peak_price - (peak_price - start) * return_fraction
+        return_path.append(value)
     return_path[-1] = start
 
     sideways = [
