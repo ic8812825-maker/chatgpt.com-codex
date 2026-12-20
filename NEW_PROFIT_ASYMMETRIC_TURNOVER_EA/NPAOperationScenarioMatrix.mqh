@@ -11,6 +11,8 @@ struct NPAOperationScenarioMatrixRow
    long   snapshot_time_msc;
    double scenario_bid;
    double scenario_ask;
+   double liquidation_bid;
+   double liquidation_ask;
    double closed_estimated_profit;
    double closed_estimated_swap;
    double closed_estimated_result;
@@ -62,6 +64,8 @@ bool NPABuildOperationScenarioMatrix(
       rows[i].snapshot_time_msc = snapshot_time_msc;
       rows[i].scenario_bid = 0.0;
       rows[i].scenario_ask = 0.0;
+      rows[i].liquidation_bid = 0.0;
+      rows[i].liquidation_ask = 0.0;
       rows[i].closed_estimated_profit = 0.0;
       rows[i].closed_estimated_swap = 0.0;
       rows[i].closed_estimated_result = 0.0;
@@ -98,6 +102,8 @@ bool NPABuildOperationScenarioMatrix(
 
       rows[i].scenario_bid = value.scenario_bid;
       rows[i].scenario_ask = value.scenario_ask;
+      rows[i].liquidation_bid = value.liquidation_bid;
+      rows[i].liquidation_ask = value.liquidation_ask;
       rows[i].closed_estimated_profit = value.closed_estimated_profit;
       rows[i].closed_estimated_swap = value.closed_estimated_swap;
       rows[i].closed_estimated_result =
