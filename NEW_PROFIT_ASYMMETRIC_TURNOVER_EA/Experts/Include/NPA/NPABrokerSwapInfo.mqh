@@ -66,6 +66,91 @@ bool NPAReadBrokerSwapInfo(const string symbol,
    return true;
 }
 
+// Convert supported broker swap modes into account-currency per 1 lot
+// per ordinary rollover. Unsupported modes return false (never silently zero).
+bool NPAGetBrokerSwapRatesInDepositCurrency(
+   const string symbol,
+   double &buy_per_lot,
+   double &sell_per_lot,
+   string &reason)
+{
+   buy_per_lot = 0.0;
+   sell_per_lot = 0.0;
+   reason = "";
+
+   NPABrokerSwapInfo info;
+   if(!NPAReadBrokerSwapInfo(symbol, info))
+   {
+      reason = "Не удалось прочитать спецификацию свопа.";
+      return false;
+   }
+
+   if(info.mode == SYMBOL_SWAP_MODE_DISABLED)
+   {
+      reason = "Своп отключён спецификацией инструмента.";
+      return true;
+   }
+
+   if(info.mode == SYMBOL_SWAP_MODE_CURRENCY_DEPOSIT)
+   {
+      buy_per_lot = info.long_value;
+      sell_per_lot = info.short_value;
+      reason = "Ставки заданы непосредственно в валюте депозита.";
+      return true;
+   }
+
+   if(info.mode == SYMBOL_SWAP_MODE_POINTS)
+   {
+      double point = 0.0;
+      double tick_size = 0.0;
+      double tick_value_profit = 0.0;
+      double tick_value_loss = 0.0;
+
+      if(!SymbolInfoDouble(symbol, SYMBOL_POINT, point) ||
+         !SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_SIZE, tick_size) ||
+         !SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_VALUE_PROFIT,
+                           tick_value_profit) ||
+         !SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_VALUE_LOSS,
+                           tick_value_loss) ||
+         point <= 0.0 || tick_size <= 0.0 ||
+         !MathIsValidNumber(tick_value_profit) ||
+         !MathIsValidNumber(tick_value_loss) ||
+         tick_value_profit <= 0.0 || tick_value_loss <= 0.0)
+      {
+         reason = "Недостаточно корректных tick/point параметров для пересчёта.";
+         return false;
+      }
+
+      // Use profit/loss tick values separately: conversion into deposit
+      // currency can differ by direction on cross-currency instruments.
+      double buy_tick_value = tick_value_profit;
+      double sell_tick_value = tick_value_profit;
+      if(info.long_value < 0.0)
+         buy_tick_value = tick_value_loss;
+      if(info.short_value < 0.0)
+         sell_tick_value = tick_value_loss;
+
+      buy_per_lot = info.long_value * point / tick_size * buy_tick_value;
+      sell_per_lot = info.short_value * point / tick_size * sell_tick_value;
+
+      if(!MathIsValidNumber(buy_per_lot) ||
+         !MathIsValidNumber(sell_per_lot))
+      {
+         buy_per_lot = 0.0;
+         sell_per_lot = 0.0;
+         reason = "Пересчёт свопа в валюту депозита дал некорректное значение.";
+         return false;
+      }
+
+      reason = "Пункты пересчитаны через point, tick size и tick value.";
+      return true;
+   }
+
+   reason = "Автопересчёт для этого режима пока не поддерживается: " +
+            EnumToString(info.mode);
+   return false;
+}
+
 void NPALogBrokerSwapInfo(const string symbol)
 {
    NPABrokerSwapInfo info;
