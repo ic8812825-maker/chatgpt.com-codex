@@ -20,6 +20,9 @@ input bool  InpLogOperationCandidates = false; // Только расчёт сц
 input bool  InpLogScenarioEvaluation = false; // Матрица переоценки при разных сдвигах.
 input double InpScenarioDownPoints = 0.0; // Отрицательный сдвиг в пунктах; 0 отключает строку.
 input double InpScenarioUpPoints = 0.0; // Положительный сдвиг в пунктах; 0 отключает строку.
+input double InpEstimatedCloseCommissionPerLot = 0.0; // Валюта счёта на 1 лот за одну сторону закрытия.
+input double InpEstimatedAdverseSlippagePoints = 0.0; // Неблагоприятное проскальзывание каждого закрытия, пункты.
+input double InpAdditionalLiquidationSpreadPoints = 0.0; // Дополнительная полная ширина спреда при будущей ликвидации, пункты.
 
 struct BasketSnapshot
 {
@@ -209,13 +212,23 @@ void LogSnapshot(const string reason)
                   if(InpScenarioUpPoints > 0.0)
                      scenario_shifts[shift_index++] = InpScenarioUpPoints * _Point;
 
+                  NPAExecutionCostAssumptions cost_assumptions;
+                  NPAResetExecutionCostAssumptions(cost_assumptions);
+                  cost_assumptions.close_commission_per_lot =
+                     InpEstimatedCloseCommissionPerLot;
+                  cost_assumptions.adverse_slippage_points =
+                     InpEstimatedAdverseSlippagePoints;
+                  cost_assumptions.additional_liquidation_spread_points =
+                     InpAdditionalLiquidationSpreadPoints;
+
                   NPAOperationScenarioComparisonRow comparison_rows[];
                   const bool comparison_ok = NPABuildOperationScenarioComparison(
                      _Symbol, position_book, operation_candidates,
-                     scenario_shifts, comparison_rows);
+                     scenario_shifts, cost_assumptions, comparison_rows);
                   if(ArraySize(comparison_rows) > 0)
                   {
-                     PrintFormat("[%s] COMPARISON QUOTE SNAPSHOT | Bid=%.*f Ask=%.*f time_msc=%I64d",
+                     PrintFormat("[%s] COMPARISON QUOTE SNAPSHOT | Bid=%.*f Ask=%.*f time_msc=%I64d "
+                                  "close_commission_per_lot=%.2f slippage_points=%.1f extra_liquidation_spread_points=%.1f",
                                  reason,
                                  (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
                                  comparison_rows[0].base_bid,
@@ -231,7 +244,11 @@ void LogSnapshot(const string reason)
                                     "close=%.8f shift_points=%.1f total_est=%.2f "
                                     "closed_profit=%.2f closed_swap=%.2f remaining_profit=%.2f remaining_swap=%.2f "
                                     "full_liquidation_profit=%.2f full_liquidation_swap=%.2f "
-                                    "full_liquidation_total=%.2f terminal_total=%.2f liquidation_positions=%d "
+                                    "full_liquidation_total=%.2f terminal_after_price_impact=%.2f "
+                                     "closed_slippage_cost=%.2f closed_commission=%.2f "
+                                     "liquidation_spread_cost=%.2f liquidation_slippage_cost=%.2f "
+                                     "liquidation_commission=%.2f terminal_commission=%.2f "
+                                     "terminal_net_est=%.2f liquidation_positions=%d "
                                     "net=%.8f gross=%.8f positions=%d",
                                     reason,
                                     comparison_rows[row].candidate_index,
@@ -248,6 +265,13 @@ void LogSnapshot(const string reason)
                                     comparison_rows[row].full_liquidation_estimated_swap,
                                     comparison_rows[row].full_liquidation_estimated_result,
                                     comparison_rows[row].terminal_estimated_result,
+                                    comparison_rows[row].closed_slippage_cost,
+                                    comparison_rows[row].closed_commission_estimate,
+                                    comparison_rows[row].full_liquidation_spread_cost,
+                                    comparison_rows[row].full_liquidation_slippage_cost,
+                                    comparison_rows[row].full_liquidation_commission_estimate,
+                                    comparison_rows[row].terminal_commission_estimate,
+                                    comparison_rows[row].terminal_net_estimated_result,
                                     comparison_rows[row].full_liquidation_position_count,
                                     comparison_rows[row].remaining_net_volume,
                                     comparison_rows[row].remaining_gross_volume,
