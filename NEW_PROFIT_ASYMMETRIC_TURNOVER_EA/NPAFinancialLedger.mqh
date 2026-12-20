@@ -26,9 +26,6 @@ struct NPARealizedLedger
    double net;
 };
 
-//+------------------------------------------------------------------+
-//| Find a position identifier in the dynamic ledger array           |
-//+------------------------------------------------------------------+
 int NPAFindPosition(const NPARealizedPosition &items[],
                     const ulong position_id)
 {
@@ -40,10 +37,6 @@ int NPAFindPosition(const NPARealizedPosition &items[],
    return -1;
 }
 
-//+------------------------------------------------------------------+
-//| Collect historical deals for one symbol and Magic Number         |
-//| from_time is an explicit accounting boundary, not inferred.      |
-//+------------------------------------------------------------------+
 bool NPACollectRealizedLedger(const string symbol,
                              const ulong magic,
                              const datetime from_time,
@@ -53,21 +46,22 @@ bool NPACollectRealizedLedger(const string symbol,
 {
    ArrayResize(positions, 0);
 
-   ledger.deal_count   = 0;
+   ledger.deal_count     = 0;
    ledger.position_count = 0;
-   ledger.profit       = 0.0;
-   ledger.commission   = 0.0;
-   ledger.swap         = 0.0;
-   ledger.fee           = 0.0;
-   ledger.net           = 0.0;
+   ledger.profit         = 0.0;
+   ledger.commission     = 0.0;
+   ledger.swap           = 0.0;
+   ledger.fee             = 0.0;
+   ledger.net             = 0.0;
 
-   if(to_time < from_time)
-      return false;
-
-   if(!HistorySelect(from_time, to_time))
+   if(to_time < from_time || !HistorySelect(from_time, to_time))
       return false;
 
    const int total = HistoryDealsTotal();
+
+   // Pass 1: identify positions opened/managed under this EA's Magic Number.
+   // Their subsequent deals are linked by POSITION_ID even if a closing deal
+   // was executed manually and therefore carries a different deal Magic.
    for(int i = 0; i < total; ++i)
    {
       const ulong deal_ticket = HistoryDealGetTicket(i);
@@ -82,7 +76,37 @@ bool NPACollectRealizedLedger(const string symbol,
 
       const ulong position_id =
          (ulong)HistoryDealGetInteger(deal_ticket, DEAL_POSITION_ID);
-      if(position_id == 0)
+      if(position_id == 0 || NPAFindPosition(positions, position_id) >= 0)
+         continue;
+
+      const int index = ArraySize(positions);
+      if(ArrayResize(positions, index + 1) != index + 1)
+         return false;
+
+      positions[index].position_id = position_id;
+      positions[index].deal_count = 0;
+      positions[index].profit = 0.0;
+      positions[index].commission = 0.0;
+      positions[index].swap = 0.0;
+      positions[index].fee = 0.0;
+      positions[index].net = 0.0;
+   }
+
+   // Pass 2: include every deal belonging to the selected position IDs.
+   // This captures manual/other-magic partial or final closes of EA positions.
+   for(int i = 0; i < total; ++i)
+   {
+      const ulong deal_ticket = HistoryDealGetTicket(i);
+      if(deal_ticket == 0)
+         continue;
+
+      if(HistoryDealGetString(deal_ticket, DEAL_SYMBOL) != symbol)
+         continue;
+
+      const ulong position_id =
+         (ulong)HistoryDealGetInteger(deal_ticket, DEAL_POSITION_ID);
+      const int index = NPAFindPosition(positions, position_id);
+      if(index < 0)
          continue;
 
       const double deal_profit =
@@ -93,22 +117,6 @@ bool NPACollectRealizedLedger(const string symbol,
          HistoryDealGetDouble(deal_ticket, DEAL_SWAP);
       const double deal_fee =
          HistoryDealGetDouble(deal_ticket, DEAL_FEE);
-
-      int index = NPAFindPosition(positions, position_id);
-      if(index < 0)
-      {
-         index = ArraySize(positions);
-         if(ArrayResize(positions, index + 1) != index + 1)
-            return false;
-
-         positions[index].position_id = position_id;
-         positions[index].deal_count = 0;
-         positions[index].profit = 0.0;
-         positions[index].commission = 0.0;
-         positions[index].swap = 0.0;
-         positions[index].fee = 0.0;
-         positions[index].net = 0.0;
-      }
 
       positions[index].deal_count++;
       positions[index].profit     += deal_profit;
