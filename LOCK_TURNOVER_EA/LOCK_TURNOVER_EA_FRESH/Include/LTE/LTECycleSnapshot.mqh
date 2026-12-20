@@ -143,9 +143,11 @@ bool LTE_LoadVerifiedCycleLadderSnapshot(
 
          double volume = PositionGetDouble(POSITION_VOLUME);
          double entry_price = PositionGetDouble(POSITION_PRICE_OPEN);
+         double accrued_swap = PositionGetDouble(POSITION_SWAP);
          ENUM_POSITION_TYPE side =
             (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
          if(!MathIsValidNumber(volume) || !MathIsValidNumber(entry_price) ||
+            !MathIsValidNumber(accrued_swap) ||
             volume <= 0.0 || entry_price <= 0.0 ||
             (side != POSITION_TYPE_BUY && side != POSITION_TYPE_SELL))
          {
@@ -174,6 +176,7 @@ bool LTE_LoadVerifiedCycleLadderSnapshot(
          snapshot.positions[snapshot.position_count].side = side;
          snapshot.positions[snapshot.position_count].volume = volume;
          snapshot.positions[snapshot.position_count].entry_price = entry_price;
+         snapshot.positions[snapshot.position_count].accrued_swap = accrued_swap;
          snapshot.position_count++;
          found = true;
          break;
