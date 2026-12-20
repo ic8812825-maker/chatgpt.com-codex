@@ -1079,4 +1079,91 @@ bool LTE_LadderRunAdaptiveSequence(const LTE_LadderPosition &initial_positions[]
    return true;
 }
 
+
+// Упрощённый запуск последовательности с двумя обязательными соседними
+// сценариями на каждом этапе. stage_step_prices задаёт расстояние в единицах
+// цены (для EURUSD 300 пипсов обычно 0.03000). Сценарий 0 — разворот,
+// сценарий 1 — продолжение в направлении stage_flip_sides.
+bool LTE_LadderRunAdjacentAdaptiveSequence(const LTE_LadderPosition &initial_positions[],
+                                           const int initial_position_count,
+                                           const LTE_LadderState &initial_state,
+                                           const int stage_count,
+                                           const int max_joint_candidates_per_stage,
+                                           const double volume_step,
+                                           const double minimum_volume,
+                                           const double &stage_trigger_prices[],
+                                           const double &stage_step_prices[],
+                                           const ENUM_POSITION_TYPE &stage_flip_sides[],
+                                           const double &stage_flip_min_volumes[],
+                                           const double &stage_flip_max_volumes[],
+                                           double &stage_close_volumes[],
+                                           int &stage_close_offsets[],
+                                           int &stage_position_counts[],
+                                           double &stage_flip_volumes[],
+                                           LTE_LadderStageScore &stage_scores[],
+                                           LTE_LadderSelection &stage_selections[],
+                                           LTE_LadderPosition &final_positions[],
+                                           int &final_position_count,
+                                           LTE_LadderState &final_state)
+{
+   final_position_count=0;
+   final_state=initial_state;
+   ArrayResize(stage_close_volumes,0);
+   ArrayResize(stage_close_offsets,0);
+   ArrayResize(stage_position_counts,0);
+   ArrayResize(stage_flip_volumes,0);
+   ArrayResize(stage_scores,0);
+   ArrayResize(stage_selections,0);
+   ArrayResize(final_positions,0);
+
+   if(stage_count<=0 ||
+      ArraySize(stage_trigger_prices)<stage_count ||
+      ArraySize(stage_step_prices)<stage_count ||
+      ArraySize(stage_flip_sides)<stage_count)
+      return false;
+
+   double adjacent_scenarios[];
+   if(ArrayResize(adjacent_scenarios,stage_count*2)!=stage_count*2)
+      return false;
+
+   for(int stage=0;stage<stage_count;stage++)
+   {
+      double reversal_price=0.0;
+      double continuation_price=0.0;
+      if(!LTE_LadderBuildAdjacentScenarioPrices(stage_trigger_prices[stage],
+                                                stage_step_prices[stage],
+                                                stage_flip_sides[stage],
+                                                reversal_price,
+                                                continuation_price))
+         return false;
+      adjacent_scenarios[stage*2]=reversal_price;
+      adjacent_scenarios[stage*2+1]=continuation_price;
+   }
+
+   return LTE_LadderRunAdaptiveSequence(initial_positions,
+                                        initial_position_count,
+                                        initial_state,
+                                        stage_count,
+                                        max_joint_candidates_per_stage,
+                                        volume_step,
+                                        minimum_volume,
+                                        stage_trigger_prices,
+                                        stage_flip_sides,
+                                        stage_flip_min_volumes,
+                                        stage_flip_max_volumes,
+                                        adjacent_scenarios,
+                                        2,
+                                        0,
+                                        1,
+                                        stage_close_volumes,
+                                        stage_close_offsets,
+                                        stage_position_counts,
+                                        stage_flip_volumes,
+                                        stage_scores,
+                                        stage_selections,
+                                        final_positions,
+                                        final_position_count,
+                                        final_state);
+}
+
 #endif // __LTE_ADAPTIVE_LADDER_MQH__
