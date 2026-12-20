@@ -1040,13 +1040,25 @@ void OnTick()
       string adaptive_snapshot_error="";
       if(LTE_LoadVerifiedCycleLadderSnapshot(g_cycle_identity,
                                              adaptive_snapshot,
-                                             adaptive_snapshot_error))
+                                             adaptive_snapshot_error) &&
+         adaptive_snapshot.verified &&
+         adaptive_snapshot.position_count>0 &&
+         ArraySize(adaptive_snapshot.positions)>=adaptive_snapshot.position_count)
       {
          if(g_adaptive_snapshot_wait_logged)
-            Print("LTE ADAPTIVE PLAN: verified cycle snapshot became available; starting calculation.");
+            Print("LTE ADAPTIVE PLAN: verified non-empty cycle snapshot became available; starting calculation.");
          g_adaptive_plan_attempted=true;
          g_adaptive_snapshot_wait_logged=false;
          LTE_RunAlternatingAdaptivePlan(adaptive_snapshot);
+      }
+      else if(!g_adaptive_snapshot_wait_logged)
+      {
+         if(adaptive_snapshot_error=="")
+            adaptive_snapshot_error="Cycle snapshot is verified but contains no open positions for adaptive valuation";
+         Print("LTE ADAPTIVE PLAN WAITING: verified non-empty cycle snapshot is not ready yet: ",
+               adaptive_snapshot_error,
+               ". The EA will retry on a later tick; no trade request is sent.");
+         g_adaptive_snapshot_wait_logged=true;
       }
       else if(!g_adaptive_snapshot_wait_logged)
       {
