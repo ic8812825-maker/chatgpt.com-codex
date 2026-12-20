@@ -315,7 +315,7 @@ bool LTE_EvaluateBrokerLiquidation(const string symbol,
       // The ladder valuation applies half-spread internally to obtain
       // Bid for BUY liquidation and Ask for SELL liquidation.
       double executable_mid = (bid + ask) * 0.5;
-      double result = LTE_LadderPositionResultAtPrice(position, executable_mid, state);
+      double result = 0.0;\n       if(!LTE_LadderTryPositionResultAtPrice(position, executable_mid, state, result))\n       {\n          error_message = \"OrderCalcProfit failed for a live cycle position.\";\n          return false;\n       }
       if(!MathIsValidNumber(result))
       {
          error_message = "Position liquidation result is not finite.";
