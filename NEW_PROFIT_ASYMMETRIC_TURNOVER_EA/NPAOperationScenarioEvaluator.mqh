@@ -3,6 +3,7 @@
 
 #include "NPAOperationPlanner.mqh"
 #include "NPAExecutionCostModel.mqh"
+#include "NPASwapForecast.mqh"
 
 struct NPAOperationScenarioResult
 {
@@ -20,6 +21,9 @@ struct NPAOperationScenarioResult
    double closed_commission_estimate;
    double remaining_projected_profit;
    double remaining_swap_estimate;
+   double future_swap_estimate;
+   double future_swap_buy_estimate;
+   double future_swap_sell_estimate;
    double full_liquidation_estimated_profit;
    double full_liquidation_estimated_swap;
    double full_liquidation_estimated_result;
@@ -48,6 +52,7 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
    const long snapshot_time_msc,
    const double price_shift,
    const NPAExecutionCostAssumptions &costs,
+   const NPASwapForecastAssumptions &swap_assumptions,
    NPAOperationScenarioResult &result)
 {
    result.price_shift = price_shift;
@@ -64,6 +69,9 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
    result.closed_commission_estimate = 0.0;
    result.remaining_projected_profit = 0.0;
    result.remaining_swap_estimate = 0.0;
+   result.future_swap_estimate = 0.0;
+   result.future_swap_buy_estimate = 0.0;
+   result.future_swap_sell_estimate = 0.0;
    result.full_liquidation_estimated_profit = 0.0;
    result.full_liquidation_estimated_swap = 0.0;
    result.full_liquidation_estimated_result = 0.0;
@@ -82,7 +90,8 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
    result.remaining_position_count = 0;
 
    if(base_bid <= 0.0 || base_ask <= 0.0 || base_ask < base_bid ||
-      _Point <= 0.0 || !NPAValidateExecutionCostAssumptions(costs))
+      _Point <= 0.0 || !NPAValidateExecutionCostAssumptions(costs) ||
+      !NPAValidateSwapForecastAssumptions(swap_assumptions))
       return false;
 
    const double future_bid = base_bid + price_shift;
@@ -203,8 +212,22 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
                           final_execution_profit))
          return false;
 
+      double position_future_swap = 0.0;
+      double position_rollover_units = 0.0;
+      if(!NPACalculateFutureSwap(
+            positions[i].side, remaining_volume,
+            (datetime)(snapshot_time_msc / 1000),
+            swap_assumptions, position_future_swap,
+            position_rollover_units))
+         return false;
+
       result.remaining_projected_profit += theoretical_profit;
       result.remaining_swap_estimate += remaining_swap;
+      result.future_swap_estimate += position_future_swap;
+      if(positions[i].side == POSITION_TYPE_BUY)
+         result.future_swap_buy_estimate += position_future_swap;
+      else
+         result.future_swap_sell_estimate += position_future_swap;
       result.full_liquidation_estimated_profit += final_execution_profit;
       result.full_liquidation_estimated_swap += remaining_swap;
       result.full_liquidation_spread_cost +=
@@ -227,6 +250,8 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
 
    // Полный результат ликвидации остатка уже включает adverse slippage
    // и расширение спреда в его ценовой оценке. Комиссия вычитается отдельно.
+   result.full_liquidation_estimated_swap =
+      result.remaining_swap_estimate + result.future_swap_estimate;
    result.full_liquidation_estimated_result =
       result.full_liquidation_estimated_profit +
       result.full_liquidation_estimated_swap;
@@ -258,9 +283,11 @@ bool NPAEvaluateOperationAtPriceShiftFromQuote(
 {
    NPAExecutionCostAssumptions no_costs;
    NPAResetExecutionCostAssumptions(no_costs);
+   NPASwapForecastAssumptions no_swap_forecast;
+   NPAResetSwapForecastAssumptions(no_swap_forecast);
    return NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
       symbol, positions, candidate, base_bid, base_ask,
-      snapshot_time_msc, price_shift, no_costs, result);
+      snapshot_time_msc, price_shift, no_costs, no_swap_forecast, result);
 }
 
 // Совместимый интерфейс одиночной оценки: один снимок на один вызов.
