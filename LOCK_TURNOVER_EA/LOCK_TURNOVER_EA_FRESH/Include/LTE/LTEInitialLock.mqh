@@ -1,6 +1,8 @@
 #ifndef LTE_INITIAL_LOCK_MQH
 #define LTE_INITIAL_LOCK_MQH
 
+#include "LTEOperationJournal.mqh"
+
 #include "LTETradeExecutor.mqh"
 #include "LTEInventory.mqh"
 #include "LTEObjectRegistry.mqh"
