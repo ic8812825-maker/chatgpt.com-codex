@@ -160,8 +160,15 @@ bool LTE_LadderEvaluate(const LTE_LadderPosition &positions[],
    }
 
    metrics.net_buy_volume=metrics.buy_volume-metrics.sell_volume;
-   metrics.equity_result=state.realized_net+metrics.floating_net;
-   return true;
+   // Scenario equity is valued as if every remaining position were liquidated
+   // at this price. Include estimated costs for the entire residual basket,
+   // not only the partial closes already booked into realized_net.
+   double estimated_liquidation_cost=
+      metrics.gross_volume*state.estimated_close_cost_per_lot;
+   metrics.equity_result=state.realized_net+metrics.floating_net-
+                         estimated_liquidation_cost;
+   return LTE_LadderFinite(metrics.equity_result) &&
+          LTE_LadderFinite(estimated_liquidation_cost);
 }
 
 // Оценивает уже выбранный план частичного закрытия по фактической цене.
