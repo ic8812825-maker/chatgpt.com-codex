@@ -836,6 +836,46 @@ bool LTE_LadderGenerateAndSelectJointStage(const LTE_LadderPosition &positions[]
 
 
 
+// Формирует цены двух соседних уровней относительно текущей точки.
+// continuation_side задаёт направление продолжения: BUY — вверх, SELL — вниз.
+// distance_price — расстояние между соседними уровнями в единицах цены,
+// а не в points/pips; перевод единиц выполняет вызывающий код.
+bool LTE_LadderBuildAdjacentScenarioPrices(const double current_price,
+                                           const double distance_price,
+                                           const ENUM_POSITION_TYPE continuation_side,
+                                           double &reversal_price,
+                                           double &continuation_price)
+{
+   reversal_price=0.0;
+   continuation_price=0.0;
+   if(!LTE_LadderFinite(current_price) || !LTE_LadderFinite(distance_price) ||
+      current_price<=0.0 || distance_price<=0.0 ||
+      (continuation_side!=POSITION_TYPE_BUY &&
+       continuation_side!=POSITION_TYPE_SELL))
+      return false;
+
+   if(continuation_side==POSITION_TYPE_BUY)
+   {
+      reversal_price=current_price-distance_price;
+      continuation_price=current_price+distance_price;
+   }
+   else
+   {
+      reversal_price=current_price+distance_price;
+      continuation_price=current_price-distance_price;
+   }
+
+   if(reversal_price<=0.0 || continuation_price<=0.0 ||
+      !LTE_LadderFinite(reversal_price) ||
+      !LTE_LadderFinite(continuation_price))
+   {
+      reversal_price=0.0;
+      continuation_price=0.0;
+      return false;
+   }
+   return true;
+}
+
 // Последовательно строит несколько виртуальных этапов.
 // stage_trigger_prices задаёт фактическую цену принятия решения каждого этапа.
 // Для каждого этапа передаётся собственный набор абсолютных сценарных цен:
