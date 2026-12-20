@@ -324,6 +324,8 @@ struct LTE_LadderStageScore
    double next_net_buy_volume;
 
    // Результаты стресс-сценариев.
+   double reversal_equity;
+   double continuation_equity;
    double worst_case_equity;
    double best_case_equity;
    double worst_case_floating;
@@ -331,6 +333,9 @@ struct LTE_LadderStageScore
    int    scenarios_evaluated;
    bool   profitable_lots_condition;
    bool   positive_cash_condition;
+   bool   reversal_positive;
+   bool   continuation_positive;
+   bool   continuation_exceeds_reversal;
    bool   valid;
 };
 
@@ -373,12 +378,17 @@ bool LTE_LadderScoreStageCandidate(const LTE_LadderPosition &positions[],
                                    const double flip_volume,
                                    const double &scenario_prices[],
                                    const int scenario_count,
+                                   const int reversal_scenario_index,
+                                   const int continuation_scenario_index,
                                    LTE_LadderStageScore &score)
 {
    ZeroMemory(score);
    if(count<=0 || ArraySize(positions)<count ||
       ArraySize(close_volumes)<count ||
       scenario_count<=0 || ArraySize(scenario_prices)<scenario_count ||
+      reversal_scenario_index<0 || reversal_scenario_index>=scenario_count ||
+      continuation_scenario_index<0 || continuation_scenario_index>=scenario_count ||
+      reversal_scenario_index==continuation_scenario_index ||
       !LTE_LadderVolumeOnStep(flip_volume,volume_step,minimum_volume))
       return false;
 
@@ -427,6 +437,27 @@ bool LTE_LadderScoreStageCandidate(const LTE_LadderPosition &positions[],
    score.next_gross_volume=next_inventory.gross_volume;
    score.next_net_buy_volume=next_inventory.net_buy_volume;
 
+   LTE_LadderMetrics reversal_metrics;
+   LTE_LadderMetrics continuation_metrics;
+   if(!LTE_LadderEvaluate(next_positions,next_count,next_state,
+                          scenario_prices[reversal_scenario_index],reversal_metrics) ||
+      !LTE_LadderEvaluate(next_positions,next_count,next_state,
+                          scenario_prices[continuation_scenario_index],continuation_metrics))
+      return false;
+
+   score.reversal_equity=reversal_metrics.equity_result;
+   score.continuation_equity=continuation_metrics.equity_result;
+   score.reversal_positive=(score.reversal_equity>0.0);
+   score.continuation_positive=(score.continuation_equity>0.0);
+   score.continuation_exceeds_reversal=
+      (score.continuation_equity>score.reversal_equity+1e-8);
+
+   // Обязательный финансовый фильтр: разворот остаётся в плюсе,
+   // продолжение тоже положительно и приносит больше разворота.
+   if(!score.reversal_positive || !score.continuation_positive ||
+      !score.continuation_exceeds_reversal)
+      return true;
+
    score.worst_case_equity=DBL_MAX;
    score.best_case_equity=-DBL_MAX;
    score.worst_case_floating=DBL_MAX;
@@ -466,6 +497,7 @@ struct LTE_LadderSelection
    int    best_candidate_index;
    double best_worst_case_equity;
    double best_case_equity;
+   double best_continuation_equity;
    bool   valid;
 };
 
@@ -486,6 +518,8 @@ bool LTE_LadderSelectBoundedCandidate(const LTE_LadderPosition &positions[],
                                       const double flip_volume,
                                       const double &scenario_prices[],
                                       const int scenario_count,
+                                      const int reversal_scenario_index,
+                                      const int continuation_scenario_index,
                                       double &selected_close_volumes[],
                                       LTE_LadderStageScore &selected_score,
                                       LTE_LadderSelection &selection)
@@ -496,7 +530,10 @@ bool LTE_LadderSelectBoundedCandidate(const LTE_LadderPosition &positions[],
       candidate_count>max_candidates ||
       ArraySize(positions)<position_count ||
       candidate_count>ArraySize(candidate_close_volumes)/position_count ||
-      scenario_count<=0 || ArraySize(scenario_prices)<scenario_count)
+      scenario_count<=0 || ArraySize(scenario_prices)<scenario_count ||
+      reversal_scenario_index<0 || reversal_scenario_index>=scenario_count ||
+      continuation_scenario_index<0 || continuation_scenario_index>=scenario_count ||
+      reversal_scenario_index==continuation_scenario_index)
       return false;
 
    if(ArrayResize(selected_close_volumes,position_count)!=position_count)
@@ -521,6 +558,8 @@ bool LTE_LadderSelectBoundedCandidate(const LTE_LadderPosition &positions[],
                                         volume_step,minimum_volume,
                                         flip_side,flip_volume,
                                         scenario_prices,scenario_count,
+                                        reversal_scenario_index,
+                                        continuation_scenario_index,
                                         candidate_score))
          continue;
 
@@ -529,8 +568,11 @@ bool LTE_LadderSelectBoundedCandidate(const LTE_LadderPosition &positions[],
 
       selection.feasible_candidates++;
       bool better=(!selection.valid ||
-                   candidate_score.worst_case_equity>selection.best_worst_case_equity+1e-8 ||
-                   (MathAbs(candidate_score.worst_case_equity-selection.best_worst_case_equity)<=1e-8 &&
+                   candidate_score.continuation_equity>selection.best_continuation_equity+1e-8 ||
+                   (MathAbs(candidate_score.continuation_equity-selection.best_continuation_equity)<=1e-8 &&
+                    candidate_score.worst_case_equity>selection.best_worst_case_equity+1e-8) ||
+                   (MathAbs(candidate_score.continuation_equity-selection.best_continuation_equity)<=1e-8 &&
+                    MathAbs(candidate_score.worst_case_equity-selection.best_worst_case_equity)<=1e-8 &&
                     candidate_score.best_case_equity>selection.best_case_equity+1e-8));
       if(!better)
          continue;
@@ -541,6 +583,7 @@ bool LTE_LadderSelectBoundedCandidate(const LTE_LadderPosition &positions[],
       selection.best_candidate_index=candidate;
       selection.best_worst_case_equity=candidate_score.worst_case_equity;
       selection.best_case_equity=candidate_score.best_case_equity;
+      selection.best_continuation_equity=candidate_score.continuation_equity;
       selection.valid=true;
    }
 
@@ -563,6 +606,8 @@ bool LTE_LadderGenerateAndSelectStage(const LTE_LadderPosition &positions[],
                                       const double flip_volume,
                                       const double &scenario_prices[],
                                       const int scenario_count,
+                                      const int reversal_scenario_index,
+                                      const int continuation_scenario_index,
                                       double &selected_close_volumes[],
                                       LTE_LadderStageScore &selected_score,
                                       LTE_LadderSelection &selection)
@@ -573,7 +618,10 @@ bool LTE_LadderGenerateAndSelectStage(const LTE_LadderPosition &positions[],
       max_candidates<=0 || !LTE_LadderFinite(volume_step) ||
       !LTE_LadderFinite(minimum_volume) || volume_step<=0.0 ||
       minimum_volume<=0.0 || scenario_count<=0 ||
-      ArraySize(scenario_prices)<scenario_count)
+      ArraySize(scenario_prices)<scenario_count ||
+      reversal_scenario_index<0 || reversal_scenario_index>=scenario_count ||
+      continuation_scenario_index<0 || continuation_scenario_index>=scenario_count ||
+      reversal_scenario_index==continuation_scenario_index)
       return false;
 
    int choices[];
@@ -637,6 +685,8 @@ bool LTE_LadderGenerateAndSelectStage(const LTE_LadderPosition &positions[],
                                             max_candidates,volume_step,
                                             minimum_volume,flip_side,flip_volume,
                                             scenario_prices,scenario_count,
+                                            reversal_scenario_index,
+                                            continuation_scenario_index,
                                             selected_close_volumes,
                                             selected_score,selection);
 }
@@ -659,6 +709,8 @@ bool LTE_LadderGenerateAndSelectJointStage(const LTE_LadderPosition &positions[]
                                            const double flip_max_volume,
                                            const double &scenario_prices[],
                                            const int scenario_count,
+                                           const int reversal_scenario_index,
+                                           const int continuation_scenario_index,
                                            double &selected_close_volumes[],
                                            double &selected_flip_volume,
                                            LTE_LadderStageScore &selected_score,
@@ -674,6 +726,9 @@ bool LTE_LadderGenerateAndSelectJointStage(const LTE_LadderPosition &positions[]
       minimum_volume<=0.0 || flip_min_volume<0.0 ||
       flip_max_volume<flip_min_volume || scenario_count<=0 ||
       ArraySize(scenario_prices)<scenario_count ||
+      reversal_scenario_index<0 || reversal_scenario_index>=scenario_count ||
+      continuation_scenario_index<0 || continuation_scenario_index>=scenario_count ||
+      reversal_scenario_index==continuation_scenario_index ||
       (flip_max_volume>0.0 &&
        flip_side!=POSITION_TYPE_BUY && flip_side!=POSITION_TYPE_SELL))
       return false;
@@ -746,15 +801,21 @@ bool LTE_LadderGenerateAndSelectJointStage(const LTE_LadderPosition &positions[]
                                                    close_combinations,volume_step,
                                                    minimum_volume,flip_side,
                                                    flip_volume,scenario_prices,
-                                                   scenario_count,candidate_close,
+                                                   scenario_count,
+                                                   reversal_scenario_index,
+                                                   continuation_scenario_index,
+                                                   candidate_close,
                                                    candidate_score,candidate_selection);
       selection.candidates_examined+=candidate_selection.candidates_examined;
       selection.feasible_candidates+=candidate_selection.feasible_candidates;
       if(!found || !candidate_selection.valid)
          continue;
       bool better=(!selection.valid ||
-                   candidate_score.worst_case_equity>selection.best_worst_case_equity+1e-8 ||
-                   (MathAbs(candidate_score.worst_case_equity-selection.best_worst_case_equity)<=1e-8 &&
+                   candidate_score.continuation_equity>selection.best_continuation_equity+1e-8 ||
+                   (MathAbs(candidate_score.continuation_equity-selection.best_continuation_equity)<=1e-8 &&
+                    candidate_score.worst_case_equity>selection.best_worst_case_equity+1e-8) ||
+                   (MathAbs(candidate_score.continuation_equity-selection.best_continuation_equity)<=1e-8 &&
+                    MathAbs(candidate_score.worst_case_equity-selection.best_worst_case_equity)<=1e-8 &&
                     candidate_score.best_case_equity>selection.best_case_equity+1e-8));
       if(!better)
          continue;
@@ -767,6 +828,7 @@ bool LTE_LadderGenerateAndSelectJointStage(const LTE_LadderPosition &positions[]
       selection.best_candidate_index=candidate_selection.best_candidate_index;
       selection.best_worst_case_equity=candidate_score.worst_case_equity;
       selection.best_case_equity=candidate_score.best_case_equity;
+      selection.best_continuation_equity=candidate_score.continuation_equity;
       selection.valid=true;
    }
    return selection.valid;
@@ -794,6 +856,8 @@ bool LTE_LadderRunAdaptiveSequence(const LTE_LadderPosition &initial_positions[]
                                    const double &stage_flip_max_volumes[],
                                    const double &scenario_prices_by_stage[],
                                    const int scenario_count,
+                                   const int reversal_scenario_index,
+                                   const int continuation_scenario_index,
                                    double &stage_close_volumes[],
                                    int &stage_close_offsets[],
                                    int &stage_position_counts[],
@@ -824,7 +888,10 @@ bool LTE_LadderRunAdaptiveSequence(const LTE_LadderPosition &initial_positions[]
       ArraySize(stage_flip_min_volumes)<stage_count ||
       ArraySize(stage_flip_max_volumes)<stage_count ||
       scenario_count>2147483000/stage_count ||
-      ArraySize(scenario_prices_by_stage)<stage_count*scenario_count)
+      ArraySize(scenario_prices_by_stage)<stage_count*scenario_count ||
+      reversal_scenario_index<0 || reversal_scenario_index>=scenario_count ||
+      continuation_scenario_index<0 || continuation_scenario_index>=scenario_count ||
+      reversal_scenario_index==continuation_scenario_index)
       return false;
 
    LTE_LadderPosition working_positions[];
@@ -879,6 +946,8 @@ bool LTE_LadderRunAdaptiveSequence(const LTE_LadderPosition &initial_positions[]
                                                 stage_flip_min_volumes[stage],
                                                 stage_flip_max_volumes[stage],
                                                 stage_scenarios,scenario_count,
+                                                reversal_scenario_index,
+                                                continuation_scenario_index,
                                                 selected_close,selected_flip,
                                                 selected_score,selected_selection))
          return false;
