@@ -32,6 +32,16 @@ input double ReentryConfirmationPoints = 100.0;
 input bool   EnableRangeTrading  = false;
 input double EstimatedCloseCostPerLot = 0.0; // Account-currency estimate; 0 means costs are not modelled.
 
+// Read-only adaptive-plan configuration. All values are explicit and the
+// planner remains disabled until the user supplies approved bounds.
+input bool   EnableAdaptivePlanning = false;
+input double AlternatingLowerPrice = 0.0;
+input double AlternatingUpperPrice = 0.0;
+input int    AdaptiveLevelCount = 50;
+input double AdaptiveFlipMinLots = 0.0;
+input double AdaptiveFlipMaxLots = 0.0;
+input int    AdaptiveMaxJointCandidatesPerStage = 0;
+
 enum ENUM_LTE_STATE
 {
    LTE_IDLE = 0,
@@ -56,6 +66,7 @@ bool g_warning_printed = false;
 LTE_CycleIdentity g_cycle_identity;
 bool g_cycle_identity_ready = false;
 bool g_initial_lock_preflight_done = false;
+bool g_adaptive_plan_attempted = false;
 LTE_InitialLockPlan g_initial_lock_plan;
 
 // Validate only static configuration here. Broker-specific volume-step,
@@ -93,6 +104,16 @@ bool ValidateInputs()
       LossSideCloseLots >= InitialSellLots)
    {
       Print("LTE CONFIG ERROR: partial-close volume must be smaller than its source volume.");
+      return false;
+   }
+
+   if(EnableAdaptivePlanning &&
+      (AlternatingLowerPrice<=0.0 || AlternatingUpperPrice<=AlternatingLowerPrice ||
+       AdaptiveLevelCount<2 || AdaptiveLevelCount>50 ||
+       AdaptiveFlipMinLots<=0.0 || AdaptiveFlipMaxLots<AdaptiveFlipMinLots ||
+       AdaptiveMaxJointCandidatesPerStage<=0))
+   {
+      Print("LTE CONFIG ERROR: adaptive planning requires explicit price bounds, level count, flip-volume bounds and candidate limit.");
       return false;
    }
 
@@ -274,6 +295,136 @@ bool LTE_LogGeometryBaseline()
    Print("LTE PATH MODEL NOTE: theoretical flip volume is not rounded to broker volume step; ",
          "spread, commission, swap, slippage, gaps and margin are not included. ",
          "No parameter is approved and no trade was sent.");
+   return true;
+}
+
+
+
+// Builds a complete virtual T2..Tn plan from a verified cycle snapshot.
+// This is calculation-only: no broker request is created or submitted.
+bool LTE_RunAlternatingAdaptivePlan()
+{
+   string error_message="";
+   LTE_CycleLadderSnapshot snapshot;
+   if(!LTE_LoadVerifiedCycleLadderSnapshot(g_cycle_identity,snapshot,error_message))
+   {
+      Print("LTE ADAPTIVE PLAN BLOCKED: verified cycle snapshot unavailable: ",error_message);
+      return false;
+   }
+
+   LTE_LadderState initial_state;
+   if(!LTE_BuildBrokerLadderState(_Symbol,snapshot,EstimatedCloseCostPerLot,
+                                  initial_state,error_message))
+   {
+      Print("LTE ADAPTIVE PLAN BLOCKED: broker valuation unavailable: ",error_message);
+      return false;
+   }
+
+   LTE_MarketSnapshot market;
+   if(!LTE_LoadMarketSnapshot(_Symbol,market,error_message))
+   {
+      Print("LTE ADAPTIVE PLAN BLOCKED: broker volume constraints unavailable: ",error_message);
+      return false;
+   }
+
+   double triggers[];
+   double steps[];
+   ENUM_POSITION_TYPE flip_sides[];
+   if(!LTE_BuildAlternatingLevelScenarios(AlternatingLowerPrice,
+                                          AlternatingUpperPrice,
+                                          AdaptiveLevelCount,
+                                          triggers,steps,flip_sides,error_message))
+   {
+      Print("LTE ADAPTIVE PLAN BLOCKED: alternating T1-T50 geometry invalid: ",error_message);
+      return false;
+   }
+
+   int stage_count=AdaptiveLevelCount-1;
+   double scenario_grid[];
+   if(!LTE_LadderBuildAlternatingScenarioGrid(triggers,steps,flip_sides,
+                                               stage_count,scenario_grid))
+   {
+      Print("LTE ADAPTIVE PLAN BLOCKED: cannot build reversal/continuation scenario grid.");
+      return false;
+   }
+
+   double flip_min[];
+   double flip_max[];
+   if(ArrayResize(flip_min,stage_count)!=stage_count ||
+      ArrayResize(flip_max,stage_count)!=stage_count)
+   {
+      Print("LTE ADAPTIVE PLAN BLOCKED: cannot allocate stage volume bounds.");
+      return false;
+   }
+   for(int stage=0;stage<stage_count;stage++)
+   {
+      flip_min[stage]=AdaptiveFlipMinLots;
+      flip_max[stage]=AdaptiveFlipMaxLots;
+   }
+
+   double close_volumes[];
+   int close_offsets[];
+   int position_counts[];
+   double flip_volumes[];
+   LTE_LadderStageScore scores[];
+   LTE_LadderSelection selections[];
+   LTE_LadderPosition final_positions[];
+   int final_position_count=0;
+   LTE_LadderState final_state;
+
+   if(!LTE_LadderRunAdaptiveSequence(snapshot.positions,
+                                     snapshot.position_count,
+                                     initial_state,
+                                     stage_count,
+                                     AdaptiveMaxJointCandidatesPerStage,
+                                     market.volume_step,
+                                     market.volume_min,
+                                     triggers,
+                                     flip_sides,
+                                     flip_min,
+                                     flip_max,
+                                     scenario_grid,
+                                     2,0,1,
+                                     close_volumes,
+                                     close_offsets,
+                                     position_counts,
+                                     flip_volumes,
+                                     scores,
+                                     selections,
+                                     final_positions,
+                                     final_position_count,
+                                     final_state))
+   {
+      Print("LTE ADAPTIVE PLAN NOT FOUND: at least one stage has no feasible full-search candidate, or the complete search exceeds the configured candidate limit. No partial sequence was accepted.");
+      return false;
+   }
+
+   Print("LTE ADAPTIVE PLAN READY (VIRTUAL ONLY). Stages=",stage_count,
+         "; initial positions=",snapshot.position_count,
+         "; registered deals=",snapshot.registered_deals,
+         "; broker volume step=",DoubleToString(market.volume_step,8),
+         "; min volume=",DoubleToString(market.volume_min,8),
+         "; candidates limit/stage=",AdaptiveMaxJointCandidatesPerStage);
+
+   for(int stage=0;stage<stage_count;stage++)
+   {
+      Print("LTE ADAPTIVE T",stage+2,
+            ": trigger=",DoubleToString(triggers[stage],_Digits),
+            "; reversal=",DoubleToString(scenario_grid[stage*2],_Digits),
+            "; continuation=",DoubleToString(scenario_grid[stage*2+1],_Digits),
+            "; flip=",DoubleToString(flip_volumes[stage],8),
+            "; profitable close lots=",DoubleToString(scores[stage].profitable_close_volume,8),
+            "; losing close lots=",DoubleToString(scores[stage].losing_close_volume,8),
+            "; realized close net=",DoubleToString(scores[stage].realized_close_net,2),
+            "; reversal equity=",DoubleToString(scores[stage].reversal_equity,2),
+            "; continuation equity=",DoubleToString(scores[stage].continuation_equity,2),
+            "; candidates examined=",selections[stage].candidates_examined,
+            "; feasible=",selections[stage].feasible_candidates);
+   }
+
+   Print("LTE ADAPTIVE PLAN COMPLETE. Final virtual positions=",final_position_count,
+         "; final realized net=",DoubleToString(final_state.realized_net,2),
+         ". No orders or position modifications were sent.");
    return true;
 }
 
@@ -785,6 +936,15 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
 
 void OnTick()
 {
+   // Explicitly enabled, one-shot, read-only adaptive plan. It requires a
+   // verified registered cycle; it never submits, modifies or closes trades.
+   if(EnableAdaptivePlanning && !g_adaptive_plan_attempted &&
+      g_cycle_identity_ready && g_state!=LTE_RECOVERY)
+   {
+      g_adaptive_plan_attempted=true;
+      LTE_RunAlternatingAdaptivePlan();
+   }
+
    // When both user switches are deliberately enabled, prepare and validate
    // the two-leg initial lock once. This remains preflight-only: no request
    // is submitted while the independent authorization gate is CLOSED.
