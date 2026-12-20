@@ -23,6 +23,7 @@ struct NPAOperationScenarioComparisonRow
    double full_liquidation_estimated_profit;
    double full_liquidation_estimated_swap;
    double full_liquidation_estimated_result;
+   double terminal_estimated_result;
    int    full_liquidation_position_count;
    double projected_position_result;
    double remaining_buy_volume;
@@ -87,6 +88,7 @@ bool NPABuildOperationScenarioComparison(
          rows[out].full_liquidation_estimated_profit = matrix[s].full_liquidation_estimated_profit;
          rows[out].full_liquidation_estimated_swap = matrix[s].full_liquidation_estimated_swap;
          rows[out].full_liquidation_estimated_result = matrix[s].full_liquidation_estimated_result;
+         rows[out].terminal_estimated_result = matrix[s].terminal_estimated_result;
          rows[out].full_liquidation_position_count = matrix[s].full_liquidation_position_count;
          rows[out].projected_position_result = matrix[s].projected_position_result;
          rows[out].remaining_buy_volume = matrix[s].remaining_buy_volume;
