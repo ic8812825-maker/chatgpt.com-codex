@@ -230,6 +230,8 @@ void LogSnapshot(const string reason)
                         PrintFormat("[%s] OPERATION COMPARISON candidate=%d %s ticket=%I64u "
                                     "close=%.8f shift_points=%.1f total_est=%.2f "
                                     "closed_profit=%.2f closed_swap=%.2f remaining_profit=%.2f remaining_swap=%.2f "
+                                    "full_liquidation_profit=%.2f full_liquidation_swap=%.2f "
+                                    "full_liquidation_total=%.2f liquidation_positions=%d "
                                     "net=%.8f gross=%.8f positions=%d",
                                     reason,
                                     comparison_rows[row].candidate_index,
@@ -242,6 +244,10 @@ void LogSnapshot(const string reason)
                                     comparison_rows[row].closed_estimated_swap,
                                     comparison_rows[row].remaining_projected_profit,
                                     comparison_rows[row].remaining_swap_estimate,
+                                    comparison_rows[row].full_liquidation_estimated_profit,
+                                    comparison_rows[row].full_liquidation_estimated_swap,
+                                    comparison_rows[row].full_liquidation_estimated_result,
+                                    comparison_rows[row].full_liquidation_position_count,
                                     comparison_rows[row].remaining_net_volume,
                                     comparison_rows[row].remaining_gross_volume,
                                     comparison_rows[row].remaining_position_count);
