@@ -14,6 +14,8 @@ from typing import Callable, List
 from .core import BUY, SELL, Basket, Position, exposure_after_closes, exposure_after_open
 from .candidates import (Candidate, CloseAction, OpenAction, generate_candidates, generate_open_bundles)
 from .engine import ExecutionConfig, apply_candidate
+from .candidate_evaluation import evaluate_candidates, pareto_candidate_ids
+from .scenario import Quote
 
 
 @dataclass(frozen=True)
@@ -186,6 +188,36 @@ def _check_open_bundle_grid_constraints() -> None:
         assert all(_close(leg.volume / 0.1, round(leg.volume / 0.1)) for leg in bundle)
 
 
+
+def _check_candidate_evaluation_uses_each_path_and_keeps_source_isolated() -> None:
+    basket = Basket()
+    basket.add_initial(Position("B", 1, BUY, 100.0, 1.0))
+    candidate = Candidate(
+        "OPEN_SELL",
+        opens=(OpenAction(SELL, 0.5, 2),),
+        label="test",
+    )
+    scenarios = {
+        "rise": (Quote(100.0, 100.2), Quote(101.0, 101.2)),
+        "fall": (Quote(100.0, 100.2), Quote(99.0, 99.2)),
+    }
+    report = evaluate_candidates(
+        basket,
+        (candidate,),
+        scenarios,
+        execution=ExecutionConfig(),
+    )
+    assert len(report.rows) == 2
+    rise = next(row for row in report.rows if row.scenario_name == "rise")
+    fall = next(row for row in report.rows if row.scenario_name == "fall")
+    assert rise.final_liquidation_equity != fall.final_liquidation_equity
+    assert _close(basket.exposure, 1.0), "source basket was mutated"
+    assert rise.open_positions == 2
+    assert not rise.fully_closed
+    assert rise.completed_cycle_net is None
+    assert pareto_candidate_ids(report, "rise") == ["OPEN_SELL"]
+
+
 def run_invariant_checks() -> List[CheckResult]:
     checks: List[tuple[str, Callable[[], None]]] = [
         ("exposure_equals_signed_volume_sum", _check_exposure_identity),
@@ -197,6 +229,7 @@ def run_invariant_checks() -> List[CheckResult]:
         ("candidate_execution_does_not_mutate_source", _check_candidate_execution_is_isolated),
         ("multi_open_bundle_generation_and_execution", _check_multi_open_bundle_generation_and_execution),
         ("open_bundle_grid_respects_constraints", _check_open_bundle_grid_constraints),
+        ("candidate_evaluation_across_scenarios", _check_candidate_evaluation_uses_each_path_and_keeps_source_isolated),
     ]
     results: List[CheckResult] = []
     for name, check in checks:
