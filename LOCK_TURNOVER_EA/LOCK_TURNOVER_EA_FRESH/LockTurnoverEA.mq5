@@ -362,6 +362,13 @@ bool LTE_RunAlternatingAdaptivePlan()
       flip_max[stage]=AdaptiveFlipMaxLots;
    }
 
+   if(AdaptiveFlipMinLots<market.volume_min-1e-10 ||
+      AdaptiveFlipMaxLots>market.volume_max+1e-10)
+   {
+      Print("LTE ADAPTIVE PLAN BLOCKED: configured flip-volume bounds exceed broker minimum/maximum.");
+      return false;
+   }
+
    double close_volumes[];
    int close_offsets[];
    int position_counts[];
