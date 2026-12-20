@@ -39,7 +39,8 @@ string LTE_AdaptiveSnapshotFingerprint(const LTE_CycleLadderSnapshot &snapshot)
       string record=(string)position.position_identifier+"|"+
                     (string)(int)position.side+"|"+
                     DoubleToString(position.volume,8)+"|"+
-                    DoubleToString(position.entry_price,12);
+                    DoubleToString(position.entry_price,12)+"|"+
+                    DoubleToString(position.accrued_swap,8);
       uint item_hash=LTE_AdaptivePlanChecksum(record);
       sum_hash+=item_hash;
       xor_hash^=item_hash;
