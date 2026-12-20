@@ -356,8 +356,9 @@ bool LTE_LadderApplyStage(const LTE_LadderPosition &positions[],
 }
 
 // Решает объем новой позиции указанной стороны так, чтобы результат
-// существующей корзины в заданной цене возврата достиг target_total_result.
-// Расчет использует цену открытия новой позиции = current_price.
+// существующей корзины вместе с новым переворотом в заданной цене
+// достиг target_total_result. Цена открытия и закрытия переворота
+// рассчитывается по той же midpoint/spread-модели, что и виртуальная корзина.
 bool LTE_LadderSolveFlipVolume(const LTE_LadderPosition &positions[],
                                const int count,
                                const LTE_LadderState &state,
@@ -375,14 +376,17 @@ bool LTE_LadderSolveFlipVolume(const LTE_LadderPosition &positions[],
    if(!LTE_LadderEvaluate(positions,count,state,target_price,metrics))
       return false;
 
-   double move_points=(target_price-state.current_price)/state.point_size;
+   LTE_LadderPosition flip_position;
+   ZeroMemory(flip_position);
+   flip_position.side=flip_side;
+   flip_position.volume=1.0;
+   flip_position.entry_price=
+      state.current_price+(flip_side==POSITION_TYPE_BUY ?
+                           state.spread_price*0.5 : -state.spread_price*0.5);
+
    double unit_result=0.0;
-   if(flip_side==POSITION_TYPE_BUY)
-      unit_result=(move_points>=0.0 ? move_points*state.buy_money_per_point_profit :
-                                      move_points*state.buy_money_per_point_loss);
-   else
-      unit_result=(move_points<=0.0 ? -move_points*state.sell_money_per_point_profit :
-                                      -move_points*state.sell_money_per_point_loss);
+   if(!LTE_LadderTryPositionResultAtPrice(flip_position,target_price,state,unit_result))
+      return false;
 
    double required=target_total_result-state.realized_net-metrics.floating_net;
    if(MathAbs(unit_result)<1e-12)
