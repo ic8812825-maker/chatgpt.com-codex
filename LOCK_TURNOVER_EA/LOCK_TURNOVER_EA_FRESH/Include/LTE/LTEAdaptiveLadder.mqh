@@ -18,6 +18,7 @@ struct LTE_LadderState
 {
    double realized_net;
    double current_price;
+   double spread_price;
    double point_size;
    double buy_money_per_point_profit;
    double buy_money_per_point_loss;
@@ -66,7 +67,12 @@ double LTE_LadderPositionResultAtPrice(const LTE_LadderPosition &position,
    if(position.volume<=0.0 || state.point_size<=0.0)
       return 0.0;
 
-   double move_points=(price-position.entry_price)/state.point_size;
+   double executable_close_price=price;
+   if(position.side==POSITION_TYPE_BUY)
+      executable_close_price-=state.spread_price*0.5;
+   else if(position.side==POSITION_TYPE_SELL)
+      executable_close_price+=state.spread_price*0.5;
+   double move_points=(executable_close_price-position.entry_price)/state.point_size;
    bool is_profit=false;
    if(position.side==POSITION_TYPE_BUY)
       is_profit=(move_points>=0.0);
@@ -96,6 +102,7 @@ bool LTE_LadderEvaluate(const LTE_LadderPosition &positions[],
       !LTE_LadderFinite(scenario_price) ||
       !LTE_LadderFinite(state.realized_net) ||
       !LTE_LadderFinite(state.current_price) ||
+      !LTE_LadderFinite(state.spread_price) || state.spread_price<0.0 ||
       !LTE_LadderFinite(state.point_size) || state.point_size<=0.0 ||
       !LTE_LadderFinite(state.buy_money_per_point_profit) ||
       !LTE_LadderFinite(state.buy_money_per_point_loss) ||
@@ -272,7 +279,8 @@ bool LTE_LadderApplyStage(const LTE_LadderPosition &positions[],
       next_positions[next_count].position_identifier=0;
       next_positions[next_count].side=flip_side;
       next_positions[next_count].volume=flip_volume;
-      next_positions[next_count].entry_price=state.current_price;
+      next_positions[next_count].entry_price=
+         state.current_price+(flip_side==POSITION_TYPE_BUY ? state.spread_price*0.5 : -state.spread_price*0.5);
       next_count++;
    }
 
