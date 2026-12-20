@@ -27,7 +27,7 @@ struct NPAOperationScenarioResult
    double full_liquidation_slippage_cost;
    double full_liquidation_commission_estimate;
    double terminal_estimated_result;
-   double terminal_estimated_cost;
+   double terminal_commission_estimate;
    double terminal_net_estimated_result;
    int    full_liquidation_position_count;
    double projected_position_result;
@@ -71,7 +71,7 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
    result.full_liquidation_slippage_cost = 0.0;
    result.full_liquidation_commission_estimate = 0.0;
    result.terminal_estimated_result = 0.0;
-   result.terminal_estimated_cost = 0.0;
+   result.terminal_commission_estimate = 0.0;
    result.terminal_net_estimated_result = 0.0;
    result.full_liquidation_position_count = 0;
    result.projected_position_result = 0.0;
@@ -234,13 +234,13 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
       result.closed_estimated_profit + result.closed_estimated_swap +
       result.full_liquidation_estimated_result;
 
-   result.terminal_estimated_cost =
+   result.terminal_commission_estimate =
       result.closed_commission_estimate +
       result.full_liquidation_commission_estimate;
    // Slippage и дополнительный spread уже уменьшили OrderCalcProfit,
    // поэтому здесь они отображаются, но повторно не вычитаются.
    result.terminal_net_estimated_result =
-      result.terminal_estimated_result - result.terminal_estimated_cost;
+      result.terminal_estimated_result - result.terminal_commission_estimate;
    result.projected_position_result = result.terminal_net_estimated_result;
    return true;
 }
