@@ -12,7 +12,7 @@ from math import isclose
 from typing import Callable, List
 
 from .core import BUY, SELL, Basket, Position, exposure_after_closes, exposure_after_open
-from .candidates import Candidate, CloseAction, OpenAction
+from .candidates import Candidate, CloseAction, OpenAction, generate_candidates
 from .engine import ExecutionConfig, apply_candidate
 
 
@@ -130,6 +130,37 @@ def _check_candidate_execution_is_isolated() -> None:
     assert not _close(result.basket.exposure, basket.exposure)
 
 
+
+def _check_multi_open_bundle_generation_and_execution() -> None:
+    basket = _sample_basket()
+    bundle = (
+        OpenAction(SELL, 0.2, 3),
+        OpenAction(BUY, 0.1, 4),
+    )
+    candidates = generate_candidates(
+        basket,
+        max_positions_to_close=1,
+        close_fractions=(1.0,),
+        open_bundles=(bundle,),
+        max_open_positions=2,
+    )
+    candidate = next(
+        item for item in candidates
+        if len(item.closes) == 1 and len(item.opens) == 2
+    )
+    result = apply_candidate(
+        basket,
+        candidate,
+        bid=100.0,
+        ask=100.0,
+        config=ExecutionConfig(),
+    )
+    assert len(result.basket.positions) == len(basket.positions) + 1
+    assert _close(result.opened_volume, 0.3)
+    assert len(candidate.opens) == 2
+    assert len(candidate.closes) == 1
+
+
 def run_invariant_checks() -> List[CheckResult]:
     checks: List[tuple[str, Callable[[], None]]] = [
         ("exposure_equals_signed_volume_sum", _check_exposure_identity),
@@ -138,7 +169,7 @@ def run_invariant_checks() -> List[CheckResult]:
         ("close_conserves_gross_equity_without_costs", _check_close_conserves_equity_without_costs),
         ("open_changes_exposure_exactly", _check_open_exposure_delta),
         ("execution_costs_are_counted_once", _check_execution_costs_counted_once),
-        ("candidate_execution_does_not_mutate_source", _check_candidate_execution_is_isolated),
+        ("candidate_execution_does_not_mutate_source", _check_candidate_execution_is_isolated),\n        ("multi_open_bundle_generation_and_execution", _check_multi_open_bundle_generation_and_execution),
     ]
     results: List[CheckResult] = []
     for name, check in checks:
