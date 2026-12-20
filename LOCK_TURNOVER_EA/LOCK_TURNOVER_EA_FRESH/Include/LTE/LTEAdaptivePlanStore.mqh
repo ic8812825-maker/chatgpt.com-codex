@@ -67,6 +67,7 @@ bool LTE_SaveAdaptivePlan(const LTE_CycleIdentity &identity,
                           const int level_count,
                           const double estimated_close_cost_per_lot,
                           const double volume_step,
+                          const double spread_price,
                           const string snapshot_fingerprint,
                           const double &stage_triggers[],
                           const double &scenario_prices[],
@@ -112,11 +113,12 @@ bool LTE_SaveAdaptivePlan(const LTE_CycleIdentity &identity,
 
    string plan_id=(string)TimeLocal()+"_"+(string)GetTickCount();
    string payload="";
-   payload+="PLAN\t2\t"+LTE_OperationJournalIdentityToken(identity)+"\t"+
+   payload+="PLAN\t3\t"+LTE_OperationJournalIdentityToken(identity)+"\t"+
             symbol+"\t"+plan_id+"\t"+(string)TimeCurrent()+"\t"+
             DoubleToString(lower_price,12)+"\t"+DoubleToString(upper_price,12)+"\t"+
             (string)level_count+"\t"+DoubleToString(estimated_close_cost_per_lot,8)+"\t"+
-            DoubleToString(volume_step,8)+"\t"+snapshot_fingerprint+"\r\n";
+            DoubleToString(volume_step,8)+"\t"+snapshot_fingerprint+"\t"+
+            DoubleToString(spread_price,12)+"\r\n";
 
    for(int stage=0;stage<stage_count;stage++)
    {
@@ -193,6 +195,7 @@ bool LTE_LoadLatestAdaptivePlan(const LTE_CycleIdentity &identity,
                                 const int expected_level_count,
                                 const double expected_close_cost_per_lot,
                                 const double expected_volume_step,
+                                const double expected_spread_price,
                                 const string expected_snapshot_fingerprint,
                                 string &loaded_plan_id,
                                 datetime &loaded_time,
@@ -283,7 +286,7 @@ bool LTE_LoadLatestAdaptivePlan(const LTE_CycleIdentity &identity,
          candidate_id="";
          candidate_stages=0;
          candidate_header_ok=false;
-         if(field_count==12 && fields[1]=="2" &&
+         if(field_count==13 && fields[1]=="3" &&
             fields[2]==expected_token && fields[3]==symbol)
          {
             double lower=StringToDouble(fields[6]);
@@ -292,13 +295,15 @@ bool LTE_LoadLatestAdaptivePlan(const LTE_CycleIdentity &identity,
             double close_cost=StringToDouble(fields[9]);
             double volume_step=StringToDouble(fields[10]);
             string snapshot_fingerprint=fields[11];
+            double spread_price=StringToDouble(fields[12]);
             bool same_parameters=
                MathAbs(lower-expected_lower_price)<=1e-10 &&
                MathAbs(upper-expected_upper_price)<=1e-10 &&
                levels==expected_level_count &&
                MathAbs(close_cost-expected_close_cost_per_lot)<=1e-8 &&
                MathAbs(volume_step-expected_volume_step)<=1e-8 &&
-               snapshot_fingerprint==expected_snapshot_fingerprint;
+               snapshot_fingerprint==expected_snapshot_fingerprint &&
+               MathAbs(spread_price-expected_spread_price)<=1e-10;
             if(same_parameters)
             {
                candidate_id=fields[4];
@@ -343,7 +348,7 @@ bool LTE_LoadLatestAdaptivePlan(const LTE_CycleIdentity &identity,
                string header_line=lines[i-candidate_stages-1];
                StringReplace(header_line,"\r","");
                int header_count=StringSplit(header_line,9,header_fields);
-               if(header_count==12)
+               if(header_count==13)
                   record_time=(datetime)StringToInteger(header_fields[5]);
                if(record_time>=best_time)
                {
