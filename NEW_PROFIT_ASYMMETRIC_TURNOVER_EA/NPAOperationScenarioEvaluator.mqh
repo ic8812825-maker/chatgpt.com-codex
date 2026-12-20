@@ -2,6 +2,7 @@
 #define NPA_OPERATION_SCENARIO_EVALUATOR_MQH
 
 #include "NPAOperationPlanner.mqh"
+#include "NPAExecutionCostModel.mqh"
 
 struct NPAOperationScenarioResult
 {
@@ -11,15 +12,23 @@ struct NPAOperationScenarioResult
    long   snapshot_time_msc;
    double scenario_bid;
    double scenario_ask;
+   double liquidation_bid;
+   double liquidation_ask;
    double closed_estimated_profit;
    double closed_estimated_swap;
+   double closed_slippage_cost;
+   double closed_commission_estimate;
    double remaining_projected_profit;
    double remaining_swap_estimate;
    double full_liquidation_estimated_profit;
    double full_liquidation_estimated_swap;
    double full_liquidation_estimated_result;
-   // Итог: закрываемая часть по базовой котировке + ликвидация остатка по сценарию.
+   double full_liquidation_spread_cost;
+   double full_liquidation_slippage_cost;
+   double full_liquidation_commission_estimate;
    double terminal_estimated_result;
+   double terminal_estimated_cost;
+   double terminal_net_estimated_result;
    int    full_liquidation_position_count;
    double projected_position_result;
    double remaining_buy_volume;
@@ -29,10 +38,8 @@ struct NPAOperationScenarioResult
    int    remaining_position_count;
 };
 
-// Закрываемая часть оценивается по исполнимой стороне базового снимка:
-// BUY закрывается по Bid, SELL закрывается по Ask.
-// Оставшаяся часть переоценивается по будущим сценарным Bid/Ask.
-bool NPAEvaluateOperationAtPriceShiftFromQuote(
+// Расчёт с явными допущениями расходов. Торговые операции не выполняются.
+bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
    const string symbol,
    const NPAPositionRecord &positions[],
    const NPAOperationCandidate &candidate,
@@ -40,6 +47,7 @@ bool NPAEvaluateOperationAtPriceShiftFromQuote(
    const double base_ask,
    const long snapshot_time_msc,
    const double price_shift,
+   const NPAExecutionCostAssumptions &costs,
    NPAOperationScenarioResult &result)
 {
    result.price_shift = price_shift;
@@ -48,14 +56,23 @@ bool NPAEvaluateOperationAtPriceShiftFromQuote(
    result.snapshot_time_msc = snapshot_time_msc;
    result.scenario_bid = 0.0;
    result.scenario_ask = 0.0;
+   result.liquidation_bid = 0.0;
+   result.liquidation_ask = 0.0;
    result.closed_estimated_profit = 0.0;
    result.closed_estimated_swap = 0.0;
+   result.closed_slippage_cost = 0.0;
+   result.closed_commission_estimate = 0.0;
    result.remaining_projected_profit = 0.0;
    result.remaining_swap_estimate = 0.0;
    result.full_liquidation_estimated_profit = 0.0;
    result.full_liquidation_estimated_swap = 0.0;
    result.full_liquidation_estimated_result = 0.0;
+   result.full_liquidation_spread_cost = 0.0;
+   result.full_liquidation_slippage_cost = 0.0;
+   result.full_liquidation_commission_estimate = 0.0;
    result.terminal_estimated_result = 0.0;
+   result.terminal_estimated_cost = 0.0;
+   result.terminal_net_estimated_result = 0.0;
    result.full_liquidation_position_count = 0;
    result.projected_position_result = 0.0;
    result.remaining_buy_volume = 0.0;
@@ -64,7 +81,8 @@ bool NPAEvaluateOperationAtPriceShiftFromQuote(
    result.remaining_gross_volume = 0.0;
    result.remaining_position_count = 0;
 
-   if(base_bid <= 0.0 || base_ask <= 0.0 || base_ask < base_bid)
+   if(base_bid <= 0.0 || base_ask <= 0.0 || base_ask < base_bid ||
+      _Point <= 0.0 || !NPAValidateExecutionCostAssumptions(costs))
       return false;
 
    const double future_bid = base_bid + price_shift;
@@ -74,6 +92,19 @@ bool NPAEvaluateOperationAtPriceShiftFromQuote(
 
    result.scenario_bid = future_bid;
    result.scenario_ask = future_ask;
+
+   // Расширение задано как увеличение полной ширины спреда.
+   // Половина добавляется к Ask и половина вычитается из Bid.
+   const double half_extra_spread =
+      costs.additional_liquidation_spread_points * _Point * 0.5;
+   const double slippage_price = costs.adverse_slippage_points * _Point;
+   const double liquidation_bid = future_bid - half_extra_spread;
+   const double liquidation_ask = future_ask + half_extra_spread;
+   if(liquidation_bid <= 0.0 || liquidation_ask < liquidation_bid)
+      return false;
+
+   result.liquidation_bid = liquidation_bid;
+   result.liquidation_ask = liquidation_ask;
 
    bool target_found = (candidate.kind == NPA_OPERATION_NO_ACTION);
    for(int i = 0; i < ArraySize(positions); ++i)
@@ -94,20 +125,32 @@ bool NPAEvaluateOperationAtPriceShiftFromQuote(
             (positions[i].volume - close_volume) / positions[i].volume;
 
          ENUM_ORDER_TYPE close_order_type = ORDER_TYPE_BUY;
-         double executable_close_price = base_bid;
+         double base_close_price = base_bid;
+         double adverse_close_price = base_bid - slippage_price;
          if(positions[i].side == POSITION_TYPE_SELL)
          {
             close_order_type = ORDER_TYPE_SELL;
-            executable_close_price = base_ask;
+            base_close_price = base_ask;
+            adverse_close_price = base_ask + slippage_price;
          }
-
-         double closed_profit = 0.0;
-         if(!OrderCalcProfit(close_order_type, symbol, close_volume,
-                             positions[i].price_open,
-                             executable_close_price, closed_profit))
+         if(adverse_close_price <= 0.0)
             return false;
 
-         result.closed_estimated_profit = closed_profit;
+         double base_close_profit = 0.0;
+         double adverse_close_profit = 0.0;
+         if(!OrderCalcProfit(close_order_type, symbol, close_volume,
+                             positions[i].price_open, base_close_price,
+                             base_close_profit) ||
+            !OrderCalcProfit(close_order_type, symbol, close_volume,
+                             positions[i].price_open, adverse_close_price,
+                             adverse_close_profit))
+            return false;
+
+         result.closed_estimated_profit = adverse_close_profit;
+         result.closed_slippage_cost =
+            base_close_profit - adverse_close_profit;
+         result.closed_commission_estimate =
+            close_volume * costs.close_commission_per_lot;
          result.closed_estimated_swap =
             positions[i].floating_swap * (1.0 - remaining_ratio);
 
@@ -118,12 +161,16 @@ bool NPAEvaluateOperationAtPriceShiftFromQuote(
       if(remaining_volume <= 0.000000001)
          continue;
 
-      ENUM_ORDER_TYPE remaining_order_type = ORDER_TYPE_BUY;
-      double future_close_price = future_bid;
+      ENUM_ORDER_TYPE liquidation_order_type = ORDER_TYPE_BUY;
+      double theoretical_close_price = future_bid;
+      double spread_adjusted_price = liquidation_bid;
+      double final_execution_price = liquidation_bid;
       if(positions[i].side == POSITION_TYPE_SELL)
       {
-         remaining_order_type = ORDER_TYPE_SELL;
-         future_close_price = future_ask;
+         liquidation_order_type = ORDER_TYPE_SELL;
+         theoretical_close_price = future_ask;
+         spread_adjusted_price = liquidation_ask;
+         final_execution_price = liquidation_ask;
          result.remaining_sell_volume += remaining_volume;
       }
       else
@@ -131,18 +178,41 @@ bool NPAEvaluateOperationAtPriceShiftFromQuote(
          result.remaining_buy_volume += remaining_volume;
       }
 
-      double projected_profit = 0.0;
-      if(!OrderCalcProfit(remaining_order_type, symbol, remaining_volume,
-                          positions[i].price_open, future_close_price,
-                          projected_profit))
+      // Три последовательные оценки позволяют отделить расширение спреда
+      // от проскальзывания, не смешивая их в одну непрозрачную поправку.
+      double theoretical_profit = 0.0;
+      double spread_adjusted_profit = 0.0;
+      double final_execution_profit = 0.0;
+      if(!OrderCalcProfit(liquidation_order_type, symbol, remaining_volume,
+                          positions[i].price_open, theoretical_close_price,
+                          theoretical_profit) ||
+         !OrderCalcProfit(liquidation_order_type, symbol, remaining_volume,
+                          positions[i].price_open, spread_adjusted_price,
+                          spread_adjusted_profit))
          return false;
 
-      result.remaining_projected_profit += projected_profit;
+      if(positions[i].side == POSITION_TYPE_BUY)
+         final_execution_price -= slippage_price;
+      else
+         final_execution_price += slippage_price;
+      if(final_execution_price <= 0.0)
+         return false;
+
+      if(!OrderCalcProfit(liquidation_order_type, symbol, remaining_volume,
+                          positions[i].price_open, final_execution_price,
+                          final_execution_profit))
+         return false;
+
+      result.remaining_projected_profit += theoretical_profit;
       result.remaining_swap_estimate += remaining_swap;
-      // Полная ликвидация означает закрытие каждой оставшейся позиции
-      // по сценарной исполнимой стороне: BUY по future Bid, SELL по future Ask.
-      result.full_liquidation_estimated_profit += projected_profit;
+      result.full_liquidation_estimated_profit += final_execution_profit;
       result.full_liquidation_estimated_swap += remaining_swap;
+      result.full_liquidation_spread_cost +=
+         theoretical_profit - spread_adjusted_profit;
+      result.full_liquidation_slippage_cost +=
+         spread_adjusted_profit - final_execution_profit;
+      result.full_liquidation_commission_estimate +=
+         remaining_volume * costs.close_commission_per_lot;
       result.full_liquidation_position_count++;
       result.remaining_position_count++;
    }
@@ -154,14 +224,43 @@ bool NPAEvaluateOperationAtPriceShiftFromQuote(
       result.remaining_buy_volume - result.remaining_sell_volume;
    result.remaining_gross_volume =
       result.remaining_buy_volume + result.remaining_sell_volume;
+
+   // Полный результат ликвидации остатка уже включает adverse slippage
+   // и расширение спреда в его ценовой оценке. Комиссия вычитается отдельно.
    result.full_liquidation_estimated_result =
       result.full_liquidation_estimated_profit +
       result.full_liquidation_estimated_swap;
    result.terminal_estimated_result =
       result.closed_estimated_profit + result.closed_estimated_swap +
       result.full_liquidation_estimated_result;
-   result.projected_position_result = result.terminal_estimated_result;
+
+   result.terminal_estimated_cost =
+      result.closed_commission_estimate +
+      result.full_liquidation_commission_estimate;
+   // Slippage и дополнительный spread уже уменьшили OrderCalcProfit,
+   // поэтому здесь они отображаются, но повторно не вычитаются.
+   result.terminal_net_estimated_result =
+      result.terminal_estimated_result - result.terminal_estimated_cost;
+   result.projected_position_result = result.terminal_net_estimated_result;
    return true;
+}
+
+// Совместимый интерфейс без cost assumptions: все допущения равны нулю.
+bool NPAEvaluateOperationAtPriceShiftFromQuote(
+   const string symbol,
+   const NPAPositionRecord &positions[],
+   const NPAOperationCandidate &candidate,
+   const double base_bid,
+   const double base_ask,
+   const long snapshot_time_msc,
+   const double price_shift,
+   NPAOperationScenarioResult &result)
+{
+   NPAExecutionCostAssumptions no_costs;
+   NPAResetExecutionCostAssumptions(no_costs);
+   return NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
+      symbol, positions, candidate, base_bid, base_ask,
+      snapshot_time_msc, price_shift, no_costs, result);
 }
 
 // Совместимый интерфейс одиночной оценки: один снимок на один вызов.
