@@ -73,7 +73,7 @@ def run_scenario(
         if quote.bid <= 0 or quote.ask < quote.bid:
             raise ValueError(f"invalid quote at step {step}")
 
-        candidate = policy(basket, quote.bid, quote.ask, step)
+        candidate = policy(deepcopy(basket), quote.bid, quote.ask, step)
         if not isinstance(candidate, Candidate):
             raise TypeError("policy must return a Candidate")
 
