@@ -388,11 +388,14 @@ bool LTE_LadderSolveFlipVolume(const LTE_LadderPosition &positions[],
    if(!LTE_LadderTryPositionResultAtPrice(flip_position,target_price,state,unit_result))
       return false;
 
-   double required=target_total_result-state.realized_net-metrics.floating_net;
-   if(MathAbs(unit_result)<1e-12)
+   // Target is net liquidation result: include costs for the existing basket
+   // and the estimated cost of closing one lot of the new flip position.
+   double unit_net_result=unit_result-state.estimated_close_cost_per_lot;
+   double required=target_total_result-metrics.equity_result;
+   if(MathAbs(unit_net_result)<1e-12)
       return (MathAbs(required)<1e-8);
 
-   flip_volume=required/unit_result;
+   flip_volume=required/unit_net_result;
    return LTE_LadderFinite(flip_volume) && flip_volume>=0.0;
 }
 
