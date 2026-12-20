@@ -265,6 +265,8 @@ void LogSnapshot(const string reason)
                                     comparison_rows[row].closed_estimated_swap,
                                     comparison_rows[row].remaining_projected_profit,
                                     comparison_rows[row].remaining_swap_estimate,
+                                    comparison_rows[row].full_liquidation_estimated_profit,
+                                    comparison_rows[row].full_liquidation_estimated_swap,
                                     (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
                                     comparison_rows[row].liquidation_bid,
                                     (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
