@@ -309,6 +309,21 @@ bool LTE_LadderSolveFlipVolume(const LTE_LadderPosition &positions[],
 
 struct LTE_LadderStageScore
 {
+   // Финансовая расшифровка выбранного частичного закрытия.
+   double profitable_close_volume;
+   double losing_close_volume;
+   double total_close_volume;
+   double realized_close_gross;
+   double estimated_close_cost;
+   double realized_close_net;
+
+   // Состав виртуальной корзины сразу после этапа.
+   double next_buy_volume;
+   double next_sell_volume;
+   double next_gross_volume;
+   double next_net_buy_volume;
+
+   // Результаты стресс-сценариев.
    double worst_case_equity;
    double best_case_equity;
    double worst_case_floating;
@@ -382,6 +397,14 @@ bool LTE_LadderScoreStageCandidate(const LTE_LadderPosition &positions[],
    if(!LTE_LadderEvaluateClosePlan(positions,close_volumes,count,state,close_plan))
       return false;
 
+   // Сохраняем финансовую расшифровку даже для корректного, но
+   // недопустимого кандидата: вызывающий код сможет объяснить отказ.
+   score.profitable_close_volume=close_plan.profitable_close_volume;
+   score.losing_close_volume=close_plan.losing_close_volume;
+   score.total_close_volume=close_plan.total_close_volume;
+   score.realized_close_gross=close_plan.realized_gross;
+   score.estimated_close_cost=close_plan.estimated_cost;
+   score.realized_close_net=close_plan.realized_net;
    score.profitable_lots_condition=close_plan.profitable_lots_exceed_losing_lots;
    score.positive_cash_condition=close_plan.positive_realized_net;
    if(!score.profitable_lots_condition || !score.positive_cash_condition)
@@ -394,6 +417,15 @@ bool LTE_LadderScoreStageCandidate(const LTE_LadderPosition &positions[],
                             flip_side,flip_volume,
                             next_positions,next_count,next_state))
       return false;
+
+   LTE_LadderMetrics next_inventory;
+   if(!LTE_LadderEvaluate(next_positions,next_count,next_state,
+                          state.current_price,next_inventory))
+      return false;
+   score.next_buy_volume=next_inventory.buy_volume;
+   score.next_sell_volume=next_inventory.sell_volume;
+   score.next_gross_volume=next_inventory.gross_volume;
+   score.next_net_buy_volume=next_inventory.net_buy_volume;
 
    score.worst_case_equity=DBL_MAX;
    score.best_case_equity=-DBL_MAX;
