@@ -289,7 +289,7 @@ bool LTE_LoadLatestAdaptivePlan(const LTE_CycleIdentity &identity,
             if(stored_checksum==actual_checksum &&
                candidate_stages==expected_level_count-1)
             {
-               datetime record_time=(datetime)StringToInteger(fields[0]=="COMMIT" ? "0" : "0");
+               datetime record_time=0;
                // The archive timestamp is stored in the PLAN header.
                string header_fields[];
                string header_line=lines[i-candidate_stages-1];
