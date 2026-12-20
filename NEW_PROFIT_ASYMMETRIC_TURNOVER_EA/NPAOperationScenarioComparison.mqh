@@ -18,12 +18,19 @@ struct NPAOperationScenarioComparisonRow
    double closed_estimated_profit;
    double closed_estimated_swap;
    double closed_estimated_result;
+   double closed_slippage_cost;
+   double closed_commission_estimate;
    double remaining_projected_profit;
    double remaining_swap_estimate;
    double full_liquidation_estimated_profit;
    double full_liquidation_estimated_swap;
    double full_liquidation_estimated_result;
+   double full_liquidation_spread_cost;
+   double full_liquidation_slippage_cost;
+   double full_liquidation_commission_estimate;
    double terminal_estimated_result;
+   double terminal_estimated_cost;
+   double terminal_net_estimated_result;
    int    full_liquidation_position_count;
    double projected_position_result;
    double remaining_buy_volume;
@@ -39,6 +46,7 @@ bool NPABuildOperationScenarioComparison(
    const NPAPositionRecord &positions[],
    const NPAOperationCandidate &candidates[],
    const double &price_shifts[],
+   const NPAExecutionCostAssumptions &costs,
    NPAOperationScenarioComparisonRow &rows[])
 {
    ArrayResize(rows, 0);
@@ -63,7 +71,7 @@ bool NPABuildOperationScenarioComparison(
       NPAOperationScenarioMatrixRow matrix[];
       const bool matrix_ok = NPABuildOperationScenarioMatrix(
          symbol, positions, candidates[c], price_shifts,
-         tick.bid, tick.ask, (long)tick.time_msc, matrix);
+         tick.bid, tick.ask, (long)tick.time_msc, costs, matrix);
       if(!matrix_ok)
          all_ok = false;
 
@@ -83,12 +91,19 @@ bool NPABuildOperationScenarioComparison(
          rows[out].closed_estimated_profit = matrix[s].closed_estimated_profit;
          rows[out].closed_estimated_swap = matrix[s].closed_estimated_swap;
          rows[out].closed_estimated_result = matrix[s].closed_estimated_result;
+         rows[out].closed_slippage_cost = matrix[s].closed_slippage_cost;
+         rows[out].closed_commission_estimate = matrix[s].closed_commission_estimate;
          rows[out].remaining_projected_profit = matrix[s].remaining_projected_profit;
          rows[out].remaining_swap_estimate = matrix[s].remaining_swap_estimate;
          rows[out].full_liquidation_estimated_profit = matrix[s].full_liquidation_estimated_profit;
          rows[out].full_liquidation_estimated_swap = matrix[s].full_liquidation_estimated_swap;
          rows[out].full_liquidation_estimated_result = matrix[s].full_liquidation_estimated_result;
+         rows[out].full_liquidation_spread_cost = matrix[s].full_liquidation_spread_cost;
+         rows[out].full_liquidation_slippage_cost = matrix[s].full_liquidation_slippage_cost;
+         rows[out].full_liquidation_commission_estimate = matrix[s].full_liquidation_commission_estimate;
          rows[out].terminal_estimated_result = matrix[s].terminal_estimated_result;
+         rows[out].terminal_estimated_cost = matrix[s].terminal_estimated_cost;
+         rows[out].terminal_net_estimated_result = matrix[s].terminal_net_estimated_result;
          rows[out].full_liquidation_position_count = matrix[s].full_liquidation_position_count;
          rows[out].projected_position_result = matrix[s].projected_position_result;
          rows[out].remaining_buy_volume = matrix[s].remaining_buy_volume;
