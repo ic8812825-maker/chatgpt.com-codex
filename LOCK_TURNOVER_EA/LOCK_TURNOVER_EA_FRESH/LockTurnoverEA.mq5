@@ -1060,13 +1060,6 @@ void OnTick()
                ". The EA will retry on a later tick; no trade request is sent.");
          g_adaptive_snapshot_wait_logged=true;
       }
-      else if(!g_adaptive_snapshot_wait_logged)
-      {
-         Print("LTE ADAPTIVE PLAN WAITING: verified cycle snapshot is not ready yet: ",
-               adaptive_snapshot_error,
-               ". The EA will retry on a later tick; no trade request is sent.");
-         g_adaptive_snapshot_wait_logged=true;
-      }
    }
 
    // When both user switches are deliberately enabled, prepare and validate
