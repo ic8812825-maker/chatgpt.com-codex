@@ -6,7 +6,8 @@ The caller supplies execution quotes/cost assumptions when applying a proposal.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from itertools import combinations
+from itertools import combinations, combinations_with_replacement
+from math import isclose, isfinite
 from typing import Iterable, List, Sequence, Tuple
 
 from .core import BUY, SELL, Basket, exposure_after_closes
@@ -191,3 +192,87 @@ def generate_candidates(
             walk(0, ())
 
     return candidates
+
+
+
+def generate_open_bundles(
+    *,
+    allowed_directions: Sequence[int] = (BUY, SELL),
+    volume_values: Sequence[float],
+    generations: Sequence[int] = (1,),
+    max_legs: int = 2,
+    lot_step: float = 0.01,
+    max_total_volume: float | None = None,
+    max_abs_net_exposure: float | None = None,
+    max_bundle_count: int = 10000,
+) -> Tuple[Tuple[OpenAction, ...], ...]:
+    """Generate deterministic multi-leg opening templates from a discrete grid.
+
+    Each leg is selected from the Cartesian product of direction, volume and
+    generation. Combinations are generated with replacement, so two separate
+    positions may share identical attributes while retaining distinct IDs at
+    execution. The returned bundles are templates only: no profitability,
+    margin sufficiency or broker acceptance is implied.
+
+    Volume values must already lie on lot_step. Hard caps bound enumeration
+    and filter total gross volume and the absolute net signed volume.
+    """
+    if max_legs < 1:
+        raise ValueError("max_legs must be at least one")
+    if lot_step <= 0 or not isfinite(lot_step):
+        raise ValueError("lot_step must be finite and positive")
+    if max_bundle_count < 1:
+        raise ValueError("max_bundle_count must be at least one")
+    if max_total_volume is not None and (
+        max_total_volume <= 0 or not isfinite(max_total_volume)
+    ):
+        raise ValueError("max_total_volume must be finite and positive")
+    if max_abs_net_exposure is not None and (
+        max_abs_net_exposure < 0 or not isfinite(max_abs_net_exposure)
+    ):
+        raise ValueError("max_abs_net_exposure must be finite and non-negative")
+
+    directions = tuple(sorted(set(allowed_directions)))
+    if not directions or any(d not in (BUY, SELL) for d in directions):
+        raise ValueError("allowed_directions must contain BUY and/or SELL")
+    volume_grid = _unique(volume_values)
+    if not volume_grid:
+        raise ValueError("volume_values must contain positive finite values")
+    for volume in volume_grid:
+        if not isfinite(volume):
+            raise ValueError("volume_values must be finite")
+        units = volume / lot_step
+        if not isclose(units, round(units), rel_tol=1e-9, abs_tol=1e-9):
+            raise ValueError(f"volume {volume} is not aligned to lot_step {lot_step}")
+
+    generation_grid = tuple(sorted(set(generations)))
+    if not generation_grid or any(
+        not isinstance(g, int) or g < 0 for g in generation_grid
+    ):
+        raise ValueError("generations must contain non-negative integers")
+
+    legs = tuple(
+        OpenAction(direction, volume, generation)
+        for direction in directions
+        for volume in volume_grid
+        for generation in generation_grid
+    )
+    bundles: List[Tuple[OpenAction, ...]] = []
+    for leg_count in range(1, max_legs + 1):
+        for bundle in combinations_with_replacement(legs, leg_count):
+            total_volume = sum(leg.volume for leg in bundle)
+            net_exposure = sum(leg.direction * leg.volume for leg in bundle)
+            if max_total_volume is not None and total_volume > max_total_volume + 1e-10:
+                continue
+            if (
+                max_abs_net_exposure is not None
+                and abs(net_exposure) > max_abs_net_exposure + 1e-10
+            ):
+                continue
+            if len(bundles) >= max_bundle_count:
+                raise ValueError(
+                    "generated bundle count exceeds max_bundle_count; "
+                    "tighten the grid or constraints"
+                )
+            bundles.append(tuple(bundle))
+    return tuple(bundles)
