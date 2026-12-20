@@ -4,6 +4,7 @@
 
 #include "NPAFinancialLedger.mqh"
 #include "NPAPositionBook.mqh"
+#include "NPAGenerationManager.mqh"
 
 input ulong InpMagicNumber = 26012201;
 input bool  InpEnableTrading = false; // Резервный флаг. Торговая логика ещё не реализована.
@@ -27,6 +28,7 @@ struct BasketSnapshot
 ENUM_ACCOUNT_MARGIN_MODE g_account_mode;
 bool g_is_hedging = false;
 datetime g_last_log_bar = 0;
+NPAGenerationManager g_generation_manager;
 
 //+------------------------------------------------------------------+
 //| Human-readable account margin mode                               |
@@ -147,6 +149,12 @@ void LogSnapshot(const string reason)
 
       if(book_ok)
       {
+         for(int i = 0; i < ArraySize(position_book); ++i)
+         {
+            position_book[i].generation_id =
+               NPAResolveGeneration(g_generation_manager,
+                                    position_book[i].position_id);
+         }
          PrintFormat("[%s] POSITION BOOK | positions=%d "
                      "BUY=%d/%.2f SELL=%d/%.2f net_volume=%.2f "
                      "realized_net=%.2f floating_profit=%.2f "
@@ -211,6 +219,17 @@ int OnInit()
       Print("ОШИБКА: для этой версии требуется счёт Hedging. Инициализация остановлена.");
       return INIT_FAILED;
    }
+
+   if(!NPALoadGenerationManager(g_generation_manager,
+                                _Symbol, InpMagicNumber))
+   {
+      Print("ОШИБКА: не удалось загрузить/создать постоянный реестр поколений.");
+      return INIT_FAILED;
+   }
+
+   PrintFormat("Реестр поколений загружен: %d связей, следующий ID=%I64d",
+               ArraySize(g_generation_manager.links),
+               g_generation_manager.next_generation_id);
 
    if(InpEnableTrading)
    {
