@@ -12,7 +12,7 @@ from math import isclose
 from typing import Callable, List
 
 from .core import BUY, SELL, Basket, Position, exposure_after_closes, exposure_after_open
-from .candidates import Candidate, CloseAction, OpenAction, generate_candidates
+from .candidates import (Candidate, CloseAction, OpenAction, generate_candidates, generate_open_bundles)
 from .engine import ExecutionConfig, apply_candidate
 
 
@@ -161,6 +161,31 @@ def _check_multi_open_bundle_generation_and_execution() -> None:
     assert len(candidate.closes) == 1
 
 
+
+def _check_open_bundle_grid_constraints() -> None:
+    bundles = generate_open_bundles(
+        allowed_directions=(BUY, SELL),
+        volume_values=(0.1, 0.2),
+        generations=(3,),
+        max_legs=2,
+        lot_step=0.1,
+        max_total_volume=0.3,
+        max_abs_net_exposure=0.2,
+        max_bundle_count=100,
+    )
+    assert bundles
+    keys = [
+        tuple((leg.direction, leg.volume, leg.generation) for leg in bundle)
+        for bundle in bundles
+    ]
+    assert len(keys) == len(set(keys)), "duplicate bundles generated"
+    for bundle in bundles:
+        assert 1 <= len(bundle) <= 2
+        assert sum(leg.volume for leg in bundle) <= 0.3 + 1e-10
+        assert abs(sum(leg.direction * leg.volume for leg in bundle)) <= 0.2 + 1e-10
+        assert all(_close(leg.volume / 0.1, round(leg.volume / 0.1)) for leg in bundle)
+
+
 def run_invariant_checks() -> List[CheckResult]:
     checks: List[tuple[str, Callable[[], None]]] = [
         ("exposure_equals_signed_volume_sum", _check_exposure_identity),
@@ -170,6 +195,7 @@ def run_invariant_checks() -> List[CheckResult]:
         ("open_changes_exposure_exactly", _check_open_exposure_delta),
         ("execution_costs_are_counted_once", _check_execution_costs_counted_once),
         ("candidate_execution_does_not_mutate_source", _check_candidate_execution_is_isolated),\n        ("multi_open_bundle_generation_and_execution", _check_multi_open_bundle_generation_and_execution),
+        ("open_bundle_grid_respects_constraints", _check_open_bundle_grid_constraints),
     ]
     results: List[CheckResult] = []
     for name, check in checks:
