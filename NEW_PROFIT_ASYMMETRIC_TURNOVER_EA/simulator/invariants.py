@@ -2,9 +2,8 @@
 
 These checks validate accounting identities and state-transition properties.
 They do not select a trading strategy and do not imply profitability.
-Run with: python -m NEW_PROFIT_ASYMMETRIC_TURNOVER_EA.simulator.invariants
-or from this directory: python invariants.py (package import fallback is not
-provided; use the module invocation from the repository root).
+Run from the repository root:
+python -m NEW_PROFIT_ASYMMETRIC_TURNOVER_EA.simulator.invariants
 """
 from __future__ import annotations
 
