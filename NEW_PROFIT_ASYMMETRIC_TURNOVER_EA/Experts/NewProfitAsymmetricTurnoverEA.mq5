@@ -10,6 +10,7 @@
 #include "Include\NPA\NPAOperationScenarioEvaluator.mqh"
 #include "Include\NPA\NPAOperationScenarioMatrix.mqh"
 #include "Include\NPA\NPAOperationScenarioComparison.mqh"
+#include "Include\NPA\NPABrokerSwapInfo.mqh"
 
 input ulong InpMagicNumber = 26012201;
 input bool  InpEnableTrading = false; // Резервный флаг. Торговая логика ещё не реализована.
@@ -458,6 +459,7 @@ int OnInit()
 
    Print("NEW PROFIT ASYMMETRIC TURNOVER EA: наблюдательный каркас запускается.");
    PrintFormat("Режим счёта: %s", AccountModeToString(g_account_mode));
+   NPALogBrokerSwapInfo(_Symbol);
 
    if(!g_is_hedging)
    {
