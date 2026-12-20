@@ -29,7 +29,7 @@ struct NPAOperationScenarioComparisonRow
    double full_liquidation_slippage_cost;
    double full_liquidation_commission_estimate;
    double terminal_estimated_result;
-   double terminal_estimated_cost;
+   double terminal_commission_estimate;
    double terminal_net_estimated_result;
    int    full_liquidation_position_count;
    double projected_position_result;
@@ -102,7 +102,7 @@ bool NPABuildOperationScenarioComparison(
          rows[out].full_liquidation_slippage_cost = matrix[s].full_liquidation_slippage_cost;
          rows[out].full_liquidation_commission_estimate = matrix[s].full_liquidation_commission_estimate;
          rows[out].terminal_estimated_result = matrix[s].terminal_estimated_result;
-         rows[out].terminal_estimated_cost = matrix[s].terminal_estimated_cost;
+         rows[out].terminal_commission_estimate = matrix[s].terminal_commission_estimate;
          rows[out].terminal_net_estimated_result = matrix[s].terminal_net_estimated_result;
          rows[out].full_liquidation_position_count = matrix[s].full_liquidation_position_count;
          rows[out].projected_position_result = matrix[s].projected_position_result;
