@@ -273,7 +273,7 @@ void LogSnapshot(const string reason)
                      PrintFormat("[%s] OPERATION CANDIDATE %s ticket=%I64u "
                                  "close=%.8f remaining_positions=%d "
                                  "BUY=%.8f SELL=%.8f net=%.8f gross=%.8f "
-                                 "closed_est_profit=%.2f closed_est_swap=%.2f "
+                                 "planner_preliminary_float_profit=%.2f planner_preliminary_swap=%.2f "
                                  "remaining_float=%.2f remaining_swap=%.2f",
                                  reason,
                                  NPAOperationKindToString(operation_candidates[op].kind),
