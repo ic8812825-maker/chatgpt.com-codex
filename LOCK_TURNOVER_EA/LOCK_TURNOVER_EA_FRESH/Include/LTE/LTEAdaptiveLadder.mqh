@@ -263,13 +263,38 @@ bool LTE_LadderApplyStageWithPlan(const LTE_LadderPosition &positions[],
    next_state=state;
    if(count<=0 || ArraySize(positions)<count || ArraySize(close_volumes)<count ||
       !LTE_LadderFinite(flip_volume) || flip_volume<0.0 ||
-      (flip_volume>0.0 && flip_side!=POSITION_TYPE_BUY && flip_side!=POSITION_TYPE_SELL))
+      (flip_volume>0.0 && flip_side!=POSITION_TYPE_BUY && flip_side!=POSITION_TYPE_SELL) ||
+      !plan.valid ||
+      !LTE_LadderFinite(plan.total_close_volume) ||
+      !LTE_LadderFinite(plan.profitable_close_volume) ||
+      !LTE_LadderFinite(plan.losing_close_volume) ||
+      !LTE_LadderFinite(plan.realized_gross) ||
+      !LTE_LadderFinite(plan.estimated_cost) ||
+      !LTE_LadderFinite(plan.realized_net) ||
+      plan.total_close_volume<0.0 ||
+      plan.profitable_close_volume<0.0 ||
+      plan.losing_close_volume<0.0 ||
+      plan.estimated_cost<0.0 ||
+      MathAbs(plan.realized_net-(plan.realized_gross-plan.estimated_cost))>1e-7)
+      return false;
+
+   double validated_close_volume=0.0;
+   for(int i=0;i<count;i++)
+   {
+      if(!LTE_LadderFinite(positions[i].volume) ||
+         !LTE_LadderFinite(positions[i].accrued_swap) ||
+         positions[i].volume<=0.0 ||
+         !LTE_LadderFinite(close_volumes[i]) ||
+         close_volumes[i]<0.0 ||
+         close_volumes[i]>positions[i].volume+1e-8)
+         return false;
+      validated_close_volume+=close_volumes[i];
+   }
+   if(!LTE_LadderFinite(validated_close_volume) ||
+      MathAbs(validated_close_volume-plan.total_close_volume)>1e-7)
       return false;
 
    if(ArrayResize(next_positions,count+(flip_volume>0.0 ? 1 : 0))!=count+(flip_volume>0.0 ? 1 : 0))
-      return false;
-
-   if(!plan.valid)
       return false;
 
    for(int i=0;i<count;i++)
