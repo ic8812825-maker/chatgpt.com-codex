@@ -14,12 +14,19 @@ struct NPAOperationScenarioMatrixRow
    double closed_estimated_profit;
    double closed_estimated_swap;
    double closed_estimated_result;
+   double closed_slippage_cost;
+   double closed_commission_estimate;
    double remaining_projected_profit;
    double remaining_swap_estimate;
    double full_liquidation_estimated_profit;
    double full_liquidation_estimated_swap;
    double full_liquidation_estimated_result;
+   double full_liquidation_spread_cost;
+   double full_liquidation_slippage_cost;
+   double full_liquidation_commission_estimate;
    double terminal_estimated_result;
+   double terminal_estimated_cost;
+   double terminal_net_estimated_result;
    int    full_liquidation_position_count;
    double projected_position_result;
    double remaining_buy_volume;
@@ -57,12 +64,19 @@ bool NPABuildOperationScenarioMatrix(
       rows[i].closed_estimated_profit = 0.0;
       rows[i].closed_estimated_swap = 0.0;
       rows[i].closed_estimated_result = 0.0;
+      rows[i].closed_slippage_cost = 0.0;
+      rows[i].closed_commission_estimate = 0.0;
       rows[i].remaining_projected_profit = 0.0;
       rows[i].remaining_swap_estimate = 0.0;
       rows[i].full_liquidation_estimated_profit = 0.0;
       rows[i].full_liquidation_estimated_swap = 0.0;
       rows[i].full_liquidation_estimated_result = 0.0;
+      rows[i].full_liquidation_spread_cost = 0.0;
+      rows[i].full_liquidation_slippage_cost = 0.0;
+      rows[i].full_liquidation_commission_estimate = 0.0;
       rows[i].terminal_estimated_result = 0.0;
+      rows[i].terminal_estimated_cost = 0.0;
+      rows[i].terminal_net_estimated_result = 0.0;
       rows[i].full_liquidation_position_count = 0;
       rows[i].projected_position_result = 0.0;
       rows[i].remaining_buy_volume = 0.0;
@@ -75,7 +89,7 @@ bool NPABuildOperationScenarioMatrix(
       NPAOperationScenarioResult value;
       if(!NPAEvaluateOperationAtPriceShiftFromQuote(
             symbol, positions, candidate, base_bid, base_ask,
-            snapshot_time_msc, price_shifts[i], value))
+            snapshot_time_msc, price_shifts[i], costs, value))
       {
          all_ok = false;
          continue;
@@ -87,12 +101,19 @@ bool NPABuildOperationScenarioMatrix(
       rows[i].closed_estimated_swap = value.closed_estimated_swap;
       rows[i].closed_estimated_result =
          value.closed_estimated_profit + value.closed_estimated_swap;
+      rows[i].closed_slippage_cost = value.closed_slippage_cost;
+      rows[i].closed_commission_estimate = value.closed_commission_estimate;
       rows[i].remaining_projected_profit = value.remaining_projected_profit;
       rows[i].remaining_swap_estimate = value.remaining_swap_estimate;
       rows[i].full_liquidation_estimated_profit = value.full_liquidation_estimated_profit;
       rows[i].full_liquidation_estimated_swap = value.full_liquidation_estimated_swap;
       rows[i].full_liquidation_estimated_result = value.full_liquidation_estimated_result;
+      rows[i].full_liquidation_spread_cost = value.full_liquidation_spread_cost;
+      rows[i].full_liquidation_slippage_cost = value.full_liquidation_slippage_cost;
+      rows[i].full_liquidation_commission_estimate = value.full_liquidation_commission_estimate;
       rows[i].terminal_estimated_result = value.terminal_estimated_result;
+      rows[i].terminal_estimated_cost = value.terminal_estimated_cost;
+      rows[i].terminal_net_estimated_result = value.terminal_net_estimated_result;
       rows[i].full_liquidation_position_count = value.full_liquidation_position_count;
       rows[i].projected_position_result = value.projected_position_result;
       rows[i].remaining_buy_volume = value.remaining_buy_volume;
