@@ -108,7 +108,8 @@ bool LTE_LadderEvaluate(const LTE_LadderPosition &positions[],
    ZeroMemory(metrics);
    if(count<=0 || ArraySize(positions)<count ||
       !LTE_LadderFinite(scenario_price) ||
-      state.symbol==\"\" ||\n      !LTE_LadderFinite(state.realized_net) ||
+      state.symbol=="" ||
+      !LTE_LadderFinite(state.realized_net) ||
       !LTE_LadderFinite(state.current_price) ||
       !LTE_LadderFinite(state.spread_price) || state.spread_price<0.0 ||
       !LTE_LadderFinite(state.point_size) || state.point_size<=0.0 ||
@@ -145,7 +146,9 @@ bool LTE_LadderEvaluate(const LTE_LadderPosition &positions[],
             return false;
       }
 
-      double result=0.0;\n      if(!LTE_LadderTryPositionResultAtPrice(positions[i],scenario_price,state,result))\n         return false;
+      double result=0.0;
+      if(!LTE_LadderTryPositionResultAtPrice(positions[i],scenario_price,state,result))
+         return false;
       metrics.floating_net+=result;
       metrics.gross_volume+=positions[i].volume;
       if(positions[i].side==POSITION_TYPE_BUY)
@@ -216,7 +219,9 @@ bool LTE_LadderEvaluateClosePlan(const LTE_LadderPosition &positions[],
       // Расходы начисляются на весь закрываемый объём, включая позицию
       // с нулевым P/L: безубыточное закрытие не является бесплатным.
       plan.total_close_volume+=close_volume;
-      double full_result=0.0;\n      if(!LTE_LadderTryPositionResultAtPrice(positions[i],state.current_price,state,full_result))\n         return false;
+      double full_result=0.0;
+      if(!LTE_LadderTryPositionResultAtPrice(positions[i],state.current_price,state,full_result))
+         return false;
       double per_lot_result=full_result/positions[i].volume;
       double closed_result=per_lot_result*close_volume;
       if(closed_result>0.0)
