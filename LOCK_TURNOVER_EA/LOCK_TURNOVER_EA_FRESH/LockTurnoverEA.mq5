@@ -30,6 +30,7 @@ input double ReentryImpulsePoints = 300.0;
 input double ReentryRetracementPoints = 150.0;
 input double ReentryConfirmationPoints = 100.0;
 input bool   EnableRangeTrading  = false;
+input double EstimatedCloseCostPerLot = 0.0; // Account-currency estimate; 0 means costs are not modelled.
 
 enum ENUM_LTE_STATE
 {
@@ -514,6 +515,44 @@ int OnInit()
                "; realized net from registered deal records=",
                DoubleToString(cycle_snapshot.realized_net, 2),
                ". Read-only snapshot; adaptive selection and trading are not started.");
+
+         LTE_LadderState broker_ladder_state;
+         string broker_state_error = "";
+         if(!LTE_BuildBrokerLadderState(_Symbol, cycle_snapshot,
+                                        EstimatedCloseCostPerLot,
+                                        broker_ladder_state,
+                                        broker_state_error))
+         {
+            Print("LTE ADAPTIVE STATE BLOCKED: ", broker_state_error);
+         }
+         else
+         {
+            LTE_LadderMetrics current_metrics;
+            if(!LTE_LadderEvaluate(cycle_snapshot.positions,
+                                   cycle_snapshot.position_count,
+                                   broker_ladder_state,
+                                   broker_ladder_state.current_price,
+                                   current_metrics))
+            {
+               Print("LTE ADAPTIVE STATE BLOCKED: current basket evaluation failed.");
+            }
+            else
+            {
+               Print("LTE CURRENT BASKET VALUATION: realized net=",
+                     DoubleToString(broker_ladder_state.realized_net, 2),
+                     "; model floating=", DoubleToString(current_metrics.floating_net, 2),
+                     "; model cycle result=", DoubleToString(current_metrics.equity_result, 2),
+                     "; BUY volume=", DoubleToString(current_metrics.buy_volume, 2),
+                     "; SELL volume=", DoubleToString(current_metrics.sell_volume, 2),
+                     "; net BUY volume=", DoubleToString(current_metrics.net_buy_volume, 2),
+                     "; account currency per point/lot BUY profit-loss=",
+                     DoubleToString(broker_ladder_state.buy_money_per_point_profit, 6), "/",
+                     DoubleToString(broker_ladder_state.buy_money_per_point_loss, 6),
+                     "; estimated close cost/lot=",
+                     DoubleToString(EstimatedCloseCostPerLot, 2),
+                     ". Price uses bid/ask midpoint; spread and unmodelled costs remain a limitation.");
+            }
+         }
       }
    }
 
