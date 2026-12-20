@@ -68,6 +68,7 @@ LTE_CycleIdentity g_cycle_identity;
 bool g_cycle_identity_ready = false;
 bool g_initial_lock_preflight_done = false;
 bool g_adaptive_plan_attempted = false;
+bool g_adaptive_snapshot_wait_logged = false;
 LTE_InitialLockPlan g_initial_lock_plan;
 
 // Validate only static configuration here. Broker-specific volume-step,
@@ -303,15 +304,9 @@ bool LTE_LogGeometryBaseline()
 
 // Builds a complete virtual T2..Tn plan from a verified cycle snapshot.
 // This is calculation-only: no broker request is created or submitted.
-bool LTE_RunAlternatingAdaptivePlan()
+bool LTE_RunAlternatingAdaptivePlan(const LTE_CycleLadderSnapshot &snapshot)
 {
    string error_message="";
-   LTE_CycleLadderSnapshot snapshot;
-   if(!LTE_LoadVerifiedCycleLadderSnapshot(g_cycle_identity,snapshot,error_message))
-   {
-      Print("LTE ADAPTIVE PLAN BLOCKED: verified cycle snapshot unavailable: ",error_message);
-      return false;
-   }
 
    LTE_LadderState initial_state;
    if(!LTE_BuildBrokerLadderState(_Symbol,snapshot,EstimatedCloseCostPerLot,
@@ -1036,13 +1031,30 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
 
 void OnTick()
 {
-   // Explicitly enabled, one-shot, read-only adaptive plan. It requires a
-   // verified registered cycle; it never submits, modifies or closes trades.
+   // Read-only planning waits for a verified registered snapshot. A
+   // transient startup/backfill delay cannot consume the planning attempt.
    if(EnableAdaptivePlanning && !g_adaptive_plan_attempted &&
       g_cycle_identity_ready && g_state!=LTE_RECOVERY)
    {
-      g_adaptive_plan_attempted=true;
-      LTE_RunAlternatingAdaptivePlan();
+      LTE_CycleLadderSnapshot adaptive_snapshot;
+      string adaptive_snapshot_error="";
+      if(LTE_LoadVerifiedCycleLadderSnapshot(g_cycle_identity,
+                                             adaptive_snapshot,
+                                             adaptive_snapshot_error))
+      {
+         if(g_adaptive_snapshot_wait_logged)
+            Print("LTE ADAPTIVE PLAN: verified cycle snapshot became available; starting calculation.");
+         g_adaptive_plan_attempted=true;
+         g_adaptive_snapshot_wait_logged=false;
+         LTE_RunAlternatingAdaptivePlan(adaptive_snapshot);
+      }
+      else if(!g_adaptive_snapshot_wait_logged)
+      {
+         Print("LTE ADAPTIVE PLAN WAITING: verified cycle snapshot is not ready yet: ",
+               adaptive_snapshot_error,
+               ". The EA will retry on a later tick; no trade request is sent.");
+         g_adaptive_snapshot_wait_logged=true;
+      }
    }
 
    // When both user switches are deliberately enabled, prepare and validate
