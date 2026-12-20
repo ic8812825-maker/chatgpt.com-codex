@@ -152,4 +152,183 @@ bool LTE_SaveAdaptivePlan(const LTE_CycleIdentity &identity,
    return true;
 }
 
+
+bool LTE_LoadLatestAdaptivePlan(const LTE_CycleIdentity &identity,
+                                const string symbol,
+                                const double expected_lower_price,
+                                const double expected_upper_price,
+                                const int expected_level_count,
+                                const double expected_close_cost_per_lot,
+                                const double expected_volume_step,
+                                string &loaded_plan_id,
+                                datetime &loaded_time,
+                                int &loaded_stage_count,
+                                string &error_message)
+{
+   loaded_plan_id="";
+   loaded_time=0;
+   loaded_stage_count=0;
+   error_message="";
+
+   string filename=LTE_AdaptivePlanFileName(identity);
+   if(filename=="" || !identity.valid || symbol!=identity.symbol)
+   {
+      error_message="Invalid cycle identity for adaptive-plan restore.";
+      return false;
+   }
+
+   ResetLastError();
+   int handle=FileOpen(filename,FILE_READ|FILE_BIN|FILE_COMMON);
+   if(handle==INVALID_HANDLE)
+   {
+      error_message="No readable adaptive-plan archive. Error="+IntegerToString(GetLastError());
+      return false;
+   }
+
+   string raw="";
+   while(!FileIsEnding(handle))
+   {
+      int byte_value=FileReadInteger(handle,CHAR_VALUE);
+      if(byte_value<0)
+         break;
+      raw+=ShortToString((ushort)byte_value);
+   }
+   FileClose(handle);
+
+   if(raw=="")
+   {
+      error_message="Adaptive-plan archive is empty.";
+      return false;
+   }
+
+   string lines[];
+   int line_count=StringSplit(raw,10,lines);
+   if(line_count<=0)
+   {
+      error_message="Adaptive-plan archive has no complete text records.";
+      return false;
+   }
+
+   string candidate_payload="";
+   string candidate_id="";
+   int candidate_stages=0;
+   bool candidate_header_ok=false;
+   string best_id="";
+   datetime best_time=0;
+   int best_stages=0;
+   string expected_token=LTE_OperationJournalIdentityToken(identity);
+
+   for(int i=0;i<line_count;i++)
+   {
+      string raw_line=lines[i];
+      string line=raw_line;
+      StringReplace(line,"\r","");
+      if(line=="")
+         continue;
+
+      string fields[];
+      int field_count=StringSplit(line,9,fields);
+      if(field_count<=0)
+         continue;
+
+      if(fields[0]=="PLAN")
+      {
+         candidate_payload=raw_line+"\n";
+         candidate_id="";
+         candidate_stages=0;
+         candidate_header_ok=false;
+         if(field_count==11 && fields[1]=="1" &&
+            fields[2]==expected_token && fields[3]==symbol)
+         {
+            double lower=StringToDouble(fields[6]);
+            double upper=StringToDouble(fields[7]);
+            int levels=(int)StringToInteger(fields[8]);
+            double close_cost=StringToDouble(fields[9]);
+            double volume_step=StringToDouble(fields[10]);
+            bool same_parameters=
+               MathAbs(lower-expected_lower_price)<=1e-10 &&
+               MathAbs(upper-expected_upper_price)<=1e-10 &&
+               levels==expected_level_count &&
+               MathAbs(close_cost-expected_close_cost_per_lot)<=1e-8 &&
+               MathAbs(volume_step-expected_volume_step)<=1e-8;
+            if(same_parameters)
+            {
+               candidate_id=fields[4];
+               candidate_header_ok=(candidate_id!="");
+            }
+         }
+         continue;
+      }
+
+      if(fields[0]=="STAGE")
+      {
+         if(candidate_payload!="")
+         {
+            candidate_payload+=raw_line+"\n";
+            if(field_count==16)
+            {
+               int stage_number=(int)StringToInteger(fields[1]);
+               if(stage_number==candidate_stages+2)
+                  candidate_stages++;
+               else
+                  candidate_header_ok=false;
+            }
+            else
+               candidate_header_ok=false;
+         }
+         continue;
+      }
+
+      if(fields[0]=="COMMIT")
+      {
+         if(candidate_payload!="" && field_count==3 &&
+            fields[1]==candidate_id && candidate_header_ok)
+         {
+            uint stored_checksum=(uint)StringToInteger(fields[2]);
+            uint actual_checksum=LTE_AdaptivePlanChecksum(candidate_payload);
+            if(stored_checksum==actual_checksum &&
+               candidate_stages==expected_level_count-1)
+            {
+               datetime record_time=(datetime)StringToInteger(fields[0]=="COMMIT" ? "0" : "0");
+               // The archive timestamp is stored in the PLAN header.
+               string header_fields[];
+               string header_line=lines[i-candidate_stages-1];
+               StringReplace(header_line,"\r","");
+               int header_count=StringSplit(header_line,9,header_fields);
+               if(header_count==11)
+                  record_time=(datetime)StringToInteger(header_fields[5]);
+               if(record_time>=best_time)
+               {
+                  best_time=record_time;
+                  best_id=candidate_id;
+                  best_stages=candidate_stages;
+               }
+            }
+         }
+         candidate_payload="";
+         candidate_id="";
+         candidate_stages=0;
+         candidate_header_ok=false;
+         continue;
+      }
+
+      if(candidate_payload!="")
+      {
+         candidate_payload+=raw_line+"\n";
+         candidate_header_ok=false;
+      }
+   }
+
+   if(best_id=="")
+   {
+      error_message="No complete matching adaptive-plan record passed identity, parameter, stage-sequence and checksum validation.";
+      return false;
+   }
+
+   loaded_plan_id=best_id;
+   loaded_time=best_time;
+   loaded_stage_count=best_stages;
+   return true;
+}
+
 #endif // LTE_ADAPTIVE_PLAN_STORE_MQH
