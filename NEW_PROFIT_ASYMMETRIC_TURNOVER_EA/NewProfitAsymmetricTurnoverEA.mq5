@@ -213,6 +213,16 @@ void LogSnapshot(const string reason)
                   const bool comparison_ok = NPABuildOperationScenarioComparison(
                      _Symbol, position_book, operation_candidates,
                      scenario_shifts, comparison_rows);
+                  if(ArraySize(comparison_rows) > 0)
+                  {
+                     PrintFormat("[%s] COMPARISON QUOTE SNAPSHOT | Bid=%.*f Ask=%.*f time_msc=%I64d",
+                                 reason,
+                                 (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
+                                 comparison_rows[0].base_bid,
+                                 (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
+                                 comparison_rows[0].base_ask,
+                                 comparison_rows[0].snapshot_time_msc);
+                  }
                   for(int row = 0; row < ArraySize(comparison_rows); ++row)
                   {
                      if(comparison_rows[row].evaluation_ok)
