@@ -7,40 +7,44 @@
 ```text
 NEW_PROFIT_ASYMMETRIC_TURNOVER_EA/
 ├── Experts/
-│   └── NewProfitAsymmetricTurnoverEA.mq5
-├── Include/
-│   └── NPA/                  # Библиотеки MQL5, подключаемые советником
+│   ├── NewProfitAsymmetricTurnoverEA.mq5
+│   └── Include/
+│       └── NPA/              # Все библиотеки MQL5 этого советника
 ├── Documentation/            # Математическая и техническая документация
 ├── Simulator/                # Вспомогательные исследовательские Python-модули
-└── README.md                 # Этот файл — точка входа в проект
+└── README.md                 # Точка входа в проект
 ```
 
 ## Основные файлы
 
 - Советник: `Experts/NewProfitAsymmetricTurnoverEA.mq5`
-- Библиотеки: `Include/NPA/*.mqh`
+- Библиотеки: `Experts/Include/NPA/*.mqh`
 - Математическое ядро: `Documentation/MATHEMATICAL_CORE.md`
 - Полная документация: `Documentation/PROJECT_DOCUMENTATION.md`
 - Исследовательский симулятор: `Simulator/`
 
 ## Подключение MQL5
 
-Главный файл советника подключает библиотеки по относительному пути из папки `Experts`:
+Главный файл советника расположен в `Experts/` и подключает библиотеки из вложенной папки:
 
 ```mql5
-#include "..\Include\NPA\NPAFinancialLedger.mqh"
+#include "Include\\NPA\\NPAFinancialLedger.mqh"
 ```
 
-Все внутренние зависимости библиотек находятся в одной папке `Include/NPA/` и подключаются по имени файла.
+Все внутренние зависимости библиотек используют относительные имена файлов и находятся в той же папке `Experts/Include/NPA/`.
 
-### Размещение в терминале MetaTrader 5
+## Размещение в терминале MetaTrader 5
 
-При установке содержимое папок проекта раскладывается в соответствующие каталоги данных терминала:
+Сохраняйте структуру каталогов проекта при копировании в каталог данных терминала:
 
 - `Experts/NewProfitAsymmetricTurnoverEA.mq5` → `MQL5/Experts/NewProfitAsymmetricTurnoverEA.mq5`
-- все файлы из `Include/NPA/` → `MQL5/Include/NPA/`
+- все файлы из `Experts/Include/NPA/` → `MQL5/Experts/Include/NPA/`
 
-Именно поэтому главный файл расположен непосредственно в `Experts/`, а библиотеки — в отдельной `Include/NPA/`. Относительный путь `..\\Include\\NPA\\...` из файла советника ведёт к общей папке `MQL5/Include/NPA/`. Не переносите только MQ5-файл без библиотеки.
+Таким образом, каталог библиотек физически находится внутри `MQL5/Experts/`, рядом с советником. Не переносите только MQ5-файл без папки `Include/NPA/`.
+
+## Файловое хранилище
+
+Реестр технических поколений использует `FILE_COMMON`. Его файл хранится в общей области данных терминалов MetaTrader, а не рядом с исходниками EA. Это отдельное runtime-хранилище, не путь подключения исходного кода.
 
 ## Статус
 
