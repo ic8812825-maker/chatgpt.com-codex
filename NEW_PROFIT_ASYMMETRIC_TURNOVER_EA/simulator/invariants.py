@@ -194,7 +194,8 @@ def run_invariant_checks() -> List[CheckResult]:
         ("close_conserves_gross_equity_without_costs", _check_close_conserves_equity_without_costs),
         ("open_changes_exposure_exactly", _check_open_exposure_delta),
         ("execution_costs_are_counted_once", _check_execution_costs_counted_once),
-        ("candidate_execution_does_not_mutate_source", _check_candidate_execution_is_isolated),\n        ("multi_open_bundle_generation_and_execution", _check_multi_open_bundle_generation_and_execution),
+        ("candidate_execution_does_not_mutate_source", _check_candidate_execution_is_isolated),
+        ("multi_open_bundle_generation_and_execution", _check_multi_open_bundle_generation_and_execution),
         ("open_bundle_grid_respects_constraints", _check_open_bundle_grid_constraints),
     ]
     results: List[CheckResult] = []
