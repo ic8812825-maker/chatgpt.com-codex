@@ -10,6 +10,7 @@ from typing import Dict, Mapping, Sequence
 
 from .core import Basket
 from .engine import ExecutionConfig
+from .metrics import pareto_front
 from .scenario import Policy, Quote, ScenarioResult, run_scenario
 
 
@@ -89,3 +90,41 @@ def compare_policies(
             )
 
     return ComparisonReport(rows=rows, runs=runs)
+
+
+
+def pareto_policy_names(
+    report: ComparisonReport,
+    scenario_name: str,
+) -> list[str]:
+    """Return non-dominated policies for one scenario.
+
+    Objectives are kept explicit and unweighted:
+      * maximize final liquidation equity;
+      * minimize maximum drawdown;
+      * minimize remaining open volume.
+
+    This frontier is descriptive only. A caller may additionally require a
+    fully closed cycle and positive completed_cycle_net before accepting any
+    candidate as a successful completed cycle.
+    """
+    selected = [
+        row for row in report.rows if row.scenario_name == scenario_name
+    ]
+    if not selected:
+        raise KeyError(f"unknown scenario in report: {scenario_name}")
+
+    return pareto_front(
+        (
+            (
+                row.policy_name,
+                (
+                    row.final_liquidation_equity,
+                    row.max_drawdown,
+                    row.total_open_volume,
+                ),
+            )
+            for row in selected
+        ),
+        maximize=(True, False, False),
+    )
