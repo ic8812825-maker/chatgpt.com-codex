@@ -229,7 +229,6 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
       else
          result.future_swap_sell_estimate += position_future_swap;
       result.full_liquidation_estimated_profit += final_execution_profit;
-      result.full_liquidation_estimated_swap += remaining_swap;
       result.full_liquidation_spread_cost +=
          theoretical_profit - spread_adjusted_profit;
       result.full_liquidation_slippage_cost +=
@@ -248,8 +247,8 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
    result.remaining_gross_volume =
       result.remaining_buy_volume + result.remaining_sell_volume;
 
-   // Полный результат ликвидации остатка уже включает adverse slippage
-   // и расширение спреда в его ценовой оценке. Комиссия вычитается отдельно.
+   // Итоговый Swap ликвидации включает уже начисленную часть остатка
+   // и прогноз будущего начисления. Комиссия вычитается отдельно.
    result.full_liquidation_estimated_swap =
       result.remaining_swap_estimate + result.future_swap_estimate;
    result.full_liquidation_estimated_result =
