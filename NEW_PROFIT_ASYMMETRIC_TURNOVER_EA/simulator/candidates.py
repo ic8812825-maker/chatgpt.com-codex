@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from itertools import combinations, combinations_with_replacement
+from math import comb
 from math import isclose, isfinite
 from typing import Iterable, List, Sequence, Tuple
 
@@ -235,12 +236,13 @@ def generate_open_bundles(
     directions = tuple(sorted(set(allowed_directions)))
     if not directions or any(d not in (BUY, SELL) for d in directions):
         raise ValueError("allowed_directions must contain BUY and/or SELL")
-    volume_grid = _unique(volume_values)
-    if not volume_grid:
-        raise ValueError("volume_values must contain positive finite values")
+    raw_volumes = tuple(volume_values)
+    if not raw_volumes or any(
+        not isfinite(volume) or volume <= 0 for volume in raw_volumes
+    ):
+        raise ValueError("volume_values must contain only finite positive values")
+    volume_grid = _unique(raw_volumes)
     for volume in volume_grid:
-        if not isfinite(volume):
-            raise ValueError("volume_values must be finite")
         units = volume / lot_step
         if not isclose(units, round(units), rel_tol=1e-9, abs_tol=1e-9):
             raise ValueError(f"volume {volume} is not aligned to lot_step {lot_step}")
@@ -257,6 +259,16 @@ def generate_open_bundles(
         for volume in volume_grid
         for generation in generation_grid
     )
+    possible_count = sum(
+        comb(len(legs) + leg_count - 1, leg_count)
+        for leg_count in range(1, max_legs + 1)
+    )
+    if possible_count > max_bundle_count:
+        raise ValueError(
+            f"potential bundle count {possible_count} exceeds max_bundle_count "
+            f"{max_bundle_count}; reduce the grid or max_legs"
+        )
+
     bundles: List[Tuple[OpenAction, ...]] = []
     for leg_count in range(1, max_legs + 1):
         for bundle in combinations_with_replacement(legs, leg_count):
