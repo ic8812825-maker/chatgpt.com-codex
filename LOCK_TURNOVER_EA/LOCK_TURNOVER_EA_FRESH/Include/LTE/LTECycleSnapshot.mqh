@@ -255,6 +255,7 @@ bool LTE_BuildBrokerLadderState(const string symbol,
 
    state.realized_net = snapshot.realized_net;
    state.current_price = (bid + ask) * 0.5;
+   state.spread_price = ask - bid;
    state.point_size = point;
    state.buy_money_per_point_profit = tick_profit * point / tick_size;
    state.buy_money_per_point_loss = tick_loss * point / tick_size;
@@ -263,6 +264,7 @@ bool LTE_BuildBrokerLadderState(const string symbol,
    state.estimated_close_cost_per_lot = estimated_close_cost_per_lot;
 
    if(!MathIsValidNumber(state.current_price) ||
+      !MathIsValidNumber(state.spread_price) || state.spread_price<0.0 ||
       !MathIsValidNumber(state.buy_money_per_point_profit) ||
       !MathIsValidNumber(state.buy_money_per_point_loss) ||
       state.buy_money_per_point_profit <= 0.0 ||
