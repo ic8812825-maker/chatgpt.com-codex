@@ -23,6 +23,11 @@ input double InpScenarioUpPoints = 0.0; // Положительный сдвиг
 input double InpEstimatedCloseCommissionPerLot = 0.0; // Валюта счёта на 1 лот за одну сторону закрытия.
 input double InpEstimatedAdverseSlippagePoints = 0.0; // Неблагоприятное проскальзывание каждого закрытия, пункты.
 input double InpAdditionalLiquidationSpreadPoints = 0.0; // Дополнительная полная ширина спреда при будущей ликвидации, пункты.
+input double InpSwapLongPerLotPerRollover = 0.0; // BUY: валюта счёта на 1 лот за обычный перенос.
+input double InpSwapShortPerLotPerRollover = 0.0; // SELL: валюта счёта на 1 лот за обычный перенос.
+input int    InpSwapForecastCalendarDays = 0; // Горизонт будущего удержания в календарных днях.
+input int    InpSwapTripleWeekday = 3; // 0=вс ... 6=сб; день тройного начисления.
+input double InpSwapTripleMultiplier = 3.0; // Множитель начисления в указанный день.
 
 struct BasketSnapshot
 {
@@ -221,14 +226,29 @@ void LogSnapshot(const string reason)
                   cost_assumptions.additional_liquidation_spread_points =
                      InpAdditionalLiquidationSpreadPoints;
 
+                  NPASwapForecastAssumptions swap_assumptions;
+                  NPAResetSwapForecastAssumptions(swap_assumptions);
+                  swap_assumptions.long_per_lot_per_rollover =
+                     InpSwapLongPerLotPerRollover;
+                  swap_assumptions.short_per_lot_per_rollover =
+                     InpSwapShortPerLotPerRollover;
+                  swap_assumptions.forecast_calendar_days =
+                     InpSwapForecastCalendarDays;
+                  swap_assumptions.triple_swap_weekday =
+                     InpSwapTripleWeekday;
+                  swap_assumptions.triple_swap_multiplier =
+                     InpSwapTripleMultiplier;
+
                   NPAOperationScenarioComparisonRow comparison_rows[];
                   const bool comparison_ok = NPABuildOperationScenarioComparison(
                      _Symbol, position_book, operation_candidates,
-                     scenario_shifts, cost_assumptions, comparison_rows);
+                     scenario_shifts, cost_assumptions, swap_assumptions,
+                     comparison_rows);
                   if(ArraySize(comparison_rows) > 0)
                   {
                      PrintFormat("[%s] COMPARISON QUOTE SNAPSHOT | Bid=%.*f Ask=%.*f time_msc=%I64d "
-                                  "close_commission_per_lot=%.2f slippage_points=%.1f extra_liquidation_spread_points=%.1f",
+                                  "close_commission_per_lot=%.2f slippage_points=%.1f extra_liquidation_spread_points=%.1f "
+                                  "swap_long=%.2f swap_short=%.2f swap_days=%d triple_day=%d triple_multiplier=%.2f",
                                  reason,
                                  (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
                                  comparison_rows[0].base_bid,
@@ -237,7 +257,12 @@ void LogSnapshot(const string reason)
                                  comparison_rows[0].snapshot_time_msc,
                                   cost_assumptions.close_commission_per_lot,
                                   cost_assumptions.adverse_slippage_points,
-                                  cost_assumptions.additional_liquidation_spread_points);
+                                  cost_assumptions.additional_liquidation_spread_points,
+                                  swap_assumptions.long_per_lot_per_rollover,
+                                  swap_assumptions.short_per_lot_per_rollover,
+                                  swap_assumptions.forecast_calendar_days,
+                                  swap_assumptions.triple_swap_weekday,
+                                  swap_assumptions.triple_swap_multiplier);
                   }
                   for(int row = 0; row < ArraySize(comparison_rows); ++row)
                   {
@@ -245,7 +270,8 @@ void LogSnapshot(const string reason)
                      {
                         PrintFormat("[%s] OPERATION COMPARISON candidate=%d %s ticket=%I64u "
                                     "close=%.8f shift_points=%.1f terminal_net_est=%.2f "
-                                    "closed_profit=%.2f closed_swap=%.2f remaining_profit=%.2f remaining_swap=%.2f "
+                                    "closed_profit=%.2f closed_swap=%.2f remaining_profit=%.2f remaining_accrued_swap=%.2f "
+                                    "future_swap=%.2f future_swap_buy=%.2f future_swap_sell=%.2f "
                                     "full_liquidation_profit=%.2f full_liquidation_swap=%.2f "
                                     "liquidation_bid=%.*f liquidation_ask=%.*f "
                                      "full_liquidation_total=%.2f terminal_after_price_impact=%.2f "
@@ -265,6 +291,9 @@ void LogSnapshot(const string reason)
                                     comparison_rows[row].closed_estimated_swap,
                                     comparison_rows[row].remaining_projected_profit,
                                     comparison_rows[row].remaining_swap_estimate,
+                                    comparison_rows[row].future_swap_estimate,
+                                    comparison_rows[row].future_swap_buy_estimate,
+                                    comparison_rows[row].future_swap_sell_estimate,
                                     comparison_rows[row].full_liquidation_estimated_profit,
                                     comparison_rows[row].full_liquidation_estimated_swap,
                                     (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
@@ -410,11 +439,17 @@ int OnInit()
    if(InpEstimatedCloseCommissionPerLot < 0.0 ||
       InpEstimatedAdverseSlippagePoints < 0.0 ||
       InpAdditionalLiquidationSpreadPoints < 0.0 ||
+      InpSwapForecastCalendarDays < 0 || InpSwapForecastCalendarDays > 365 ||
+      InpSwapTripleWeekday < 0 || InpSwapTripleWeekday > 6 ||
+      InpSwapTripleMultiplier < 1.0 ||
+      !MathIsValidNumber(InpSwapLongPerLotPerRollover) ||
+      !MathIsValidNumber(InpSwapShortPerLotPerRollover) ||
+      !MathIsValidNumber(InpSwapTripleMultiplier) ||
       !MathIsValidNumber(InpEstimatedCloseCommissionPerLot) ||
       !MathIsValidNumber(InpEstimatedAdverseSlippagePoints) ||
       !MathIsValidNumber(InpAdditionalLiquidationSpreadPoints))
    {
-      Print("ОШИБКА: параметры расходов закрытия должны быть конечными и неотрицательными.");
+      Print("ОШИБКА: проверьте параметры расходов закрытия и прогнозного Swap.");
       return INIT_PARAMETERS_INCORRECT;
    }
 
