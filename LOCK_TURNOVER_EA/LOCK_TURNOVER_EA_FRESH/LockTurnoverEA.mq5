@@ -740,10 +740,10 @@ int OnInit()
                      "; BUY volume=", DoubleToString(current_metrics.buy_volume, 2),
                      "; SELL volume=", DoubleToString(current_metrics.sell_volume, 2),
                      "; net BUY volume=", DoubleToString(current_metrics.net_buy_volume, 2),
-                     "; account currency per point/lot BUY profit-loss=",
+                     "; auxiliary money-per-point sensitivity BUY profit-loss=",
                      DoubleToString(broker_ladder_state.buy_money_per_point_profit, 6), "/",
                      DoubleToString(broker_ladder_state.buy_money_per_point_loss, 6),
-                     "; estimated close cost/lot=",
+                     "; scenario P/L uses OrderCalcProfit in account currency";\n                     "; estimated close cost/lot=",
                      DoubleToString(EstimatedCloseCostPerLot, 2),
                      ". This is a midpoint scenario estimate, not executable liquidation.");
 
