@@ -16,6 +16,7 @@ struct LTE_LadderPosition
 
 struct LTE_LadderState
 {
+   string symbol;
    double realized_net;
    double current_price;
    double spread_price;
@@ -60,35 +61,42 @@ bool LTE_LadderFinite(const double value)
    return MathIsValidNumber(value);
 }
 
-double LTE_LadderPositionResultAtPrice(const LTE_LadderPosition &position,
-                                       const double price,
-                                       const LTE_LadderState &state)
+// Точная денежная оценка брокера в валюте счёта для произвольной сценарной цены.
+// Для BUY используется Bid, для SELL — Ask; накопленный swap добавляется отдельно.
+bool LTE_LadderTryPositionResultAtPrice(const LTE_LadderPosition &position,
+                                        const double price,
+                                        const LTE_LadderState &state,
+                                        double &result)
 {
-   if(position.volume<=0.0 || state.point_size<=0.0)
-      return 0.0;
+   result=0.0;
+   if(position.volume<=0.0 || state.symbol=="" || !LTE_LadderFinite(price) ||
+      !LTE_LadderFinite(state.spread_price) || state.spread_price<0.0 ||
+      !LTE_LadderFinite(position.entry_price) || !LTE_LadderFinite(position.accrued_swap))
+      return false;
 
    double executable_close_price=price;
+   ENUM_ORDER_TYPE order_type;
    if(position.side==POSITION_TYPE_BUY)
+   {
       executable_close_price-=state.spread_price*0.5;
+      order_type=ORDER_TYPE_BUY;
+   }
    else if(position.side==POSITION_TYPE_SELL)
+   {
       executable_close_price+=state.spread_price*0.5;
-   double move_points=(executable_close_price-position.entry_price)/state.point_size;
-   bool is_profit=false;
-   if(position.side==POSITION_TYPE_BUY)
-      is_profit=(move_points>=0.0);
-   else if(position.side==POSITION_TYPE_SELL)
-      is_profit=(move_points<=0.0);
+      order_type=ORDER_TYPE_SELL;
+   }
    else
-      return 0.0;
+      return false;
 
-   double rate=0.0;
-   if(position.side==POSITION_TYPE_BUY)
-      rate=(is_profit ? state.buy_money_per_point_profit : state.buy_money_per_point_loss);
-   else
-      rate=(is_profit ? state.sell_money_per_point_profit : state.sell_money_per_point_loss);
+   double broker_profit=0.0;
+   if(!OrderCalcProfit(order_type,state.symbol,position.volume,
+                       position.entry_price,executable_close_price,broker_profit) ||
+      !LTE_LadderFinite(broker_profit))
+      return false;
 
-   return MathAbs(move_points)*position.volume*rate*(is_profit ? 1.0 : -1.0)+
-          position.accrued_swap;
+   result=broker_profit+position.accrued_swap;
+   return LTE_LadderFinite(result);
 }
 
 bool LTE_LadderEvaluate(const LTE_LadderPosition &positions[],
@@ -100,7 +108,7 @@ bool LTE_LadderEvaluate(const LTE_LadderPosition &positions[],
    ZeroMemory(metrics);
    if(count<=0 || ArraySize(positions)<count ||
       !LTE_LadderFinite(scenario_price) ||
-      !LTE_LadderFinite(state.realized_net) ||
+      state.symbol==\"\" ||\n      !LTE_LadderFinite(state.realized_net) ||
       !LTE_LadderFinite(state.current_price) ||
       !LTE_LadderFinite(state.spread_price) || state.spread_price<0.0 ||
       !LTE_LadderFinite(state.point_size) || state.point_size<=0.0 ||
@@ -137,7 +145,7 @@ bool LTE_LadderEvaluate(const LTE_LadderPosition &positions[],
             return false;
       }
 
-      double result=LTE_LadderPositionResultAtPrice(positions[i],scenario_price,state);
+      double result=0.0;\n      if(!LTE_LadderTryPositionResultAtPrice(positions[i],scenario_price,state,result))\n         return false;
       metrics.floating_net+=result;
       metrics.gross_volume+=positions[i].volume;
       if(positions[i].side==POSITION_TYPE_BUY)
@@ -208,7 +216,7 @@ bool LTE_LadderEvaluateClosePlan(const LTE_LadderPosition &positions[],
       // Расходы начисляются на весь закрываемый объём, включая позицию
       // с нулевым P/L: безубыточное закрытие не является бесплатным.
       plan.total_close_volume+=close_volume;
-      double full_result=LTE_LadderPositionResultAtPrice(positions[i],state.current_price,state);
+      double full_result=0.0;\n      if(!LTE_LadderTryPositionResultAtPrice(positions[i],state.current_price,state,full_result))\n         return false;
       double per_lot_result=full_result/positions[i].volume;
       double closed_result=per_lot_result*close_volume;
       if(closed_result>0.0)
