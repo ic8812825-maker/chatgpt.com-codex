@@ -274,8 +274,15 @@ bool LTE_LadderApplyStageWithPlan(const LTE_LadderPosition &positions[],
       plan.total_close_volume<0.0 ||
       plan.profitable_close_volume<0.0 ||
       plan.losing_close_volume<0.0 ||
+      plan.profitable_close_volume+plan.losing_close_volume>
+         plan.total_close_volume+1e-7 ||
       plan.estimated_cost<0.0 ||
-      MathAbs(plan.realized_net-(plan.realized_gross-plan.estimated_cost))>1e-7)
+      MathAbs(plan.realized_net-(plan.realized_gross-plan.estimated_cost))>1e-7 ||
+      !LTE_LadderFinite(state.realized_net) ||
+      !LTE_LadderFinite(state.current_price) ||
+      !LTE_LadderFinite(state.spread_price) ||
+      state.current_price<=0.0 || state.spread_price<0.0 ||
+      !LTE_LadderFinite(state.realized_net+plan.realized_net))
       return false;
 
    double validated_close_volume=0.0;
