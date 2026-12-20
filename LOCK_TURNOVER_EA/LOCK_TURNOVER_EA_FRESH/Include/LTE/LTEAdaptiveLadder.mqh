@@ -1166,4 +1166,56 @@ bool LTE_LadderRunAdjacentAdaptiveSequence(const LTE_LadderPosition &initial_pos
                                         final_state);
 }
 
+
+
+// Формирует два абсолютных сценария для каждого чередующегося этапа T2..T50.
+// BUY: разворот к предыдущей нижней границе, продолжение на один шаг выше.
+// SELL: зеркально. Порядок в строке: [reversal, continuation],
+// индексы для LTE_LadderRunAdaptiveSequence — 0 и 1.
+bool LTE_LadderBuildAlternatingScenarioGrid(
+   const double &stage_trigger_prices[],
+   const double &stage_step_prices[],
+   const ENUM_POSITION_TYPE &stage_flip_sides[],
+   const int stage_count,
+   double &scenario_prices_by_stage[])
+{
+   ArrayResize(scenario_prices_by_stage,0);
+   if(stage_count<=0 ||
+      ArraySize(stage_trigger_prices)<stage_count ||
+      ArraySize(stage_step_prices)<stage_count ||
+      ArraySize(stage_flip_sides)<stage_count ||
+      stage_count>2147483000/2)
+      return false;
+
+   if(ArrayResize(scenario_prices_by_stage,stage_count*2)!=stage_count*2)
+      return false;
+
+   for(int stage=0;stage<stage_count;stage++)
+   {
+      double trigger=stage_trigger_prices[stage];
+      double step=stage_step_prices[stage];
+      ENUM_POSITION_TYPE side=stage_flip_sides[stage];
+      if(!LTE_LadderFinite(trigger) || !LTE_LadderFinite(step) ||
+         trigger<=0.0 || step<=0.0 ||
+         (side!=POSITION_TYPE_BUY && side!=POSITION_TYPE_SELL))
+      {
+         ArrayResize(scenario_prices_by_stage,0);
+         return false;
+      }
+
+      double reversal=(side==POSITION_TYPE_BUY ? trigger-step : trigger+step);
+      double continuation=(side==POSITION_TYPE_BUY ? trigger+step : trigger-step);
+      if(!LTE_LadderFinite(reversal) || !LTE_LadderFinite(continuation) ||
+         reversal<=0.0 || continuation<=0.0 || reversal==continuation)
+      {
+         ArrayResize(scenario_prices_by_stage,0);
+         return false;
+      }
+
+      scenario_prices_by_stage[stage*2]=reversal;
+      scenario_prices_by_stage[stage*2+1]=continuation;
+   }
+   return true;
+}
+
 #endif // __LTE_ADAPTIVE_LADDER_MQH__
