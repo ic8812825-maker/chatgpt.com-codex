@@ -1,0 +1,165 @@
+"""Deterministic mathematical invariant checks for the basket simulator.
+
+These checks validate accounting identities and state-transition properties.
+They do not select a trading strategy and do not imply profitability.
+Run with: python -m NEW_PROFIT_ASYMMETRIC_TURNOVER_EA.simulator.invariants
+or from this directory: python invariants.py (package import fallback is not
+provided; use the module invocation from the repository root).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from math import isclose
+from typing import Callable, List
+
+from .core import BUY, SELL, Basket, Position, exposure_after_closes, exposure_after_open
+from .candidates import Candidate, CloseAction, OpenAction
+from .engine import ExecutionConfig, apply_candidate
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    name: str
+    passed: bool
+    detail: str
+
+
+def _close(actual: float, expected: float, *, tol: float = 1e-9) -> bool:
+    return isclose(actual, expected, rel_tol=tol, abs_tol=tol)
+
+
+def _sample_basket() -> Basket:
+    basket = Basket()
+    basket.add_initial(Position("B1", 1, BUY, 100.0, 1.0))
+    basket.add_initial(Position("S1", 1, SELL, 99.0, 0.7))
+    basket.add_initial(Position("B2", 2, BUY, 98.0, 0.3))
+    return basket
+
+
+def _check_exposure_identity() -> None:
+    basket = _sample_basket()
+    expected = sum(p.direction * p.volume for p in basket.positions.values())
+    assert _close(basket.exposure, expected), (basket.exposure, expected)
+    assert _close(basket.exposure, 0.6)
+
+
+def _check_floating_identity_single_price() -> None:
+    basket = _sample_basket()
+    price = 101.25
+    expected = sum(
+        p.direction * p.volume * (price - p.entry_price)
+        for p in basket.positions.values()
+    )
+    actual = basket.floating_gross(price, price)
+    assert _close(actual, expected), (actual, expected)
+
+
+def _check_partial_close_exposure_delta() -> None:
+    basket = _sample_basket()
+    before = basket.exposure
+    expected = before - BUY * 0.4
+    projected = exposure_after_closes(basket, [("B1", 0.4)])
+    assert _close(projected, expected), (projected, expected)
+    basket.close("B1", 0.4, 101.0)
+    assert _close(basket.exposure, expected), (basket.exposure, expected)
+
+
+def _check_close_conserves_equity_without_costs() -> None:
+    # Single-price, zero-cost model: closing transfers floating P/L to
+    # realized P/L; it must not create or destroy gross account value.
+    basket = _sample_basket()
+    price = 102.0
+    before = basket.realized_gross + basket.floating_gross(price, price)
+    basket.close("B1", 0.25, price, cost=0.0)
+    after = basket.realized_gross + basket.floating_gross(price, price)
+    assert _close(before, after), (before, after)
+
+
+def _check_open_exposure_delta() -> None:
+    basket = _sample_basket()
+    before = basket.exposure
+    projected = exposure_after_open(before, SELL, 0.2)
+    basket.open("S2", 3, SELL, 0.2, 101.0)
+    assert _close(basket.exposure, projected)
+    assert _close(basket.exposure, before - 0.2)
+
+
+def _check_execution_costs_counted_once() -> None:
+    basket = Basket()
+    basket.add_initial(Position("B", 1, BUY, 100.0, 1.0))
+    candidate = Candidate(
+        "COST-CHECK",
+        closes=(CloseAction("B", 0.5),),
+        opens=(OpenAction(SELL, 0.25, 2),),
+    )
+    config = ExecutionConfig(
+        slippage_price=0.0,
+        open_cost_per_lot=2.0,
+        close_cost_per_lot=3.0,
+        estimated_exit_cost_per_lot=0.0,
+    )
+    result = apply_candidate(
+        basket, candidate, bid=101.0, ask=101.0, config=config
+    )
+    expected_paid_costs = 0.5 * 3.0 + 0.25 * 2.0
+    assert _close(result.basket.paid_costs, expected_paid_costs), (
+        result.basket.paid_costs,
+        expected_paid_costs,
+    )
+    assert _close(basket.paid_costs, 0.0), "source basket was mutated"
+
+
+def _check_candidate_execution_is_isolated() -> None:
+    basket = _sample_basket()
+    before_ids = set(basket.positions)
+    before_volumes = {key: p.volume for key, p in basket.positions.items()}
+    candidate = Candidate(
+        "ISOLATION",
+        closes=(CloseAction("B1", 0.2),),
+        opens=(OpenAction(SELL, 0.1, 3),),
+    )
+    result = apply_candidate(
+        basket,
+        candidate,
+        bid=100.5,
+        ask=100.5,
+        config=ExecutionConfig(),
+    )
+    assert set(basket.positions) == before_ids
+    assert {key: p.volume for key, p in basket.positions.items()} == before_volumes
+    assert result.basket is not basket
+    assert not _close(result.basket.exposure, basket.exposure)
+
+
+def run_invariant_checks() -> List[CheckResult]:
+    checks: List[tuple[str, Callable[[], None]]] = [
+        ("exposure_equals_signed_volume_sum", _check_exposure_identity),
+        ("floating_matches_single_price_formula", _check_floating_identity_single_price),
+        ("partial_close_changes_exposure_exactly", _check_partial_close_exposure_delta),
+        ("close_conserves_gross_equity_without_costs", _check_close_conserves_equity_without_costs),
+        ("open_changes_exposure_exactly", _check_open_exposure_delta),
+        ("execution_costs_are_counted_once", _check_execution_costs_counted_once),
+        ("candidate_execution_does_not_mutate_source", _check_candidate_execution_is_isolated),
+    ]
+    results: List[CheckResult] = []
+    for name, check in checks:
+        try:
+            check()
+            results.append(CheckResult(name, True, "OK"))
+        except Exception as exc:  # report every failed invariant in one run
+            results.append(CheckResult(name, False, f"{type(exc).__name__}: {exc}"))
+    return results
+
+
+def main() -> int:
+    results = run_invariant_checks()
+    for result in results:
+        status = "PASS" if result.passed else "FAIL"
+        print(f"{status} {result.name}: {result.detail}")
+    passed = sum(result.passed for result in results)
+    print(f"ИТОГО: {passed}/{len(results)} проверок пройдено")
+    return 0 if passed == len(results) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
