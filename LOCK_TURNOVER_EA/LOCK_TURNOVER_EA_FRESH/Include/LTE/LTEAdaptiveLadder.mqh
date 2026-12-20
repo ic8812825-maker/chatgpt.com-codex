@@ -1094,12 +1094,29 @@ bool LTE_LadderRunAdaptiveSequence(const LTE_LadderPosition &initial_positions[]
       result_scores[stage]=selected_score;
       result_selections[stage]=selected_selection;
 
+      // Reuse the already broker-valued close-plan totals from the selected
+      // candidate. Re-running OrderCalcProfit here would repeat the same
+      // per-position valuation without changing the selected plan.
+      LTE_LadderClosePlan selected_close_plan;
+      ZeroMemory(selected_close_plan);
+      selected_close_plan.profitable_close_volume=selected_score.profitable_close_volume;
+      selected_close_plan.losing_close_volume=selected_score.losing_close_volume;
+      selected_close_plan.total_close_volume=selected_score.total_close_volume;
+      selected_close_plan.realized_gross=selected_score.realized_close_gross;
+      selected_close_plan.estimated_cost=selected_score.estimated_close_cost;
+      selected_close_plan.realized_net=selected_score.realized_close_net;
+      selected_close_plan.profitable_lots_exceed_losing_lots=
+         selected_score.profitable_lots_condition;
+      selected_close_plan.positive_realized_net=selected_score.positive_cash_condition;
+      selected_close_plan.valid=selected_score.valid;
+
       LTE_LadderPosition next_positions[];
       int next_count=0;
       LTE_LadderState next_state;
-      if(!LTE_LadderApplyStage(working_positions,selected_close,working_count,
-                               working_state,stage_flip_sides[stage],
-                               selected_flip,next_positions,next_count,next_state))
+      if(!LTE_LadderApplyStageWithPlan(working_positions,selected_close,working_count,
+                                       working_state,selected_close_plan,
+                                       stage_flip_sides[stage],selected_flip,
+                                       next_positions,next_count,next_state))
          return false;
       if(next_count<=0 && stage<stage_count-1)
          return false;
