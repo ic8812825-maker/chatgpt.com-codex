@@ -271,4 +271,62 @@ bool LTE_BuildBrokerLadderState(const string symbol,
    return true;
 }
 
+
+// Values the live basket at executable liquidation sides: BUY closes at Bid,
+// SELL closes at Ask. This is separate from the midpoint scenario model.
+bool LTE_EvaluateBrokerLiquidation(const string symbol,
+                                   const LTE_CycleLadderSnapshot &snapshot,
+                                   const LTE_LadderState &state,
+                                   double &floating_gross,
+                                   double &estimated_close_cost,
+                                   double &net_cycle_result,
+                                   string &error_message)
+{
+   floating_gross = 0.0;
+   estimated_close_cost = 0.0;
+   net_cycle_result = 0.0;
+   error_message = "";
+
+   if(!snapshot.verified || snapshot.position_count <= 0 ||
+      ArraySize(snapshot.positions) < snapshot.position_count)
+   {
+      error_message = "Verified non-empty snapshot required for liquidation valuation.";
+      return false;
+   }
+
+   double bid = SymbolInfoDouble(symbol, SYMBOL_BID);
+   double ask = SymbolInfoDouble(symbol, SYMBOL_ASK);
+   if(!MathIsValidNumber(bid) || !MathIsValidNumber(ask) ||
+      bid <= 0.0 || ask < bid)
+   {
+      error_message = "Executable Bid/Ask quotes are invalid.";
+      return false;
+   }
+
+   double total_volume = 0.0;
+   for(int i = 0; i < snapshot.position_count; i++)
+   {
+      const LTE_LadderPosition position = snapshot.positions[i];
+      double close_price = (position.side == POSITION_TYPE_BUY ? bid : ask);
+      double result = LTE_LadderPositionResultAtPrice(position, close_price, state);
+      if(!MathIsValidNumber(result))
+      {
+         error_message = "Position liquidation result is not finite.";
+         return false;
+      }
+      floating_gross += result;
+      total_volume += position.volume;
+   }
+
+   estimated_close_cost = total_volume * state.estimated_close_cost_per_lot;
+   net_cycle_result = state.realized_net + floating_gross - estimated_close_cost;
+   if(!MathIsValidNumber(net_cycle_result) ||
+      !MathIsValidNumber(estimated_close_cost))
+   {
+      error_message = "Liquidation valuation overflowed or became invalid.";
+      return false;
+   }
+   return true;
+}
+
 #endif // LTE_CYCLE_SNAPSHOT_MQH
