@@ -203,9 +203,10 @@ bool LTE_LadderEvaluateClosePlan(const LTE_LadderPosition &positions[],
    ZeroMemory(plan);
    if(count<=0 || ArraySize(positions)<count || ArraySize(close_volumes)<count)
       return false;
-   LTE_LadderMetrics current_metrics;
-   if(!LTE_LadderEvaluate(positions,count,state,state.current_price,current_metrics))
-      return false;
+   // Не вызываем LTE_LadderEvaluate() для всей корзины здесь:
+   // результат этой оценки не участвует в расчёте плана закрытия.
+   // Каждая реально закрываемая позиция ниже отдельно оценивается
+   // через OrderCalcProfit(), без повторной полной переоценки корзины.
 
    for(int i=0;i<count;i++)
    {
