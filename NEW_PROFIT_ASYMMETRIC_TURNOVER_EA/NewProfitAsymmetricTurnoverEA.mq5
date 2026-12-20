@@ -247,7 +247,8 @@ void LogSnapshot(const string reason)
                                     "close=%.8f shift_points=%.1f total_est=%.2f "
                                     "closed_profit=%.2f closed_swap=%.2f remaining_profit=%.2f remaining_swap=%.2f "
                                     "full_liquidation_profit=%.2f full_liquidation_swap=%.2f "
-                                    "full_liquidation_total=%.2f terminal_after_price_impact=%.2f "
+                                    "liquidation_bid=%.*f liquidation_ask=%.*f "
+                                     "full_liquidation_total=%.2f terminal_after_price_impact=%.2f "
                                      "closed_slippage_cost=%.2f closed_commission=%.2f "
                                      "liquidation_spread_cost=%.2f liquidation_slippage_cost=%.2f "
                                      "liquidation_commission=%.2f terminal_commission=%.2f "
@@ -264,6 +265,10 @@ void LogSnapshot(const string reason)
                                     comparison_rows[row].closed_estimated_swap,
                                     comparison_rows[row].remaining_projected_profit,
                                     comparison_rows[row].remaining_swap_estimate,
+                                    (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
+                                    comparison_rows[row].liquidation_bid,
+                                    (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
+                                    comparison_rows[row].liquidation_ask,
                                     comparison_rows[row].full_liquidation_estimated_profit,
                                     comparison_rows[row].full_liquidation_estimated_swap,
                                     comparison_rows[row].full_liquidation_estimated_result,
@@ -401,6 +406,17 @@ void LogSnapshot(const string reason)
 //+------------------------------------------------------------------+
 int OnInit()
 {
+   if(InpEstimatedCloseCommissionPerLot < 0.0 ||
+      InpEstimatedAdverseSlippagePoints < 0.0 ||
+      InpAdditionalLiquidationSpreadPoints < 0.0 ||
+      !MathIsValidNumber(InpEstimatedCloseCommissionPerLot) ||
+      !MathIsValidNumber(InpEstimatedAdverseSlippagePoints) ||
+      !MathIsValidNumber(InpAdditionalLiquidationSpreadPoints))
+   {
+      Print("ОШИБКА: параметры расходов закрытия должны быть конечными и неотрицательными.");
+      return INIT_PARAMETERS_INCORRECT;
+   }
+
    g_account_mode = (ENUM_ACCOUNT_MARGIN_MODE)AccountInfoInteger(ACCOUNT_MARGIN_MODE);
    g_is_hedging = (g_account_mode == ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
 
