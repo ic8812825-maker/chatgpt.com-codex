@@ -743,7 +743,7 @@ int OnInit()
                      "; auxiliary money-per-point sensitivity BUY profit-loss=",
                      DoubleToString(broker_ladder_state.buy_money_per_point_profit, 6), "/",
                      DoubleToString(broker_ladder_state.buy_money_per_point_loss, 6),
-                     "; scenario P/L uses OrderCalcProfit in account currency";
+                     "; scenario P/L uses OrderCalcProfit in account currency",
                      "; estimated close cost/lot=",
                      DoubleToString(EstimatedCloseCostPerLot, 2),
                      ". This is a midpoint scenario estimate, not executable liquidation.");
