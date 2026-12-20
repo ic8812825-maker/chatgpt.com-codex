@@ -1116,7 +1116,7 @@ bool LTE_LadderRunAdjacentAdaptiveSequence(const LTE_LadderPosition &initial_pos
    ArrayResize(stage_selections,0);
    ArrayResize(final_positions,0);
 
-   if(stage_count<=0 ||
+   if(stage_count<=0 || stage_count>2147483000/2 ||
       ArraySize(stage_trigger_prices)<stage_count ||
       ArraySize(stage_step_prices)<stage_count ||
       ArraySize(stage_flip_sides)<stage_count)
