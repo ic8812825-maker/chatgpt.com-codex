@@ -1,6 +1,10 @@
 #ifndef LTE_ADAPTIVE_PLAN_STORE_MQH
 #define LTE_ADAPTIVE_PLAN_STORE_MQH
 
+#include "LTEIdentity.mqh"
+#include "LTEOperationJournal.mqh"
+#include "LTEAdaptiveLadder.mqh"
+
 // Durable archive of a completed virtual plan. This module never reads the
 // archive as an execution instruction and never sends broker requests.
 
