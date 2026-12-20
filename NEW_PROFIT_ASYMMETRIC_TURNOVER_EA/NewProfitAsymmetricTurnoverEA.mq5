@@ -5,6 +5,7 @@
 #include "NPAFinancialLedger.mqh"
 #include "NPAPositionBook.mqh"
 #include "NPAGenerationManager.mqh"
+#include "NPABasketStateEngine.mqh"
 
 input ulong InpMagicNumber = 26012201;
 input bool  InpEnableTrading = false; // Резервный флаг. Торговая логика ещё не реализована.
@@ -155,6 +156,54 @@ void LogSnapshot(const string reason)
                NPAResolveGeneration(g_generation_manager,
                                     position_book[i].position_id);
          }
+
+         NPABasketState basket_state;
+         NPAGenerationState generation_states[];
+         const bool state_ok = NPABuildBasketState(
+            _Symbol, InpMagicNumber, realized,
+            position_book, basket_state, generation_states);
+
+         if(state_ok)
+         {
+            PrintFormat("[%s] BASKET STATE | open_positions=%d "
+                        "open_generations=%d BUY=%.2f SELL=%.2f "
+                        "net=%.2f gross=%.2f realized_history=%.2f "
+                        "floating_profit=%.2f floating_swap=%.2f "
+                        "equity_effect=%.2f",
+                        reason, basket_state.open_positions,
+                        basket_state.open_generations,
+                        basket_state.buy_volume, basket_state.sell_volume,
+                        basket_state.net_volume, basket_state.gross_volume,
+                        basket_state.realized_net_history,
+                        basket_state.floating_profit,
+                        basket_state.floating_swap,
+                        basket_state.total_equity_effect);
+
+            if(InpLogPositionLedger)
+            {
+               for(int g = 0; g < ArraySize(generation_states); ++g)
+               {
+                  PrintFormat("[%s] GENERATION STATE id=%I64d positions=%d "
+                              "BUY=%.2f SELL=%.2f net=%.2f "
+                              "realized_open=%.2f floating=%.2f "
+                              "swap=%.2f lifecycle_open=%.2f",
+                              reason, generation_states[g].generation_id,
+                              generation_states[g].position_count,
+                              generation_states[g].buy_volume,
+                              generation_states[g].sell_volume,
+                              generation_states[g].net_volume,
+                              generation_states[g].realized_net_open_positions,
+                              generation_states[g].floating_profit,
+                              generation_states[g].floating_swap,
+                              generation_states[g].lifecycle_net_open_positions);
+               }
+            }
+         }
+         else
+         {
+            PrintFormat("[%s] ERROR: не удалось построить BASKET STATE.", reason);
+         }
+
          PrintFormat("[%s] POSITION BOOK | positions=%d "
                      "BUY=%d/%.2f SELL=%d/%.2f net_volume=%.2f "
                      "realized_net=%.2f floating_profit=%.2f "
