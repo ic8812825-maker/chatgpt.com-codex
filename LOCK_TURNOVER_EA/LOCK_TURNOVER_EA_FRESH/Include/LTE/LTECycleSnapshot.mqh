@@ -182,6 +182,30 @@ bool LTE_LoadVerifiedCycleLadderSnapshot(
       // It is therefore valid for a registered identifier to have no live position.
    }
 
+   // A live position carrying this cycle identity must never be silently
+   // omitted just because its POSITION_IDENTIFIER was not registered.
+   for(int p = PositionsTotal() - 1; p >= 0; p--)
+   {
+      ulong ticket = PositionGetTicket(p);
+      if(ticket == 0)
+         continue;
+
+      string live_symbol = PositionGetString(POSITION_SYMBOL);
+      ulong live_magic = (ulong)PositionGetInteger(POSITION_MAGIC);
+      string live_comment = PositionGetString(POSITION_COMMENT);
+      if(!LTE_IdentityMatches(identity, live_symbol, live_magic, live_comment))
+         continue;
+
+      ulong live_id = (ulong)PositionGetInteger(POSITION_IDENTIFIER);
+      if(!LTE_CycleSnapshotHasObject(entries, entry_count,
+                                     LTE_OBJECT_POSITION, live_id))
+      {
+         error_message = "A live position matches the cycle identity but is absent from the object registry: " +
+                         (string)ticket;
+         return false;
+      }
+   }
+
    snapshot.verified = true;
    return true;
 }
