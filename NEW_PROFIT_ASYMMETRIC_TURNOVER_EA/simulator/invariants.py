@@ -16,6 +16,7 @@ from .candidates import (Candidate, CloseAction, OpenAction, generate_candidates
 from .engine import ExecutionConfig, apply_candidate
 from .candidate_evaluation import evaluate_candidates, pareto_candidate_ids
 from .scenario import Quote
+from .search import SearchLimits, search_scenario
 
 
 @dataclass(frozen=True)
@@ -218,6 +219,39 @@ def _check_candidate_evaluation_uses_each_path_and_keeps_source_isolated() -> No
     assert pareto_candidate_ids(report, "rise") == ["OPEN_SELL"]
 
 
+
+def _check_bounded_search_isolated_and_step_scoped() -> None:
+    basket = Basket()
+    basket.add_initial(Position("BASE", 1, BUY, 100.0, 1.0))
+    observed_steps: list[int] = []
+
+    def provider(current: Basket, bid: float, ask: float, step: int):
+        observed_steps.append(step)
+        return [Candidate(
+            "ADD_SELL",
+            opens=(OpenAction(SELL, 0.1, 2),),
+            label="bounded-search-check",
+        )]
+
+    report = search_scenario(
+        basket,
+        (Quote(100.0, 100.1), Quote(101.0, 101.1)),
+        provider,
+        scenario_name="two_step",
+        limits=SearchLimits(beam_width=5, max_nodes=10, max_depth=2),
+    )
+    assert report.depth == 2
+    assert report.generated_branches == 2
+    assert len(report.results) == 1
+    result = report.results[0]
+    assert len(result.candidate_ids) == 2
+    assert result.candidate_ids[0] != result.candidate_ids[1]
+    assert result.open_positions == 3
+    assert observed_steps == [0, 1]
+    assert len(basket.positions) == 1, "search mutated source basket"
+    assert report.classification == "PATH_SPECIFIC_HINDSIGHT_ORACLE_NOT_DEPLOYABLE"
+
+
 def run_invariant_checks() -> List[CheckResult]:
     checks: List[tuple[str, Callable[[], None]]] = [
         ("exposure_equals_signed_volume_sum", _check_exposure_identity),
@@ -230,6 +264,7 @@ def run_invariant_checks() -> List[CheckResult]:
         ("multi_open_bundle_generation_and_execution", _check_multi_open_bundle_generation_and_execution),
         ("open_bundle_grid_respects_constraints", _check_open_bundle_grid_constraints),
         ("candidate_evaluation_across_scenarios", _check_candidate_evaluation_uses_each_path_and_keeps_source_isolated),
+        ("bounded_search_is_isolated_and_step_scoped", _check_bounded_search_isolated_and_step_scoped),
     ]
     results: List[CheckResult] = []
     for name, check in checks:
