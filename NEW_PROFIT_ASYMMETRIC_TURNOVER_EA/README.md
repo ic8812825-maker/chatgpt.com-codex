@@ -28,7 +28,7 @@ NEW_PROFIT_ASYMMETRIC_TURNOVER_EA/
 Главный файл советника расположен в `Experts/` и подключает библиотеки из вложенной папки:
 
 ```mql5
-#include "Include\\NPA\\NPAFinancialLedger.mqh"
+#include "Include\NPA\NPAFinancialLedger.mqh"
 ```
 
 Все внутренние зависимости библиотек используют относительные имена файлов и находятся в той же папке `Experts/Include/NPA/`.
