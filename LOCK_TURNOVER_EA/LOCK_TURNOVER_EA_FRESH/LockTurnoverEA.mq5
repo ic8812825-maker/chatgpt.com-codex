@@ -773,6 +773,48 @@ int OnInit()
       }
    }
 
+
+   if(EnableAdaptivePlanning && g_cycle_identity_ready)
+   {
+      LTE_MarketSnapshot archive_market;
+      string archive_market_error="";
+      if(!LTE_LoadMarketSnapshot(_Symbol,archive_market,archive_market_error))
+      {
+         Print("LTE ADAPTIVE ARCHIVE RESTORE BLOCKED: cannot validate broker volume step: ",
+               archive_market_error);
+      }
+      else
+      {
+         string restored_plan_id="";
+         datetime restored_plan_time=0;
+         int restored_stage_count=0;
+         string restore_error="";
+         if(LTE_LoadLatestAdaptivePlan(g_cycle_identity,
+                                       _Symbol,
+                                       AlternatingLowerPrice,
+                                       AlternatingUpperPrice,
+                                       AdaptiveLevelCount,
+                                       EstimatedCloseCostPerLot,
+                                       archive_market.volume_step,
+                                       restored_plan_id,
+                                       restored_plan_time,
+                                       restored_stage_count,
+                                       restore_error))
+         {
+            Print("LTE ADAPTIVE ARCHIVE VERIFIED AFTER RESTART: plan=",
+                  restored_plan_id,
+                  "; saved time=",TimeToString(restored_plan_time,TIME_DATE|TIME_SECONDS),
+                  "; stages=",restored_stage_count,
+                  ". Informational archive only; it is not loaded as an execution queue.");
+         }
+         else
+         {
+            Print("LTE ADAPTIVE ARCHIVE NOT RESTORED: ",restore_error,
+                  ". A new virtual calculation may be performed when a verified live cycle snapshot is available.");
+         }
+      }
+   }
+
    long margin_mode = AccountInfoInteger(ACCOUNT_MARGIN_MODE);
    bool hedging_account = (margin_mode == ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
 
