@@ -73,7 +73,7 @@ def run_scenario(
         if quote.bid <= 0 or quote.ask < quote.bid:
             raise ValueError(f"invalid quote at step {step}")
 
-        candidate = policy(deepcopy(basket), quote.bid, quote.ask, step)
+        # Mark the pre-operation state too, so intrastep execution costs and\n        # adverse fills are reflected in the equity path and drawdown.\n        equity_curve.append(\n            basket.liquidation_equity(\n                quote.bid, quote.ask, cfg.estimated_exit_cost_per_lot\n            )\n        )\n\n        candidate = policy(deepcopy(basket), quote.bid, quote.ask, step)
         if not isinstance(candidate, Candidate):
             raise TypeError("policy must return a Candidate")
 
