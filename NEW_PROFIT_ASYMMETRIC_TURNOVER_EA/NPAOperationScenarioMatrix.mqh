@@ -20,6 +20,9 @@ struct NPAOperationScenarioMatrixRow
    double closed_commission_estimate;
    double remaining_projected_profit;
    double remaining_swap_estimate;
+   double future_swap_estimate;
+   double future_swap_buy_estimate;
+   double future_swap_sell_estimate;
    double full_liquidation_estimated_profit;
    double full_liquidation_estimated_swap;
    double full_liquidation_estimated_result;
@@ -48,6 +51,7 @@ bool NPABuildOperationScenarioMatrix(
    const double base_ask,
    const long snapshot_time_msc,
    const NPAExecutionCostAssumptions &costs,
+   const NPASwapForecastAssumptions &swap_assumptions,
    NPAOperationScenarioMatrixRow &rows[])
 {
    ArrayResize(rows, 0);
@@ -73,6 +77,9 @@ bool NPABuildOperationScenarioMatrix(
       rows[i].closed_commission_estimate = 0.0;
       rows[i].remaining_projected_profit = 0.0;
       rows[i].remaining_swap_estimate = 0.0;
+      rows[i].future_swap_estimate = 0.0;
+      rows[i].future_swap_buy_estimate = 0.0;
+      rows[i].future_swap_sell_estimate = 0.0;
       rows[i].full_liquidation_estimated_profit = 0.0;
       rows[i].full_liquidation_estimated_swap = 0.0;
       rows[i].full_liquidation_estimated_result = 0.0;
@@ -94,7 +101,7 @@ bool NPABuildOperationScenarioMatrix(
       NPAOperationScenarioResult value;
       if(!NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
             symbol, positions, candidate, base_bid, base_ask,
-            snapshot_time_msc, price_shifts[i], costs, value))
+            snapshot_time_msc, price_shifts[i], costs, swap_assumptions, value))
       {
          all_ok = false;
          continue;
@@ -112,6 +119,9 @@ bool NPABuildOperationScenarioMatrix(
       rows[i].closed_commission_estimate = value.closed_commission_estimate;
       rows[i].remaining_projected_profit = value.remaining_projected_profit;
       rows[i].remaining_swap_estimate = value.remaining_swap_estimate;
+      rows[i].future_swap_estimate = value.future_swap_estimate;
+      rows[i].future_swap_buy_estimate = value.future_swap_buy_estimate;
+      rows[i].future_swap_sell_estimate = value.future_swap_sell_estimate;
       rows[i].full_liquidation_estimated_profit = value.full_liquidation_estimated_profit;
       rows[i].full_liquidation_estimated_swap = value.full_liquidation_estimated_swap;
       rows[i].full_liquidation_estimated_result = value.full_liquidation_estimated_result;
