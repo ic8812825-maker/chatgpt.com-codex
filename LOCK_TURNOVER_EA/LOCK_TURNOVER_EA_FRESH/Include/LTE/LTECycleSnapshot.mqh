@@ -312,8 +312,10 @@ bool LTE_EvaluateBrokerLiquidation(const string symbol,
    for(int i = 0; i < snapshot.position_count; i++)
    {
       const LTE_LadderPosition position = snapshot.positions[i];
-      double close_price = (position.side == POSITION_TYPE_BUY ? bid : ask);
-      double result = LTE_LadderPositionResultAtPrice(position, close_price, state);
+      // The ladder valuation applies half-spread internally to obtain
+      // Bid for BUY liquidation and Ask for SELL liquidation.
+      double executable_mid = (bid + ask) * 0.5;
+      double result = LTE_LadderPositionResultAtPrice(position, executable_mid, state);
       if(!MathIsValidNumber(result))
       {
          error_message = "Position liquidation result is not finite.";
