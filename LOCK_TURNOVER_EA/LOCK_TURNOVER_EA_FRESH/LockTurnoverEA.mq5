@@ -407,6 +407,13 @@ bool LTE_RunAlternatingAdaptivePlan()
       return false;
    }
 
+   string snapshot_fingerprint=LTE_AdaptiveSnapshotFingerprint(snapshot);
+   if(snapshot_fingerprint=="")
+   {
+      Print("LTE ADAPTIVE PLAN BLOCKED: cannot build a stable fingerprint of the verified cycle inventory.");
+      return false;
+   }
+
    string persist_error="";
    if(!LTE_SaveAdaptivePlan(g_cycle_identity,
                             _Symbol,
@@ -415,6 +422,7 @@ bool LTE_RunAlternatingAdaptivePlan()
                             AdaptiveLevelCount,
                             EstimatedCloseCostPerLot,
                             market.volume_step,
+                            snapshot_fingerprint,
                             triggers,
                             scenario_grid,
                             close_volumes,
@@ -785,17 +793,27 @@ int OnInit()
       }
       else
       {
+         LTE_CycleLadderSnapshot restore_snapshot;
+         string restore_snapshot_error="";
+         string restore_fingerprint="";
+         if(LTE_LoadVerifiedCycleLadderSnapshot(g_cycle_identity,
+                                                restore_snapshot,
+                                                restore_snapshot_error))
+            restore_fingerprint=LTE_AdaptiveSnapshotFingerprint(restore_snapshot);
+
          string restored_plan_id="";
          datetime restored_plan_time=0;
          int restored_stage_count=0;
          string restore_error="";
-         if(LTE_LoadLatestAdaptivePlan(g_cycle_identity,
+         if(restore_fingerprint!="" &&
+            LTE_LoadLatestAdaptivePlan(g_cycle_identity,
                                        _Symbol,
                                        AlternatingLowerPrice,
                                        AlternatingUpperPrice,
                                        AdaptiveLevelCount,
                                        EstimatedCloseCostPerLot,
                                        archive_market.volume_step,
+                                       restore_fingerprint,
                                        restored_plan_id,
                                        restored_plan_time,
                                        restored_stage_count,
@@ -809,6 +827,8 @@ int OnInit()
          }
          else
          {
+            if(restore_fingerprint=="")
+               restore_error="Current cycle inventory fingerprint is unavailable; archive freshness cannot be established. "+restore_snapshot_error;
             Print("LTE ADAPTIVE ARCHIVE NOT RESTORED: ",restore_error,
                   ". A new virtual calculation may be performed when a verified live cycle snapshot is available.");
          }
