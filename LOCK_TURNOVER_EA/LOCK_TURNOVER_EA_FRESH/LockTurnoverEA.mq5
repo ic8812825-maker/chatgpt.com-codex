@@ -10,6 +10,7 @@
 #include "Include/LTE/LTEInitialLock.mqh"
 #include "Include/LTE/LTEInitialLockJournal.mqh"
 #include "Include/LTE/LTECycleSnapshot.mqh"
+#include "Include/LTE/LTEAdaptivePlanStore.mqh"
 
 // -----------------------------------------------------------------------------
 // LOCK TURNOVER EA — trade-event integration scaffold
@@ -404,6 +405,33 @@ bool LTE_RunAlternatingAdaptivePlan()
    {
       Print("LTE ADAPTIVE PLAN NOT FOUND: at least one stage has no feasible full-search candidate, or the complete search exceeds the configured candidate limit. No partial sequence was accepted.");
       return false;
+   }
+
+   string persist_error="";
+   if(!LTE_SaveAdaptivePlan(g_cycle_identity,
+                            _Symbol,
+                            AlternatingLowerPrice,
+                            AlternatingUpperPrice,
+                            AdaptiveLevelCount,
+                            EstimatedCloseCostPerLot,
+                            market.volume_step,
+                            triggers,
+                            scenario_grid,
+                            close_volumes,
+                            close_offsets,
+                            position_counts,
+                            flip_volumes,
+                            scores,
+                            selections,
+                            stage_count,
+                            persist_error))
+   {
+      Print("LTE ADAPTIVE PLAN PERSISTENCE WARNING: calculation succeeded, but archive write failed: ",
+            persist_error);
+   }
+   else
+   {
+      Print("LTE ADAPTIVE PLAN ARCHIVED in FILE_COMMON. Archive is informational only; it is not an execution queue.");
    }
 
    Print("LTE ADAPTIVE PLAN READY (VIRTUAL ONLY). Stages=",stage_count,
