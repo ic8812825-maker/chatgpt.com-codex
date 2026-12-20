@@ -10,8 +10,7 @@ from typing import Dict, Mapping, Sequence
 
 from .core import Basket
 from .engine import ExecutionConfig
-from .policies import Policy
-from .scenario import Quote, ScenarioResult, run_scenario
+from .scenario import Policy, Quote, ScenarioResult, run_scenario
 
 
 @dataclass(frozen=True)
