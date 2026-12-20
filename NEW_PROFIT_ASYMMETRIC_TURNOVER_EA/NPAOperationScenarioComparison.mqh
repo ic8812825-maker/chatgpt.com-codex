@@ -24,6 +24,9 @@ struct NPAOperationScenarioComparisonRow
    double closed_commission_estimate;
    double remaining_projected_profit;
    double remaining_swap_estimate;
+   double future_swap_estimate;
+   double future_swap_buy_estimate;
+   double future_swap_sell_estimate;
    double full_liquidation_estimated_profit;
    double full_liquidation_estimated_swap;
    double full_liquidation_estimated_result;
@@ -49,6 +52,7 @@ bool NPABuildOperationScenarioComparison(
    const NPAOperationCandidate &candidates[],
    const double &price_shifts[],
    const NPAExecutionCostAssumptions &costs,
+   const NPASwapForecastAssumptions &swap_assumptions,
    NPAOperationScenarioComparisonRow &rows[])
 {
    ArrayResize(rows, 0);
@@ -73,7 +77,7 @@ bool NPABuildOperationScenarioComparison(
       NPAOperationScenarioMatrixRow matrix[];
       const bool matrix_ok = NPABuildOperationScenarioMatrix(
          symbol, positions, candidates[c], price_shifts,
-         tick.bid, tick.ask, (long)tick.time_msc, costs, matrix);
+         tick.bid, tick.ask, (long)tick.time_msc, costs, swap_assumptions, matrix);
       if(!matrix_ok)
          all_ok = false;
 
@@ -99,6 +103,9 @@ bool NPABuildOperationScenarioComparison(
          rows[out].closed_commission_estimate = matrix[s].closed_commission_estimate;
          rows[out].remaining_projected_profit = matrix[s].remaining_projected_profit;
          rows[out].remaining_swap_estimate = matrix[s].remaining_swap_estimate;
+         rows[out].future_swap_estimate = matrix[s].future_swap_estimate;
+         rows[out].future_swap_buy_estimate = matrix[s].future_swap_buy_estimate;
+         rows[out].future_swap_sell_estimate = matrix[s].future_swap_sell_estimate;
          rows[out].full_liquidation_estimated_profit = matrix[s].full_liquidation_estimated_profit;
          rows[out].full_liquidation_estimated_swap = matrix[s].full_liquidation_estimated_swap;
          rows[out].full_liquidation_estimated_result = matrix[s].full_liquidation_estimated_result;
