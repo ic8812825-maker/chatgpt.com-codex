@@ -45,6 +45,7 @@ bool NPABuildOperationScenarioMatrix(
    const double base_bid,
    const double base_ask,
    const long snapshot_time_msc,
+   const NPAExecutionCostAssumptions &costs,
    NPAOperationScenarioMatrixRow &rows[])
 {
    ArrayResize(rows, 0);
