@@ -15,6 +15,8 @@ struct NPAOperationScenarioComparisonRow
    long   snapshot_time_msc;
    double scenario_bid;
    double scenario_ask;
+   double liquidation_bid;
+   double liquidation_ask;
    double closed_estimated_profit;
    double closed_estimated_swap;
    double closed_estimated_result;
@@ -88,6 +90,8 @@ bool NPABuildOperationScenarioComparison(
          rows[out].snapshot_time_msc = (long)tick.time_msc;
          rows[out].scenario_bid = matrix[s].scenario_bid;
          rows[out].scenario_ask = matrix[s].scenario_ask;
+         rows[out].liquidation_bid = matrix[s].liquidation_bid;
+         rows[out].liquidation_ask = matrix[s].liquidation_ask;
          rows[out].closed_estimated_profit = matrix[s].closed_estimated_profit;
          rows[out].closed_estimated_swap = matrix[s].closed_estimated_swap;
          rows[out].closed_estimated_result = matrix[s].closed_estimated_result;
