@@ -109,4 +109,96 @@ bool LTE_CalculatePartialFlipGeometry(const double initial_buy_volume,
    return true;
 }
 
+
+// Builds the fixed two-price trigger ladder:
+// T1/T3/T5/... = lower_price; T2/T4/T6/... = upper_price.
+// The continuation scenario is NOT the next alternating trigger. It extends
+// one full level gap beyond the current trigger in the direction of arrival.
+bool LTE_BuildAlternatingLevelPrices(const double lower_price,
+                                     const double upper_price,
+                                     const int level_count,
+                                     double &level_prices[],
+                                     string &error_message)
+{
+   error_message = "";
+   ArrayResize(level_prices, 0);
+   if(!MathIsValidNumber(lower_price) ||
+      !MathIsValidNumber(upper_price) ||
+      lower_price <= 0.0 || upper_price <= lower_price ||
+      level_count < 2 || level_count > 50)
+   {
+      error_message = "Alternating ladder requires 2..50 levels and upper_price > lower_price > 0.";
+      return false;
+   }
+
+   if(ArrayResize(level_prices, level_count) != level_count)
+   {
+      error_message = "Cannot allocate alternating level-price array.";
+      return false;
+   }
+
+   for(int i = 0; i < level_count; i++)
+      level_prices[i] = ((i % 2) == 0 ? lower_price : upper_price);
+
+   return true;
+}
+
+// Creates the two financial scenarios for T2..Tn.
+// At each stage, reversal returns to the preceding alternating trigger.
+// Continuation moves one full gap farther in the direction from the previous
+// trigger to the current trigger. Example: T1=1.10000, T2=1.13000,
+// gap=0.03000 -> T2 reversal=1.10000, continuation=1.16000.
+// For T3=1.10000, the mirrored scenarios are 1.13000 and 1.07000.
+bool LTE_BuildAlternatingLevelScenarios(const double lower_price,
+                                        const double upper_price,
+                                        const int level_count,
+                                        double &stage_trigger_prices[],
+                                        double &stage_step_prices[],
+                                        ENUM_POSITION_TYPE &stage_flip_sides[],
+                                        string &error_message)
+{
+   error_message = "";
+   ArrayResize(stage_trigger_prices, 0);
+   ArrayResize(stage_step_prices, 0);
+   ArrayResize(stage_flip_sides, 0);
+
+   double levels[];
+   if(!LTE_BuildAlternatingLevelPrices(lower_price, upper_price,
+                                       level_count, levels, error_message))
+      return false;
+
+   int stage_count = level_count - 1; // T1 establishes the first reference.
+   if(ArrayResize(stage_trigger_prices, stage_count) != stage_count ||
+      ArrayResize(stage_step_prices, stage_count) != stage_count ||
+      ArrayResize(stage_flip_sides, stage_count) != stage_count)
+   {
+      error_message = "Cannot allocate alternating scenario arrays.";
+      ArrayResize(stage_trigger_prices, 0);
+      ArrayResize(stage_step_prices, 0);
+      ArrayResize(stage_flip_sides, 0);
+      return false;
+   }
+
+   for(int i = 1; i < level_count; i++)
+   {
+      double gap = MathAbs(levels[i] - levels[i - 1]);
+      if(gap <= 0.0 || !MathIsValidNumber(gap))
+      {
+         error_message = "Adjacent trigger levels must have a positive finite distance.";
+         ArrayResize(stage_trigger_prices, 0);
+         ArrayResize(stage_step_prices, 0);
+         ArrayResize(stage_flip_sides, 0);
+         return false;
+      }
+
+      int stage = i - 1;
+      stage_trigger_prices[stage] = levels[i];
+      stage_step_prices[stage] = gap;
+      stage_flip_sides[stage] = (levels[i] > levels[i - 1] ?
+                                 POSITION_TYPE_BUY : POSITION_TYPE_SELL);
+   }
+
+   return true;
+}
+
 #endif // LTE_GEOMETRY_MQH
