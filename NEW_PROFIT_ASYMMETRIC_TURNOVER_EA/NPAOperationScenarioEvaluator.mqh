@@ -18,6 +18,8 @@ struct NPAOperationScenarioResult
    double full_liquidation_estimated_profit;
    double full_liquidation_estimated_swap;
    double full_liquidation_estimated_result;
+   // Итог: закрываемая часть по базовой котировке + ликвидация остатка по сценарию.
+   double terminal_estimated_result;
    int    full_liquidation_position_count;
    double projected_position_result;
    double remaining_buy_volume;
@@ -53,6 +55,7 @@ bool NPAEvaluateOperationAtPriceShiftFromQuote(
    result.full_liquidation_estimated_profit = 0.0;
    result.full_liquidation_estimated_swap = 0.0;
    result.full_liquidation_estimated_result = 0.0;
+   result.terminal_estimated_result = 0.0;
    result.full_liquidation_position_count = 0;
    result.projected_position_result = 0.0;
    result.remaining_buy_volume = 0.0;
@@ -154,9 +157,10 @@ bool NPAEvaluateOperationAtPriceShiftFromQuote(
    result.full_liquidation_estimated_result =
       result.full_liquidation_estimated_profit +
       result.full_liquidation_estimated_swap;
-   result.projected_position_result =
+   result.terminal_estimated_result =
       result.closed_estimated_profit + result.closed_estimated_swap +
-      result.remaining_projected_profit + result.remaining_swap_estimate;
+      result.full_liquidation_estimated_result;
+   result.projected_position_result = result.terminal_estimated_result;
    return true;
 }
 
