@@ -177,10 +177,21 @@ bool LTE_LoadLatestAdaptivePlan(const LTE_CycleIdentity &identity,
       return false;
    }
 
+   // Share the same exclusive sidecar lock with the writer so a reader
+   // cannot inspect an archive while another instance appends a record.
+   string lock_name=filename+".lck";
    ResetLastError();
+   int lock_handle=FileOpen(lock_name,FILE_READ|FILE_WRITE|FILE_BIN|FILE_COMMON);
+   if(lock_handle==INVALID_HANDLE)
+   {
+      error_message="Cannot lock adaptive-plan archive for reading. Error="+IntegerToString(GetLastError());
+      return false;
+   }
+
    int handle=FileOpen(filename,FILE_READ|FILE_BIN|FILE_COMMON);
    if(handle==INVALID_HANDLE)
    {
+      FileClose(lock_handle);
       error_message="No readable adaptive-plan archive. Error="+IntegerToString(GetLastError());
       return false;
    }
@@ -194,6 +205,7 @@ bool LTE_LoadLatestAdaptivePlan(const LTE_CycleIdentity &identity,
       raw+=ShortToString((ushort)byte_value);
    }
    FileClose(handle);
+   FileClose(lock_handle);
 
    if(raw=="")
    {
