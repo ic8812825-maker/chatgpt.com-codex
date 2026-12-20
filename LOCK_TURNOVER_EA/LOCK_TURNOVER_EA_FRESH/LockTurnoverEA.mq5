@@ -9,6 +9,7 @@
 #include "Include/LTE/LTETradeExecutor.mqh"
 #include "Include/LTE/LTEInitialLock.mqh"
 #include "Include/LTE/LTEInitialLockJournal.mqh"
+#include "Include/LTE/LTECycleSnapshot.mqh"
 
 // -----------------------------------------------------------------------------
 // LOCK TURNOVER EA — trade-event integration scaffold
@@ -482,6 +483,40 @@ int OnInit()
          }
       }
    }
+   if(g_cycle_identity_ready)
+   {
+      LTE_CycleLadderSnapshot cycle_snapshot;
+      string cycle_snapshot_error = "";
+      if(!LTE_LoadVerifiedCycleLadderSnapshot(g_cycle_identity,
+                                              cycle_snapshot,
+                                              cycle_snapshot_error))
+      {
+         Print("LTE ADAPTIVE SNAPSHOT BLOCKED: ", cycle_snapshot_error);
+      }
+      else
+      {
+         double snapshot_buy = 0.0;
+         double snapshot_sell = 0.0;
+         for(int i = 0; i < cycle_snapshot.position_count; i++)
+         {
+            if(cycle_snapshot.positions[i].side == POSITION_TYPE_BUY)
+               snapshot_buy += cycle_snapshot.positions[i].volume;
+            else if(cycle_snapshot.positions[i].side == POSITION_TYPE_SELL)
+               snapshot_sell += cycle_snapshot.positions[i].volume;
+         }
+
+         Print("LTE VERIFIED CYCLE SNAPSHOT: live positions=",
+               cycle_snapshot.position_count,
+               "; BUY volume=", DoubleToString(snapshot_buy, 8),
+               "; SELL volume=", DoubleToString(snapshot_sell, 8),
+               "; registered historical deals=", cycle_snapshot.registered_deals,
+               "; registered position identifiers=", cycle_snapshot.registered_positions,
+               "; realized net from registered deal records=",
+               DoubleToString(cycle_snapshot.realized_net, 2),
+               ". Read-only snapshot; adaptive selection and trading are not started.");
+      }
+   }
+
    long margin_mode = AccountInfoInteger(ACCOUNT_MARGIN_MODE);
    bool hedging_account = (margin_mode == ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
 
