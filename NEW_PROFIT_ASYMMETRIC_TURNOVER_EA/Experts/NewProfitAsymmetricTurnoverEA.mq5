@@ -1,0 +1,531 @@
+#property strict
+#property version   "0.10"
+#property description "Наблюдательный каркас NEW PROFIT ASYMMETRIC TURNOVER EA. Торговые операции не выполняются."
+
+#include "..\\Include\\NPA\\NPAFinancialLedger.mqh"
+#include "..\\Include\\NPA\\NPAPositionBook.mqh"
+#include "..\\Include\\NPA\\NPAGenerationManager.mqh"
+#include "..\\Include\\NPA\\NPABasketStateEngine.mqh"
+#include "..\\Include\\NPA\\NPAOperationPlanner.mqh"
+#include "..\\Include\\NPA\\NPAOperationScenarioEvaluator.mqh"
+#include "..\\Include\\NPA\\NPAOperationScenarioMatrix.mqh"
+#include "..\\Include\\NPA\\NPAOperationScenarioComparison.mqh"
+
+input ulong InpMagicNumber = 26012201;
+input bool  InpEnableTrading = false; // Резервный флаг. Торговая логика ещё не реализована.
+input bool  InpLogEachTick = false;
+input datetime InpLedgerFrom = 0; // 0 = вся доступная история счёта.
+input bool  InpLogPositionLedger = false;
+input bool  InpLogOperationCandidates = false; // Только расчёт сценариев, без исполнения.
+input bool  InpLogScenarioEvaluation = false; // Матрица переоценки при разных сдвигах.
+input double InpScenarioDownPoints = 0.0; // Отрицательный сдвиг в пунктах; 0 отключает строку.
+input double InpScenarioUpPoints = 0.0; // Положительный сдвиг в пунктах; 0 отключает строку.
+input double InpEstimatedCloseCommissionPerLot = 0.0; // Валюта счёта на 1 лот за одну сторону закрытия.
+input double InpEstimatedAdverseSlippagePoints = 0.0; // Неблагоприятное проскальзывание каждого закрытия, пункты.
+input double InpAdditionalLiquidationSpreadPoints = 0.0; // Дополнительная полная ширина спреда при будущей ликвидации, пункты.
+input double InpSwapLongPerLotPerRollover = 0.0; // BUY: валюта счёта на 1 лот за обычный перенос.
+input double InpSwapShortPerLotPerRollover = 0.0; // SELL: валюта счёта на 1 лот за обычный перенос.
+input int    InpSwapForecastCalendarDays = 0; // Горизонт будущего удержания в календарных днях.
+input int    InpSwapTripleWeekday = 3; // 0=вс ... 6=сб; день тройного начисления.
+input double InpSwapTripleMultiplier = 3.0; // Множитель начисления в указанный день.
+
+struct BasketSnapshot
+{
+   int      positions;
+   int      buy_positions;
+   int      sell_positions;
+   double   buy_volume;
+   double   sell_volume;
+   double   net_volume;
+   double   floating_profit;
+   double   floating_swap;
+   double   floating_total;
+};
+
+ENUM_ACCOUNT_MARGIN_MODE g_account_mode;
+bool g_is_hedging = false;
+datetime g_last_log_bar = 0;
+NPAGenerationManager g_generation_manager;
+
+//+------------------------------------------------------------------+
+//| Human-readable account margin mode                               |
+//+------------------------------------------------------------------+
+string AccountModeToString(const ENUM_ACCOUNT_MARGIN_MODE mode)
+{
+   switch(mode)
+   {
+      case ACCOUNT_MARGIN_MODE_RETAIL_HEDGING: return "HEDGING";
+      case ACCOUNT_MARGIN_MODE_RETAIL_NETTING: return "NETTING";
+      case ACCOUNT_MARGIN_MODE_EXCHANGE:       return "EXCHANGE";
+   }
+   return "UNKNOWN";
+}
+
+//+------------------------------------------------------------------+
+//| Collect only positions belonging to this chart symbol and magic  |
+//+------------------------------------------------------------------+
+void CollectBasket(BasketSnapshot &snapshot)
+{
+   snapshot.positions       = 0;
+   snapshot.buy_positions   = 0;
+   snapshot.sell_positions  = 0;
+   snapshot.buy_volume      = 0.0;
+   snapshot.sell_volume     = 0.0;
+   snapshot.net_volume      = 0.0;
+   snapshot.floating_profit = 0.0;
+   snapshot.floating_swap   = 0.0;
+   snapshot.floating_total  = 0.0;
+
+   const int total = PositionsTotal();
+   for(int i = 0; i < total; ++i)
+   {
+      const ulong ticket = PositionGetTicket(i);
+      if(ticket == 0)
+         continue;
+
+      if(PositionGetString(POSITION_SYMBOL) != _Symbol)
+         continue;
+
+      if((ulong)PositionGetInteger(POSITION_MAGIC) != InpMagicNumber)
+         continue;
+
+      const ENUM_POSITION_TYPE type =
+         (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+      const double volume = PositionGetDouble(POSITION_VOLUME);
+      const double profit = PositionGetDouble(POSITION_PROFIT);
+      const double swap   = PositionGetDouble(POSITION_SWAP);
+
+      snapshot.positions++;
+      snapshot.floating_profit += profit;
+      snapshot.floating_swap   += swap;
+
+      if(type == POSITION_TYPE_BUY)
+      {
+         snapshot.buy_positions++;
+         snapshot.buy_volume += volume;
+      }
+      else if(type == POSITION_TYPE_SELL)
+      {
+         snapshot.sell_positions++;
+         snapshot.sell_volume += volume;
+      }
+   }
+
+   snapshot.net_volume     = snapshot.buy_volume - snapshot.sell_volume;
+   snapshot.floating_total = snapshot.floating_profit + snapshot.floating_swap;
+}
+
+//+------------------------------------------------------------------+
+//| Print an auditable account/basket snapshot                        |
+//+------------------------------------------------------------------+
+void LogSnapshot(const string reason)
+{
+   BasketSnapshot basket;
+   CollectBasket(basket);
+
+   MqlTick tick;
+   const bool has_tick = SymbolInfoTick(_Symbol, tick);
+
+   string quote = "Bid/Ask unavailable";
+   if(has_tick)
+      quote = StringFormat("Bid=%.*f Ask=%.*f",
+                           (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
+                           tick.bid,
+                           (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
+                           tick.ask);
+
+   PrintFormat("[%s] %s | mode=%s | magic=%I64u | positions=%d "
+               "BUY=%d/%.2f SELL=%d/%.2f net=%.2f "
+               "floating_profit=%.2f swap=%.2f floating_total=%.2f | %s",
+               reason, _Symbol, AccountModeToString(g_account_mode),
+               InpMagicNumber, basket.positions,
+               basket.buy_positions, basket.buy_volume,
+               basket.sell_positions, basket.sell_volume,
+               basket.net_volume, basket.floating_profit,
+               basket.floating_swap, basket.floating_total, quote);
+
+   NPARealizedPosition realized_positions[];
+   NPARealizedLedger realized;
+   const bool history_ok = NPACollectRealizedLedger(
+      _Symbol, InpMagicNumber, InpLedgerFrom, TimeCurrent(),
+      realized_positions, realized);
+
+   if(history_ok)
+   {
+      PrintFormat("[%s] REALIZED ledger | deals=%d position_ids=%d "
+                  "profit=%.2f commission=%.2f swap=%.2f fee=%.2f net=%.2f",
+                  reason, realized.deal_count, realized.position_count,
+                  realized.profit, realized.commission, realized.swap,
+                  realized.fee, realized.net);
+
+      NPAPositionRecord position_book[];
+      NPAPositionBookSummary book_summary;
+      const bool book_ok = NPACollectPositionBook(
+         _Symbol, InpMagicNumber, realized_positions,
+         position_book, book_summary);
+
+      if(book_ok)
+      {
+         for(int i = 0; i < ArraySize(position_book); ++i)
+         {
+            position_book[i].generation_id =
+               NPAResolveGeneration(g_generation_manager,
+                                    position_book[i].position_id);
+         }
+
+         NPABasketState basket_state;
+         NPAGenerationState generation_states[];
+         const bool state_ok = NPABuildBasketState(
+            _Symbol, InpMagicNumber, realized,
+            position_book, basket_state, generation_states);
+
+         if(state_ok)
+         {
+            PrintFormat("[%s] BASKET STATE | open_positions=%d "
+                        "open_generations=%d BUY=%.2f SELL=%.2f "
+                        "net=%.2f gross=%.2f realized_history=%.2f "
+                        "floating_profit=%.2f floating_swap=%.2f "
+                        "equity_effect=%.2f",
+                        reason, basket_state.open_positions,
+                        basket_state.open_generations,
+                        basket_state.buy_volume, basket_state.sell_volume,
+                        basket_state.net_volume, basket_state.gross_volume,
+                        basket_state.realized_net_history,
+                        basket_state.floating_profit,
+                        basket_state.floating_swap,
+                        basket_state.total_equity_effect);
+
+            if(InpLogOperationCandidates)
+            {
+               NPAOperationCandidate operation_candidates[];
+               if(NPAPlannerBuildBaseCandidates(_Symbol, position_book,
+                                                operation_candidates))
+               {
+                  if(InpLogScenarioEvaluation)
+               {
+                  double scenario_shifts[];
+                  int shift_count = 1;
+                  if(InpScenarioDownPoints > 0.0)
+                     shift_count++;
+                  if(InpScenarioUpPoints > 0.0)
+                     shift_count++;
+                  ArrayResize(scenario_shifts, shift_count);
+                  int shift_index = 0;
+                  if(InpScenarioDownPoints > 0.0)
+                     scenario_shifts[shift_index++] = -InpScenarioDownPoints * _Point;
+                  scenario_shifts[shift_index++] = 0.0;
+                  if(InpScenarioUpPoints > 0.0)
+                     scenario_shifts[shift_index++] = InpScenarioUpPoints * _Point;
+
+                  NPAExecutionCostAssumptions cost_assumptions;
+                  NPAResetExecutionCostAssumptions(cost_assumptions);
+                  cost_assumptions.close_commission_per_lot =
+                     InpEstimatedCloseCommissionPerLot;
+                  cost_assumptions.adverse_slippage_points =
+                     InpEstimatedAdverseSlippagePoints;
+                  cost_assumptions.additional_liquidation_spread_points =
+                     InpAdditionalLiquidationSpreadPoints;
+
+                  NPASwapForecastAssumptions swap_assumptions;
+                  NPAResetSwapForecastAssumptions(swap_assumptions);
+                  swap_assumptions.long_per_lot_per_rollover =
+                     InpSwapLongPerLotPerRollover;
+                  swap_assumptions.short_per_lot_per_rollover =
+                     InpSwapShortPerLotPerRollover;
+                  swap_assumptions.forecast_calendar_days =
+                     InpSwapForecastCalendarDays;
+                  swap_assumptions.triple_swap_weekday =
+                     InpSwapTripleWeekday;
+                  swap_assumptions.triple_swap_multiplier =
+                     InpSwapTripleMultiplier;
+
+                  NPAOperationScenarioComparisonRow comparison_rows[];
+                  const bool comparison_ok = NPABuildOperationScenarioComparison(
+                     _Symbol, position_book, operation_candidates,
+                     scenario_shifts, cost_assumptions, swap_assumptions,
+                     comparison_rows);
+                  if(ArraySize(comparison_rows) > 0)
+                  {
+                     PrintFormat("[%s] COMPARISON QUOTE SNAPSHOT | Bid=%.*f Ask=%.*f time_msc=%I64d "
+                                  "close_commission_per_lot=%.2f slippage_points=%.1f extra_liquidation_spread_points=%.1f "
+                                  "swap_long=%.2f swap_short=%.2f swap_days=%d triple_day=%d triple_multiplier=%.2f",
+                                 reason,
+                                 (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
+                                 comparison_rows[0].base_bid,
+                                 (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
+                                 comparison_rows[0].base_ask,
+                                 comparison_rows[0].snapshot_time_msc,
+                                  cost_assumptions.close_commission_per_lot,
+                                  cost_assumptions.adverse_slippage_points,
+                                  cost_assumptions.additional_liquidation_spread_points,
+                                  swap_assumptions.long_per_lot_per_rollover,
+                                  swap_assumptions.short_per_lot_per_rollover,
+                                  swap_assumptions.forecast_calendar_days,
+                                  swap_assumptions.triple_swap_weekday,
+                                  swap_assumptions.triple_swap_multiplier);
+                  }
+                  for(int row = 0; row < ArraySize(comparison_rows); ++row)
+                  {
+                     if(comparison_rows[row].evaluation_ok)
+                     {
+                        PrintFormat("[%s] OPERATION COMPARISON candidate=%d %s ticket=%I64u "
+                                    "close=%.8f shift_points=%.1f terminal_net_est=%.2f "
+                                    "closed_profit=%.2f closed_swap=%.2f remaining_profit=%.2f remaining_accrued_swap=%.2f "
+                                    "future_swap=%.2f future_swap_buy=%.2f future_swap_sell=%.2f "
+                                    "full_liquidation_profit=%.2f full_liquidation_swap=%.2f "
+                                    "liquidation_bid=%.*f liquidation_ask=%.*f "
+                                     "full_liquidation_total=%.2f terminal_after_price_impact=%.2f "
+                                     "closed_slippage_cost=%.2f closed_commission=%.2f "
+                                     "liquidation_spread_cost=%.2f liquidation_slippage_cost=%.2f "
+                                     "liquidation_commission=%.2f terminal_commission=%.2f "
+                                     "liquidation_positions=%d "
+                                    "net=%.8f gross=%.8f positions=%d",
+                                    reason,
+                                    comparison_rows[row].candidate_index,
+                                    NPAOperationKindToString(comparison_rows[row].operation_kind),
+                                    comparison_rows[row].target_ticket,
+                                    comparison_rows[row].close_volume,
+                                    comparison_rows[row].price_shift / _Point,
+                                    comparison_rows[row].projected_position_result,
+                                    comparison_rows[row].closed_estimated_profit,
+                                    comparison_rows[row].closed_estimated_swap,
+                                    comparison_rows[row].remaining_projected_profit,
+                                    comparison_rows[row].remaining_swap_estimate,
+                                    comparison_rows[row].future_swap_estimate,
+                                    comparison_rows[row].future_swap_buy_estimate,
+                                    comparison_rows[row].future_swap_sell_estimate,
+                                    comparison_rows[row].full_liquidation_estimated_profit,
+                                    comparison_rows[row].full_liquidation_estimated_swap,
+                                    (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
+                                    comparison_rows[row].liquidation_bid,
+                                    (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
+                                    comparison_rows[row].liquidation_ask,
+                                    comparison_rows[row].full_liquidation_estimated_profit,
+                                    comparison_rows[row].full_liquidation_estimated_swap,
+                                    comparison_rows[row].full_liquidation_estimated_result,
+                                    comparison_rows[row].terminal_estimated_result,
+                                    comparison_rows[row].closed_slippage_cost,
+                                    comparison_rows[row].closed_commission_estimate,
+                                    comparison_rows[row].full_liquidation_spread_cost,
+                                    comparison_rows[row].full_liquidation_slippage_cost,
+                                    comparison_rows[row].full_liquidation_commission_estimate,
+                                    comparison_rows[row].terminal_commission_estimate,
+                                    comparison_rows[row].full_liquidation_position_count,
+                                    comparison_rows[row].remaining_net_volume,
+                                    comparison_rows[row].remaining_gross_volume,
+                                    comparison_rows[row].remaining_position_count);
+                     }
+                     else
+                     {
+                        PrintFormat("[%s] OPERATION COMPARISON ERROR candidate=%d %s ticket=%I64u shift_points=%.1f",
+                                    reason,
+                                    comparison_rows[row].candidate_index,
+                                    NPAOperationKindToString(comparison_rows[row].operation_kind),
+                                    comparison_rows[row].target_ticket,
+                                    comparison_rows[row].price_shift / _Point);
+                     }
+                  }
+                  if(!comparison_ok)
+                     PrintFormat("[%s] WARNING: часть строк сравнительной таблицы не рассчитана.",
+                                 reason);
+               }
+
+               for(int op = 0; op < ArraySize(operation_candidates); ++op)
+               {
+                     PrintFormat("[%s] OPERATION CANDIDATE %s ticket=%I64u "
+                                 "close=%.8f remaining_positions=%d "
+                                 "BUY=%.8f SELL=%.8f net=%.8f gross=%.8f "
+                                 "planner_preliminary_float_profit=%.2f planner_preliminary_swap=%.2f "
+                                 "remaining_float=%.2f remaining_swap=%.2f",
+                                 reason,
+                                 NPAOperationKindToString(operation_candidates[op].kind),
+                                 operation_candidates[op].target_ticket,
+                                 operation_candidates[op].normalized_close_volume,
+                                 operation_candidates[op].remaining_position_count,
+                                 operation_candidates[op].remaining_buy_volume,
+                                 operation_candidates[op].remaining_sell_volume,
+                                 operation_candidates[op].remaining_net_volume,
+                                 operation_candidates[op].remaining_gross_volume,
+                                 operation_candidates[op].closed_estimated_profit,
+                                 operation_candidates[op].closed_estimated_swap,
+                                 operation_candidates[op].remaining_floating_profit,
+                                 operation_candidates[op].remaining_floating_swap);
+                  }
+               }
+               else
+               {
+                  PrintFormat("[%s] ERROR: не удалось построить Operation Planner candidates.", reason);
+               }
+            }
+
+            if(InpLogPositionLedger)
+            {
+               for(int g = 0; g < ArraySize(generation_states); ++g)
+               {
+                  PrintFormat("[%s] GENERATION STATE id=%I64d positions=%d "
+                              "BUY=%.2f SELL=%.2f net=%.2f "
+                              "realized_open=%.2f floating=%.2f "
+                              "swap=%.2f lifecycle_open=%.2f",
+                              reason, generation_states[g].generation_id,
+                              generation_states[g].position_count,
+                              generation_states[g].buy_volume,
+                              generation_states[g].sell_volume,
+                              generation_states[g].net_volume,
+                              generation_states[g].realized_net_open_positions,
+                              generation_states[g].floating_profit,
+                              generation_states[g].floating_swap,
+                              generation_states[g].lifecycle_net_open_positions);
+               }
+            }
+         }
+         else
+         {
+            PrintFormat("[%s] ERROR: не удалось построить BASKET STATE.", reason);
+         }
+
+         PrintFormat("[%s] POSITION BOOK | positions=%d "
+                     "BUY=%d/%.2f SELL=%d/%.2f net_volume=%.2f "
+                     "realized_net=%.2f floating_profit=%.2f "
+                     "floating_swap=%.2f lifecycle_net=%.2f",
+                     reason, book_summary.count,
+                     book_summary.buy_count, book_summary.buy_volume,
+                     book_summary.sell_count, book_summary.sell_volume,
+                     book_summary.net_volume, book_summary.realized_net,
+                     book_summary.floating_profit, book_summary.floating_swap,
+                     book_summary.lifecycle_net);
+      }
+      else
+      {
+         PrintFormat("[%s] ERROR: не удалось сформировать Position Book.", reason);
+      }
+
+      if(InpLogPositionLedger && book_ok)
+      {
+         for(int i = 0; i < ArraySize(position_book); ++i)
+         {
+            PrintFormat("[%s] POSITION BOOK ITEM ticket=%I64u id=%I64u "
+                        "generation=%I64d %s volume=%.2f open=%.5f current=%.5f "
+                        "realized_net=%.2f floating_profit=%.2f "
+                        "floating_swap=%.2f lifecycle_net=%.2f",
+                        reason, position_book[i].ticket,
+                        position_book[i].position_id,
+                        position_book[i].generation_id,
+                        NPAPositionSideToString(position_book[i].side),
+                        position_book[i].volume,
+                        position_book[i].price_open,
+                        position_book[i].price_current,
+                        position_book[i].realized_net,
+                        position_book[i].floating_profit,
+                        position_book[i].floating_swap,
+                        position_book[i].lifecycle_net);
+         }
+      }
+   }
+   else
+   {
+      PrintFormat("[%s] WARNING: не удалось выбрать историю сделок "
+                  "с %s по %s. Реализованный результат не рассчитан.",
+                  reason,
+                  TimeToString(InpLedgerFrom, TIME_DATE|TIME_SECONDS),
+                  TimeToString(TimeCurrent(), TIME_DATE|TIME_SECONDS));
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Expert initialization                                             |
+//+------------------------------------------------------------------+
+int OnInit()
+{
+   if(InpEstimatedCloseCommissionPerLot < 0.0 ||
+      InpEstimatedAdverseSlippagePoints < 0.0 ||
+      InpAdditionalLiquidationSpreadPoints < 0.0 ||
+      InpSwapForecastCalendarDays < 0 || InpSwapForecastCalendarDays > 365 ||
+      InpSwapTripleWeekday < 0 || InpSwapTripleWeekday > 6 ||
+      InpSwapTripleMultiplier < 1.0 ||
+      !MathIsValidNumber(InpSwapLongPerLotPerRollover) ||
+      !MathIsValidNumber(InpSwapShortPerLotPerRollover) ||
+      !MathIsValidNumber(InpSwapTripleMultiplier) ||
+      !MathIsValidNumber(InpEstimatedCloseCommissionPerLot) ||
+      !MathIsValidNumber(InpEstimatedAdverseSlippagePoints) ||
+      !MathIsValidNumber(InpAdditionalLiquidationSpreadPoints))
+   {
+      Print("ОШИБКА: проверьте параметры расходов закрытия и прогнозного Swap.");
+      return INIT_PARAMETERS_INCORRECT;
+   }
+
+   g_account_mode = (ENUM_ACCOUNT_MARGIN_MODE)AccountInfoInteger(ACCOUNT_MARGIN_MODE);
+   g_is_hedging = (g_account_mode == ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
+
+   Print("NEW PROFIT ASYMMETRIC TURNOVER EA: наблюдательный каркас запускается.");
+   PrintFormat("Режим счёта: %s", AccountModeToString(g_account_mode));
+
+   if(!g_is_hedging)
+   {
+      Print("ОШИБКА: для этой версии требуется счёт Hedging. Инициализация остановлена.");
+      return INIT_FAILED;
+   }
+
+   if(!NPALoadGenerationManager(g_generation_manager,
+                                _Symbol, InpMagicNumber))
+   {
+      Print("ОШИБКА: не удалось загрузить/создать постоянный реестр поколений.");
+      return INIT_FAILED;
+   }
+
+   PrintFormat("Реестр поколений загружен: %d связей, следующий ID=%I64d",
+               ArraySize(g_generation_manager.links),
+               g_generation_manager.next_generation_id);
+
+   if(InpEnableTrading)
+   {
+      Print("БЕЗОПАСНОСТЬ: InpEnableTrading=true, но торговые правила и исполнение "
+            "ещё не реализованы. Советник остаётся в режиме наблюдения; "
+            "торговые запросы не отправляются.");
+   }
+   else
+   {
+      Print("Режим наблюдения: InpEnableTrading=false. Торговые запросы отключены.");
+   }
+
+   LogSnapshot("INIT");
+   return INIT_SUCCEEDED;
+}
+
+//+------------------------------------------------------------------+
+//| Expert deinitialization                                           |
+//+------------------------------------------------------------------+
+void OnDeinit(const int reason)
+{
+   LogSnapshot("DEINIT");
+   PrintFormat("Советник остановлен. reason=%d", reason);
+}
+
+//+------------------------------------------------------------------+
+//| Tick handler: monitoring only                                    |
+//+------------------------------------------------------------------+
+void OnTick()
+{
+   if(InpLogEachTick)
+   {
+      LogSnapshot("TICK");
+      return;
+   }
+
+   const datetime current_bar = iTime(_Symbol, PERIOD_CURRENT, 0);
+   if(current_bar == 0 || current_bar == g_last_log_bar)
+      return;
+
+   g_last_log_bar = current_bar;
+   LogSnapshot("BAR");
+}
+
+//+------------------------------------------------------------------+
+//| Trade event: refresh inventory after account trade transactions  |
+//+------------------------------------------------------------------+
+void OnTradeTransaction(const MqlTradeTransaction &trans,
+                        const MqlTradeRequest &request,
+                        const MqlTradeResult &result)
+{
+   // Никаких торговых действий здесь не выполняется.
+   LogSnapshot("TRADE_TRANSACTION");
+}
