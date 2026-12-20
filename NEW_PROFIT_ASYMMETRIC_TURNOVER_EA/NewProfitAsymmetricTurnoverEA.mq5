@@ -2,9 +2,13 @@
 #property version   "0.10"
 #property description "Наблюдательный каркас NEW PROFIT ASYMMETRIC TURNOVER EA. Торговые операции не выполняются."
 
+#include "NPAFinancialLedger.mqh"
+
 input ulong InpMagicNumber = 26012201;
 input bool  InpEnableTrading = false; // Резервный флаг. Торговая логика ещё не реализована.
 input bool  InpLogEachTick = false;
+input datetime InpLedgerFrom = 0; // 0 = вся доступная история счёта.
+input bool  InpLogPositionLedger = false;
 
 struct BasketSnapshot
 {
@@ -119,6 +123,45 @@ void LogSnapshot(const string reason)
                basket.sell_positions, basket.sell_volume,
                basket.net_volume, basket.floating_profit,
                basket.floating_swap, basket.floating_total, quote);
+
+   NPARealizedPosition realized_positions[];
+   NPARealizedLedger realized;
+   const bool history_ok = NPACollectRealizedLedger(
+      _Symbol, InpMagicNumber, InpLedgerFrom, TimeCurrent(),
+      realized_positions, realized);
+
+   if(history_ok)
+   {
+      PrintFormat("[%s] REALIZED ledger | deals=%d position_ids=%d "
+                  "profit=%.2f commission=%.2f swap=%.2f fee=%.2f net=%.2f",
+                  reason, realized.deal_count, realized.position_count,
+                  realized.profit, realized.commission, realized.swap,
+                  realized.fee, realized.net);
+
+      if(InpLogPositionLedger)
+      {
+         for(int i = 0; i < ArraySize(realized_positions); ++i)
+         {
+            PrintFormat("[%s] POSITION_ID=%I64u deals=%d profit=%.2f "
+                        "commission=%.2f swap=%.2f fee=%.2f net=%.2f",
+                        reason, realized_positions[i].position_id,
+                        realized_positions[i].deal_count,
+                        realized_positions[i].profit,
+                        realized_positions[i].commission,
+                        realized_positions[i].swap,
+                        realized_positions[i].fee,
+                        realized_positions[i].net);
+         }
+      }
+   }
+   else
+   {
+      PrintFormat("[%s] WARNING: не удалось выбрать историю сделок "
+                  "с %s по %s. Реализованный результат не рассчитан.",
+                  reason,
+                  TimeToString(InpLedgerFrom, TIME_DATE|TIME_SECONDS),
+                  TimeToString(TimeCurrent(), TIME_DATE|TIME_SECONDS));
+   }
 }
 
 //+------------------------------------------------------------------+
