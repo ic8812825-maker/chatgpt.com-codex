@@ -249,4 +249,161 @@ bool NPACollectRealizedLedger(const string symbol,
    return true;
 }
 
+
+// Runtime cache is intentionally rebuilt from full available history on
+// initialization. processed_tickets[] is sorted for deterministic deduplication.
+// The cache is not persisted: terminal restart always performs reconciliation.
+bool NPADealTicketWasProcessed(const ulong &processed_tickets[],
+                               const ulong ticket)
+{
+   int left = 0;
+   int right = ArraySize(processed_tickets) - 1;
+   while(left <= right)
+   {
+      const int middle = left + (right - left) / 2;
+      if(processed_tickets[middle] == ticket)
+         return true;
+      if(processed_tickets[middle] < ticket)
+         left = middle + 1;
+      else
+         right = middle - 1;
+   }
+   return false;
+}
+
+bool NPAInsertProcessedDealTicket(ulong &processed_tickets[],
+                                  const ulong ticket)
+{
+   const int count = ArraySize(processed_tickets);
+   int insert_at = 0;
+   while(insert_at < count && processed_tickets[insert_at] < ticket)
+      insert_at++;
+   if(insert_at < count && processed_tickets[insert_at] == ticket)
+      return true;
+   if(ArrayResize(processed_tickets, count + 1) != count + 1)
+      return false;
+   for(int i = count; i > insert_at; --i)
+      processed_tickets[i] = processed_tickets[i - 1];
+   processed_tickets[insert_at] = ticket;
+   return true;
+}
+
+// Full reconciliation: rebuild the position ledger and the deduplication set.
+// Must be called at EA startup and whenever an unknown EA-owned position ID
+// appears in the transaction stream.
+bool NPARebuildRealizedLedgerCache(const string symbol,
+                                   const ulong magic,
+                                   const datetime from_time,
+                                   const datetime to_time,
+                                   NPARealizedPosition &positions[],
+                                   NPARealizedLedger &ledger,
+                                   ulong &processed_tickets[])
+{
+   ArrayResize(processed_tickets, 0);
+   if(!NPACollectRealizedLedger(symbol, magic, from_time, to_time,
+                                positions, ledger))
+      return false;
+
+   if(!HistorySelect(0, to_time))
+      return false;
+   const int total = HistoryDealsTotal();
+   for(int i = 0; i < total; ++i)
+   {
+      const ulong ticket = HistoryDealGetTicket(i);
+      if(ticket == 0)
+         continue;
+      const ulong position_id =
+         (ulong)HistoryDealGetInteger(ticket, DEAL_POSITION_ID);
+      if(NPAFindPosition(positions, position_id) < 0)
+         continue;
+      if(!NPAInsertProcessedDealTicket(processed_tickets, ticket))
+         return false;
+   }
+   return true;
+}
+
+// Apply one newly arrived deal. Returns false only when a full reconciliation
+// is required or the cache cannot be updated safely. A new EA-magic ID is
+// deliberately not guessed: it may have earlier manual history, so rebuild.
+bool NPAApplyDealToRealizedLedgerCache(const ulong deal_ticket,
+                                       const string symbol,
+                                       const ulong magic,
+                                       const datetime from_time,
+                                       const datetime to_time,
+                                       NPARealizedPosition &positions[],
+                                       NPARealizedLedger &ledger,
+                                       ulong &processed_tickets[])
+{
+   if(deal_ticket == 0)
+      return true;
+   if(NPADealTicketWasProcessed(processed_tickets, deal_ticket))
+      return true;
+   if(!HistoryDealSelect(deal_ticket))
+      return false;
+
+   const string deal_symbol = HistoryDealGetString(deal_ticket, DEAL_SYMBOL);
+   if(deal_symbol != symbol)
+      return true;
+
+   const ulong position_id =
+      (ulong)HistoryDealGetInteger(deal_ticket, DEAL_POSITION_ID);
+   if(position_id == 0)
+      return true;
+
+   const ulong deal_magic =
+      (ulong)HistoryDealGetInteger(deal_ticket, DEAL_MAGIC);
+   int index = NPAFindPosition(positions, position_id);
+   if(index < 0)
+   {
+      if(deal_magic == magic)
+         return false; // Unknown EA ID: full backfill is mandatory.
+      return true;     // Unrelated position; not part of this ledger.
+   }
+
+   if(!NPAInsertProcessedDealTicket(processed_tickets, deal_ticket))
+      return false;
+
+   const datetime deal_time =
+      (datetime)HistoryDealGetInteger(deal_ticket, DEAL_TIME);
+   if(deal_time < from_time || deal_time > to_time)
+      return true;
+
+   const double deal_profit =
+      HistoryDealGetDouble(deal_ticket, DEAL_PROFIT);
+   const double deal_commission =
+      HistoryDealGetDouble(deal_ticket, DEAL_COMMISSION);
+   const double deal_swap =
+      HistoryDealGetDouble(deal_ticket, DEAL_SWAP);
+   const double deal_fee =
+      HistoryDealGetDouble(deal_ticket, DEAL_FEE);
+
+   positions[index].deal_count++;
+   positions[index].profit += deal_profit;
+   positions[index].commission += deal_commission;
+   positions[index].swap += deal_swap;
+   positions[index].fee += deal_fee;
+   positions[index].net += deal_profit + deal_commission +
+                           deal_swap + deal_fee;
+
+   ledger.deal_count++;
+   ledger.profit += deal_profit;
+   ledger.commission += deal_commission;
+   ledger.swap += deal_swap;
+   ledger.fee += deal_fee;
+   ledger.net += deal_profit + deal_commission + deal_swap + deal_fee;
+
+   const ENUM_DEAL_ENTRY entry =
+      (ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal_ticket, DEAL_ENTRY);
+   if(entry == DEAL_ENTRY_IN || entry == DEAL_ENTRY_INOUT)
+   {
+      if(!positions[index].opening_deal_found ||
+         deal_time < positions[index].opening_time)
+      {
+         positions[index].opening_time = deal_time;
+         positions[index].opening_deal_found = true;
+      }
+   }
+   return true;
+}
+
 #endif // NPA_FINANCIAL_LEDGER_MQH
