@@ -30,7 +30,9 @@ struct NPAOperationScenarioResult
    double full_liquidation_spread_cost;
    double full_liquidation_slippage_cost;
    double full_liquidation_commission_estimate;
+   double prior_realized_net;
    double terminal_estimated_result;
+   double full_basket_terminal_net_estimated_result;
    double terminal_commission_estimate;
    double terminal_net_estimated_result;
    int    full_liquidation_position_count;
@@ -53,6 +55,7 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
    const double price_shift,
    const NPAExecutionCostAssumptions &costs,
    const NPASwapForecastAssumptions &swap_assumptions,
+   const double prior_realized_net,
    NPAOperationScenarioResult &result)
 {
    result.price_shift = price_shift;
@@ -78,7 +81,9 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
    result.full_liquidation_spread_cost = 0.0;
    result.full_liquidation_slippage_cost = 0.0;
    result.full_liquidation_commission_estimate = 0.0;
+   result.prior_realized_net = prior_realized_net;
    result.terminal_estimated_result = 0.0;
+   result.full_basket_terminal_net_estimated_result = 0.0;
    result.terminal_commission_estimate = 0.0;
    result.terminal_net_estimated_result = 0.0;
    result.full_liquidation_position_count = 0;
@@ -91,7 +96,8 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
 
    if(base_bid <= 0.0 || base_ask <= 0.0 || base_ask < base_bid ||
       _Point <= 0.0 || !NPAValidateExecutionCostAssumptions(costs) ||
-      !NPAValidateSwapForecastAssumptions(swap_assumptions))
+      !NPAValidateSwapForecastAssumptions(swap_assumptions) ||
+      !MathIsValidNumber(prior_realized_net))
       return false;
 
    const double future_bid = base_bid + price_shift;
@@ -265,7 +271,12 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
    // поэтому здесь они отображаются, но повторно не вычитаются.
    result.terminal_net_estimated_result =
       result.terminal_estimated_result - result.terminal_commission_estimate;
-   result.projected_position_result = result.terminal_net_estimated_result;
+   // Полная оценка добавляет подтверждённую историческую базу корзины.
+   // Исторические расходы уже входят в prior_realized_net и повторно не вычитаются.
+   result.full_basket_terminal_net_estimated_result =
+      prior_realized_net + result.terminal_net_estimated_result;
+   result.projected_position_result =
+      result.full_basket_terminal_net_estimated_result;
    return true;
 }
 
@@ -286,7 +297,7 @@ bool NPAEvaluateOperationAtPriceShiftFromQuote(
    NPAResetSwapForecastAssumptions(no_swap_forecast);
    return NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
       symbol, positions, candidate, base_bid, base_ask,
-      snapshot_time_msc, price_shift, no_costs, no_swap_forecast, result);
+      snapshot_time_msc, price_shift, no_costs, no_swap_forecast, 0.0, result);
 }
 
 // Совместимый интерфейс одиночной оценки: один снимок на один вызов.
