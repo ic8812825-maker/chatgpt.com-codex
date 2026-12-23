@@ -192,7 +192,7 @@ void LogSnapshot(const string reason)
                         "open_generations=%d BUY=%.2f SELL=%.2f "
                         "net=%.2f gross=%.2f realized_history=%.2f "
                         "floating_profit=%.2f floating_swap=%.2f "
-                        "equity_effect=%.2f history_starts_at_zero=%s",
+                        "equity_effect=%.2f history_starts_at_zero=%s scope_note=all_available_since_configured_start",
                         reason, basket_state.open_positions,
                         basket_state.open_generations,
                         basket_state.buy_volume, basket_state.sell_volume,
@@ -277,7 +277,8 @@ void LogSnapshot(const string reason)
                   const bool comparison_ok = NPABuildOperationScenarioComparison(
                      _Symbol, position_book, operation_candidates,
                      scenario_shifts, cost_assumptions, swap_assumptions,
-                     basket_state.realized_net_history, comparison_rows);
+                     basket_state.realized_net_history,
+                     basket_state.history_window_starts_at_zero, comparison_rows);
                   if(ArraySize(comparison_rows) > 0)
                   {
                      PrintFormat("[%s] COMPARISON QUOTE SNAPSHOT | Bid=%.*f Ask=%.*f time_msc=%I64d "
@@ -321,6 +322,7 @@ void LogSnapshot(const string reason)
                                     comparison_rows[row].close_volume,
                                     comparison_rows[row].price_shift / _Point,
                                     comparison_rows[row].projected_position_result,
+                                    comparison_rows[row].prior_history_scope_starts_at_zero ? "true" : "false",
                                     comparison_rows[row].closed_estimated_profit,
                                     comparison_rows[row].closed_estimated_swap,
                                     comparison_rows[row].remaining_projected_profit,
