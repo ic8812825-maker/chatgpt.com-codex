@@ -334,6 +334,7 @@ bool NPAApplyDealToRealizedLedgerCache(const ulong deal_ticket,
                                        NPARealizedLedger &ledger,
                                        ulong &processed_tickets[])
 {
+   ledger.history_window_to = to_time;
    if(deal_ticket == 0)
       return true;
    if(NPADealTicketWasProcessed(processed_tickets, deal_ticket))
