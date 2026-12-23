@@ -168,9 +168,9 @@ void LogSnapshot(const string reason)
    if(!g_realized_cache_ready)
       RebuildRealizedCache(reason);
 
-   NPARealizedPosition &realized_positions[] = g_realized_positions;
    NPARealizedLedger realized = g_realized_ledger;
    const bool history_ok = g_realized_cache_ready;
+   g_realized_ledger.history_window_to = TimeCurrent();
 
    if(history_ok)
    {
@@ -194,7 +194,7 @@ void LogSnapshot(const string reason)
       NPAPositionRecord position_book[];
       NPAPositionBookSummary book_summary;
       const bool book_ok = NPACollectPositionBook(
-         _Symbol, InpMagicNumber, realized_positions,
+         _Symbol, InpMagicNumber, g_realized_positions,
          position_book, book_summary);
 
       if(book_ok)
