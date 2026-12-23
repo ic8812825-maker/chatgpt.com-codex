@@ -33,7 +33,9 @@ struct NPAOperationScenarioComparisonRow
    double full_liquidation_spread_cost;
    double full_liquidation_slippage_cost;
    double full_liquidation_commission_estimate;
+   double prior_realized_net;
    double terminal_estimated_result;
+   double full_basket_terminal_net_estimated_result;
    double terminal_commission_estimate;
    double terminal_net_estimated_result;
    int    full_liquidation_position_count;
@@ -53,6 +55,7 @@ bool NPABuildOperationScenarioComparison(
    const double &price_shifts[],
    const NPAExecutionCostAssumptions &costs,
    const NPASwapForecastAssumptions &swap_assumptions,
+   const double prior_realized_net,
    NPAOperationScenarioComparisonRow &rows[])
 {
    ArrayResize(rows, 0);
@@ -77,7 +80,8 @@ bool NPABuildOperationScenarioComparison(
       NPAOperationScenarioMatrixRow matrix[];
       const bool matrix_ok = NPABuildOperationScenarioMatrix(
          symbol, positions, candidates[c], price_shifts,
-         tick.bid, tick.ask, (long)tick.time_msc, costs, swap_assumptions, matrix);
+         tick.bid, tick.ask, (long)tick.time_msc, costs, swap_assumptions,
+         prior_realized_net, matrix);
       if(!matrix_ok)
          all_ok = false;
 
@@ -112,7 +116,10 @@ bool NPABuildOperationScenarioComparison(
          rows[out].full_liquidation_spread_cost = matrix[s].full_liquidation_spread_cost;
          rows[out].full_liquidation_slippage_cost = matrix[s].full_liquidation_slippage_cost;
          rows[out].full_liquidation_commission_estimate = matrix[s].full_liquidation_commission_estimate;
+         rows[out].prior_realized_net = matrix[s].prior_realized_net;
          rows[out].terminal_estimated_result = matrix[s].terminal_estimated_result;
+         rows[out].full_basket_terminal_net_estimated_result =
+            matrix[s].full_basket_terminal_net_estimated_result;
          rows[out].terminal_commission_estimate = matrix[s].terminal_commission_estimate;
          rows[out].terminal_net_estimated_result = matrix[s].terminal_net_estimated_result;
          rows[out].full_liquidation_position_count = matrix[s].full_liquidation_position_count;
