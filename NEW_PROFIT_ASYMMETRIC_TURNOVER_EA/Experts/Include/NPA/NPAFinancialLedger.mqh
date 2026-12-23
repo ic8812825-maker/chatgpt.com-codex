@@ -402,8 +402,25 @@ bool NPAApplyDealToRealizedLedgerCache(const ulong deal_ticket,
       if(!positions[index].opening_deal_found ||
          deal_time < positions[index].opening_time)
       {
+         const bool was_incomplete =
+            positions[index].lifecycle_starts_before_window;
+
          positions[index].opening_time = deal_time;
          positions[index].opening_deal_found = true;
+         positions[index].lifecycle_starts_before_window =
+            (from_time > 0 && deal_time < from_time);
+
+         const bool is_incomplete =
+            positions[index].lifecycle_starts_before_window;
+         if(was_incomplete && !is_incomplete)
+            ledger.positions_opened_before_window--;
+         else if(!was_incomplete && is_incomplete)
+            ledger.positions_opened_before_window++;
+
+         if(ledger.positions_opened_before_window < 0)
+            ledger.positions_opened_before_window = 0;
+         ledger.history_coverage_complete =
+            (ledger.positions_opened_before_window == 0);
       }
    }
    return true;
