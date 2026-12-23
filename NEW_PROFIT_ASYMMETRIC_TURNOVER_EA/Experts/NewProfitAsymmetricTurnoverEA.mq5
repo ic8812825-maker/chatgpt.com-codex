@@ -168,9 +168,9 @@ void LogSnapshot(const string reason)
    if(!g_realized_cache_ready)
       RebuildRealizedCache(reason);
 
+   g_realized_ledger.history_window_to = TimeCurrent();
    NPARealizedLedger realized = g_realized_ledger;
    const bool history_ok = g_realized_cache_ready;
-   g_realized_ledger.history_window_to = TimeCurrent();
 
    if(history_ok)
    {
