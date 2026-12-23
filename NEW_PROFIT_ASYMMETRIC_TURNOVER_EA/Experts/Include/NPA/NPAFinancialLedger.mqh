@@ -94,7 +94,9 @@ bool NPACollectRealizedLedger(const string symbol,
    // Pass 1A: collect IDs touched by this EA. Sort and deduplicate them
    // before creating position rows; subsequent lookups are binary searches.
    ulong position_ids[];
-   ArrayResize(position_ids, 0);
+   if(ArrayResize(position_ids, total) != total)
+      return false;
+   int collected_ids = 0;
    for(int i = 0; i < total; ++i)
    {
       const ulong deal_ticket = HistoryDealGetTicket(i);
@@ -110,12 +112,12 @@ bool NPACollectRealizedLedger(const string symbol,
       if(position_id == 0)
          continue;
 
-      const int count = ArraySize(position_ids);
-      if(ArrayResize(position_ids, count + 1) != count + 1)
-         return false;
-      position_ids[count] = position_id;
+      position_ids[collected_ids] = position_id;
+      collected_ids++;
    }
 
+   if(ArrayResize(position_ids, collected_ids) != collected_ids)
+      return false;
    ArraySort(position_ids);
    int unique_count = 0;
    for(int i = 0; i < ArraySize(position_ids); ++i)
