@@ -53,7 +53,7 @@ NPARealizedPosition g_realized_positions[];
 NPARealizedLedger g_realized_ledger;
 ulong g_processed_deal_tickets[];
 bool g_realized_cache_ready = false;
-datetime g_last_ledger_reconcile = 0;
+ulong g_last_ledger_reconcile_msc = 0;
 
 bool RebuildRealizedCache(const string reason)
 {
@@ -569,7 +569,7 @@ int OnInit()
       Print("ОШИБКА: не удалось выполнить начальную сверку финансового реестра.");
       return INIT_FAILED;
    }
-   g_last_ledger_reconcile = TimeCurrent();
+   g_last_ledger_reconcile_msc = GetTickCount64();
    if(!EventSetTimer(60))
    {
       PrintFormat("WARNING: не удалось запустить таймер контрольной сверки. Ошибка=%d",
@@ -617,19 +617,20 @@ void OnTimer()
    if(!g_realized_cache_ready)
    {
       RebuildRealizedCache("TIMER_RECOVERY");
-      g_last_ledger_reconcile = TimeCurrent();
+      g_last_ledger_reconcile_msc = GetTickCount64();
       return;
    }
 
-   const datetime now = TimeCurrent();
-   if(g_last_ledger_reconcile == 0 ||
-      (now - g_last_ledger_reconcile) < InpLedgerReconcileSeconds)
+   const ulong now_msc = GetTickCount64();
+   const ulong interval_msc = (ulong)InpLedgerReconcileSeconds * 1000;
+   if(g_last_ledger_reconcile_msc == 0 ||
+      (now_msc - g_last_ledger_reconcile_msc) < interval_msc)
       return;
 
    // Full reconciliation is intentionally periodic, not per tick.
    // It repairs missed/late broker history updates and validates cache drift.
    if(RebuildRealizedCache("PERIODIC_RECONCILE"))
-      g_last_ledger_reconcile = now;
+      g_last_ledger_reconcile_msc = now_msc;
 }
 
 //+------------------------------------------------------------------+
