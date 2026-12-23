@@ -6,13 +6,16 @@
 
 struct NPARealizedPosition
 {
-   ulong  position_id;
-   int    deal_count;
-   double profit;
-   double commission;
-   double swap;
-   double fee;
-   double net;
+   ulong    position_id;
+   datetime opening_time;
+   bool     opening_deal_found;
+   bool     lifecycle_starts_before_window;
+   int      deal_count;
+   double   profit;
+   double   commission;
+   double   swap;
+   double   fee;
+   double   net;
 };
 
 struct NPARealizedLedger
@@ -21,13 +24,15 @@ struct NPARealizedLedger
    datetime history_window_to;
    bool     history_selection_succeeded;
    bool     history_window_starts_at_zero;
-   int    deal_count;
-   int    position_count;
-   double profit;
-   double commission;
-   double swap;
-   double fee;
-   double net;
+   bool     history_coverage_complete;
+   int      positions_opened_before_window;
+   int      deal_count;
+   int      position_count;
+   double   profit;
+   double   commission;
+   double   swap;
+   double   fee;
+   double   net;
 };
 
 int NPAFindPosition(const NPARealizedPosition &items[],
@@ -54,62 +59,112 @@ bool NPACollectRealizedLedger(const string symbol,
    ledger.history_window_to = to_time;
    ledger.history_selection_succeeded = false;
    ledger.history_window_starts_at_zero = (from_time <= 0);
-   ledger.deal_count     = 0;
+   ledger.history_coverage_complete = false;
+   ledger.positions_opened_before_window = 0;
+   ledger.deal_count = 0;
    ledger.position_count = 0;
-   ledger.profit         = 0.0;
-   ledger.commission     = 0.0;
-   ledger.swap           = 0.0;
-   ledger.fee             = 0.0;
-   ledger.net             = 0.0;
+   ledger.profit = 0.0;
+   ledger.commission = 0.0;
+   ledger.swap = 0.0;
+   ledger.fee = 0.0;
+   ledger.net = 0.0;
 
-   if(to_time < from_time || !HistorySelect(from_time, to_time))
+   if(to_time < from_time)
+      return false;
+
+   // Select from zero to identify EA position IDs whose opening deal may
+   // precede the requested accounting window. Aggregation below still
+   // respects from_time, so the configured ledger window is not widened.
+   if(!HistorySelect(0, to_time))
       return false;
 
    ledger.history_selection_succeeded = true;
    const int total = HistoryDealsTotal();
 
-   // Pass 1: identify positions opened/managed under this EA's Magic Number.
-   // Their subsequent deals are linked by POSITION_ID even if a closing deal
-   // was executed manually and therefore carries a different deal Magic.
+   // Pass 1: seed all position IDs ever touched by this EA (within the
+   // history actually returned by the terminal), including positions opened
+   // before from_time and later closed manually/with another Magic Number.
    for(int i = 0; i < total; ++i)
    {
       const ulong deal_ticket = HistoryDealGetTicket(i);
       if(deal_ticket == 0)
          continue;
-
       if(HistoryDealGetString(deal_ticket, DEAL_SYMBOL) != symbol)
          continue;
-
       if((ulong)HistoryDealGetInteger(deal_ticket, DEAL_MAGIC) != magic)
          continue;
 
       const ulong position_id =
          (ulong)HistoryDealGetInteger(deal_ticket, DEAL_POSITION_ID);
-      if(position_id == 0 || NPAFindPosition(positions, position_id) >= 0)
+      if(position_id == 0)
          continue;
 
-      const int index = ArraySize(positions);
-      if(ArrayResize(positions, index + 1) != index + 1)
-         return false;
+      int index = NPAFindPosition(positions, position_id);
+      if(index < 0)
+      {
+         index = ArraySize(positions);
+         if(ArrayResize(positions, index + 1) != index + 1)
+            return false;
 
-      positions[index].position_id = position_id;
-      positions[index].deal_count = 0;
-      positions[index].profit = 0.0;
-      positions[index].commission = 0.0;
-      positions[index].swap = 0.0;
-      positions[index].fee = 0.0;
-      positions[index].net = 0.0;
+         positions[index].position_id = position_id;
+         positions[index].opening_time = 0;
+         positions[index].opening_deal_found = false;
+         positions[index].lifecycle_starts_before_window = false;
+         positions[index].deal_count = 0;
+         positions[index].profit = 0.0;
+         positions[index].commission = 0.0;
+         positions[index].swap = 0.0;
+         positions[index].fee = 0.0;
+         positions[index].net = 0.0;
+      }
+
+      const ENUM_DEAL_ENTRY entry =
+         (ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal_ticket, DEAL_ENTRY);
+      if(entry == DEAL_ENTRY_IN || entry == DEAL_ENTRY_INOUT)
+      {
+         const datetime deal_time =
+            (datetime)HistoryDealGetInteger(deal_ticket, DEAL_TIME);
+         if(!positions[index].opening_deal_found ||
+            deal_time < positions[index].opening_time)
+         {
+            positions[index].opening_time = deal_time;
+            positions[index].opening_deal_found = true;
+         }
+      }
    }
 
-   // Pass 2: include every deal belonging to the selected position IDs.
-   // This captures manual/other-magic partial or final closes of EA positions.
+   // Determine whether a seeded position's lifecycle began before the
+   // requested ledger window. Such rows cannot represent full lifecycle P/L.
+   for(int i = 0; i < ArraySize(positions); ++i)
+   {
+      if(!positions[i].opening_deal_found)
+      {
+         positions[i].lifecycle_starts_before_window = true;
+         ledger.positions_opened_before_window++;
+      }
+      else if(from_time > 0 && positions[i].opening_time < from_time)
+      {
+         positions[i].lifecycle_starts_before_window = true;
+         ledger.positions_opened_before_window++;
+      }
+   }
+   ledger.history_coverage_complete =
+      (ledger.positions_opened_before_window == 0);
+
+   // Pass 2: aggregate only deals inside the requested time window, for all
+   // seeded position IDs. This includes manual/other-magic partial and final
+   // closes even when their opening deal predates from_time.
    for(int i = 0; i < total; ++i)
    {
       const ulong deal_ticket = HistoryDealGetTicket(i);
       if(deal_ticket == 0)
          continue;
-
       if(HistoryDealGetString(deal_ticket, DEAL_SYMBOL) != symbol)
+         continue;
+
+      const datetime deal_time =
+         (datetime)HistoryDealGetInteger(deal_ticket, DEAL_TIME);
+      if(deal_time < from_time || deal_time > to_time)
          continue;
 
       const ulong position_id =
@@ -128,24 +183,19 @@ bool NPACollectRealizedLedger(const string symbol,
          HistoryDealGetDouble(deal_ticket, DEAL_FEE);
 
       positions[index].deal_count++;
-      positions[index].profit     += deal_profit;
+      positions[index].profit += deal_profit;
       positions[index].commission += deal_commission;
-      positions[index].swap       += deal_swap;
-      positions[index].fee        += deal_fee;
-      positions[index].net        += deal_profit
-                                   + deal_commission
-                                   + deal_swap
-                                   + deal_fee;
+      positions[index].swap += deal_swap;
+      positions[index].fee += deal_fee;
+      positions[index].net += deal_profit + deal_commission +
+                              deal_swap + deal_fee;
 
       ledger.deal_count++;
-      ledger.profit     += deal_profit;
+      ledger.profit += deal_profit;
       ledger.commission += deal_commission;
-      ledger.swap       += deal_swap;
-      ledger.fee        += deal_fee;
-      ledger.net        += deal_profit
-                         + deal_commission
-                         + deal_swap
-                         + deal_fee;
+      ledger.swap += deal_swap;
+      ledger.fee += deal_fee;
+      ledger.net += deal_profit + deal_commission + deal_swap + deal_fee;
    }
 
    ledger.position_count = ArraySize(positions);
