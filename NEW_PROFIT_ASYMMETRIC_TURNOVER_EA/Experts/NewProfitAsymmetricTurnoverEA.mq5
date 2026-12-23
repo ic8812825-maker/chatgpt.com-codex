@@ -295,7 +295,7 @@ void LogSnapshot(const string reason)
                      _Symbol, position_book, operation_candidates,
                      scenario_shifts, cost_assumptions, swap_assumptions,
                      basket_state.realized_net_history,
-                     basket_state.history_window_starts_at_zero, comparison_rows);
+                     basket_state.history_coverage_complete, comparison_rows);
                   if(ArraySize(comparison_rows) > 0)
                   {
                      PrintFormat("[%s] COMPARISON QUOTE SNAPSHOT | Bid=%.*f Ask=%.*f time_msc=%I64d "
@@ -321,7 +321,7 @@ void LogSnapshot(const string reason)
                      if(comparison_rows[row].evaluation_ok)
                      {
                         PrintFormat("[%s] OPERATION COMPARISON candidate=%d %s ticket=%I64u "
-                                    "close=%.8f shift_points=%.1f full_basket_terminal_net_est=%.2f history_from_zero=%s "
+                                    "close=%.8f shift_points=%.1f full_basket_terminal_net_est=%.2f history_coverage_complete=%s "
                                     "closed_profit=%.2f closed_swap=%.2f remaining_profit=%.2f remaining_accrued_swap=%.2f "
                                     "future_swap=%.2f future_swap_buy=%.2f future_swap_sell=%.2f "
                                     "full_liquidation_profit=%.2f full_liquidation_swap=%.2f "
@@ -339,7 +339,7 @@ void LogSnapshot(const string reason)
                                     comparison_rows[row].close_volume,
                                     comparison_rows[row].price_shift / _Point,
                                     comparison_rows[row].projected_position_result,
-                                    comparison_rows[row].prior_history_scope_starts_at_zero ? "true" : "false",
+                                    comparison_rows[row].prior_history_coverage_complete ? "true" : "false",
                                     comparison_rows[row].closed_estimated_profit,
                                     comparison_rows[row].closed_estimated_swap,
                                     comparison_rows[row].remaining_projected_profit,
