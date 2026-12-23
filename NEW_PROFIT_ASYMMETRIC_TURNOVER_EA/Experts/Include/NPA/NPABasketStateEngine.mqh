@@ -33,6 +33,10 @@ struct NPABasketState
    double   net_volume;
    double   gross_volume;
    double   realized_net_history;
+   datetime history_window_from;
+   datetime history_window_to;
+   bool     history_selection_succeeded;
+   bool     history_window_starts_at_zero;
    double   floating_profit;
    double   floating_swap;
    double   floating_net;
@@ -54,6 +58,10 @@ void NPAResetBasketState(NPABasketState &state)
    state.net_volume = 0.0;
    state.gross_volume = 0.0;
    state.realized_net_history = 0.0;
+   state.history_window_from = 0;
+   state.history_window_to = 0;
+   state.history_selection_succeeded = false;
+   state.history_window_starts_at_zero = false;
    state.floating_profit = 0.0;
    state.floating_swap = 0.0;
    state.floating_net = 0.0;
@@ -92,6 +100,10 @@ bool NPABuildBasketState(const string symbol,
    basket.magic = magic;
    basket.open_positions = ArraySize(positions);
    basket.realized_net_history = realized_ledger.net;
+   basket.history_window_from = realized_ledger.history_window_from;
+   basket.history_window_to = realized_ledger.history_window_to;
+   basket.history_selection_succeeded = realized_ledger.history_selection_succeeded;
+   basket.history_window_starts_at_zero = realized_ledger.history_window_starts_at_zero;
 
    for(int i = 0; i < ArraySize(positions); ++i)
    {
