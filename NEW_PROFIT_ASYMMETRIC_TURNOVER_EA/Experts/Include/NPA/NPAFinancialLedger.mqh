@@ -17,6 +17,10 @@ struct NPARealizedPosition
 
 struct NPARealizedLedger
 {
+   datetime history_window_from;
+   datetime history_window_to;
+   bool     history_selection_succeeded;
+   bool     history_window_starts_at_zero;
    int    deal_count;
    int    position_count;
    double profit;
@@ -46,6 +50,10 @@ bool NPACollectRealizedLedger(const string symbol,
 {
    ArrayResize(positions, 0);
 
+   ledger.history_window_from = from_time;
+   ledger.history_window_to = to_time;
+   ledger.history_selection_succeeded = false;
+   ledger.history_window_starts_at_zero = (from_time <= 0);
    ledger.deal_count     = 0;
    ledger.position_count = 0;
    ledger.profit         = 0.0;
@@ -57,6 +65,7 @@ bool NPACollectRealizedLedger(const string symbol,
    if(to_time < from_time || !HistorySelect(from_time, to_time))
       return false;
 
+   ledger.history_selection_succeeded = true;
    const int total = HistoryDealsTotal();
 
    // Pass 1: identify positions opened/managed under this EA's Magic Number.
