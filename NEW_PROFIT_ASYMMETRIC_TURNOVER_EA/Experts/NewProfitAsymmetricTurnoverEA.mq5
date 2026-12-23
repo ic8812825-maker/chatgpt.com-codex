@@ -16,6 +16,7 @@ input ulong InpMagicNumber = 26012201;
 input bool  InpEnableTrading = false; // Резервный флаг. Торговая логика ещё не реализована.
 input bool  InpLogEachTick = false;
 input datetime InpLedgerFrom = 0; // 0 = вся доступная история счёта.
+input int InpLedgerReconcileSeconds = 900; // Период полной контрольной сверки кэша, минимум 60 секунд.
 input bool  InpLogPositionLedger = false;
 input bool  InpLogOperationCandidates = false; // Только расчёт сценариев, без исполнения.
 input bool  InpLogScenarioEvaluation = false; // Матрица переоценки при разных сдвигах.
@@ -52,6 +53,7 @@ NPARealizedPosition g_realized_positions[];
 NPARealizedLedger g_realized_ledger;
 ulong g_processed_deal_tickets[];
 bool g_realized_cache_ready = false;
+datetime g_last_ledger_reconcile = 0;
 
 bool RebuildRealizedCache(const string reason)
 {
@@ -509,7 +511,8 @@ void LogSnapshot(const string reason)
 //+------------------------------------------------------------------+
 int OnInit()
 {
-   if(InpEstimatedCloseCommissionPerLot < 0.0 ||
+   if(InpLedgerReconcileSeconds < 60 ||
+      InpEstimatedCloseCommissionPerLot < 0.0 ||
       InpEstimatedAdverseSlippagePoints < 0.0 ||
       InpAdditionalLiquidationSpreadPoints < 0.0 ||
       InpSwapForecastCalendarDays < 0 || InpSwapForecastCalendarDays > 365 ||
@@ -566,6 +569,12 @@ int OnInit()
       Print("ОШИБКА: не удалось выполнить начальную сверку финансового реестра.");
       return INIT_FAILED;
    }
+   g_last_ledger_reconcile = TimeCurrent();
+   if(!EventSetTimer(60))
+   {
+      PrintFormat("WARNING: не удалось запустить таймер контрольной сверки. Ошибка=%d",
+                  GetLastError());
+   }
 
    LogSnapshot("INIT");
    return INIT_SUCCEEDED;
@@ -576,6 +585,7 @@ int OnInit()
 //+------------------------------------------------------------------+
 void OnDeinit(const int reason)
 {
+   EventKillTimer();
    LogSnapshot("DEINIT");
    PrintFormat("Советник остановлен. reason=%d", reason);
 }
@@ -597,6 +607,29 @@ void OnTick()
 
    g_last_log_bar = current_bar;
    LogSnapshot("BAR");
+}
+
+//+------------------------------------------------------------------+
+//| Periodic full-history reconciliation                              |
+//+------------------------------------------------------------------+
+void OnTimer()
+{
+   if(!g_realized_cache_ready)
+   {
+      RebuildRealizedCache("TIMER_RECOVERY");
+      g_last_ledger_reconcile = TimeCurrent();
+      return;
+   }
+
+   const datetime now = TimeCurrent();
+   if(g_last_ledger_reconcile == 0 ||
+      (now - g_last_ledger_reconcile) < InpLedgerReconcileSeconds)
+      return;
+
+   // Full reconciliation is intentionally periodic, not per tick.
+   // It repairs missed/late broker history updates and validates cache drift.
+   if(RebuildRealizedCache("PERIODIC_RECONCILE"))
+      g_last_ledger_reconcile = now;
 }
 
 //+------------------------------------------------------------------+
