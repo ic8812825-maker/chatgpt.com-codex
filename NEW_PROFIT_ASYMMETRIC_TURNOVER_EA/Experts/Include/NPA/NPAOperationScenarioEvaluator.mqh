@@ -274,8 +274,9 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
    // поэтому здесь они отображаются, но повторно не вычитаются.
    result.terminal_net_estimated_result =
       result.terminal_estimated_result - result.terminal_commission_estimate;
-   // Полная оценка добавляет подтверждённую историческую базу корзины.
-   // Исторические расходы уже входят в prior_realized_net и повторно не вычитаются.
+   // Полная оценка добавляет выбранную историческую базу корзины.
+   // Её полнота ограничена доступной историей и параметром InpLedgerFrom;
+   // исторические расходы уже входят в prior_realized_net и повторно не вычитаются.
    result.full_basket_terminal_net_estimated_result =
       prior_realized_net + result.terminal_net_estimated_result;
    result.projected_position_result =
