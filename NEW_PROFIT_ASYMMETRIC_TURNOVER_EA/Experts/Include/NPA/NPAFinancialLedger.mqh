@@ -35,13 +35,23 @@ struct NPARealizedLedger
    double   net;
 };
 
+// Массив positions[] поддерживается отсортированным по position_id.
+// Бинарный поиск снижает стоимость повторных обращений к индексу.
 int NPAFindPosition(const NPARealizedPosition &items[],
                     const ulong position_id)
 {
-   for(int i = 0; i < ArraySize(items); ++i)
+   int left = 0;
+   int right = ArraySize(items) - 1;
+
+   while(left <= right)
    {
-      if(items[i].position_id == position_id)
-         return i;
+      const int middle = left + (right - left) / 2;
+      if(items[middle].position_id == position_id)
+         return middle;
+      if(items[middle].position_id < position_id)
+         left = middle + 1;
+      else
+         right = middle - 1;
    }
    return -1;
 }
@@ -81,9 +91,10 @@ bool NPACollectRealizedLedger(const string symbol,
    ledger.history_selection_succeeded = true;
    const int total = HistoryDealsTotal();
 
-   // Pass 1: seed all position IDs ever touched by this EA (within the
-   // history actually returned by the terminal), including positions opened
-   // before from_time and later closed manually/with another Magic Number.
+   // Pass 1A: collect IDs touched by this EA. Sort and deduplicate them
+   // before creating position rows; subsequent lookups are binary searches.
+   ulong position_ids[];
+   ArrayResize(position_ids, 0);
    for(int i = 0; i < total; ++i)
    {
       const ulong deal_ticket = HistoryDealGetTicket(i);
@@ -99,24 +110,58 @@ bool NPACollectRealizedLedger(const string symbol,
       if(position_id == 0)
          continue;
 
-      int index = NPAFindPosition(positions, position_id);
-      if(index < 0)
-      {
-         index = ArraySize(positions);
-         if(ArrayResize(positions, index + 1) != index + 1)
-            return false;
+      const int count = ArraySize(position_ids);
+      if(ArrayResize(position_ids, count + 1) != count + 1)
+         return false;
+      position_ids[count] = position_id;
+   }
 
-         positions[index].position_id = position_id;
-         positions[index].opening_time = 0;
-         positions[index].opening_deal_found = false;
-         positions[index].lifecycle_starts_before_window = false;
-         positions[index].deal_count = 0;
-         positions[index].profit = 0.0;
-         positions[index].commission = 0.0;
-         positions[index].swap = 0.0;
-         positions[index].fee = 0.0;
-         positions[index].net = 0.0;
+   ArraySort(position_ids);
+   int unique_count = 0;
+   for(int i = 0; i < ArraySize(position_ids); ++i)
+   {
+      if(unique_count == 0 ||
+         position_ids[i] != position_ids[unique_count - 1])
+      {
+         position_ids[unique_count] = position_ids[i];
+         unique_count++;
       }
+   }
+   if(ArrayResize(position_ids, unique_count) != unique_count)
+      return false;
+
+   if(ArrayResize(positions, unique_count) != unique_count)
+      return false;
+   for(int i = 0; i < unique_count; ++i)
+   {
+      positions[i].position_id = position_ids[i];
+      positions[i].opening_time = 0;
+      positions[i].opening_deal_found = false;
+      positions[i].lifecycle_starts_before_window = false;
+      positions[i].deal_count = 0;
+      positions[i].profit = 0.0;
+      positions[i].commission = 0.0;
+      positions[i].swap = 0.0;
+      positions[i].fee = 0.0;
+      positions[i].net = 0.0;
+   }
+
+   // Pass 1B: find the earliest opening deal for every seeded position ID.
+   for(int i = 0; i < total; ++i)
+   {
+      const ulong deal_ticket = HistoryDealGetTicket(i);
+      if(deal_ticket == 0)
+         continue;
+      if(HistoryDealGetString(deal_ticket, DEAL_SYMBOL) != symbol)
+         continue;
+      if((ulong)HistoryDealGetInteger(deal_ticket, DEAL_MAGIC) != magic)
+         continue;
+
+      const ulong position_id =
+         (ulong)HistoryDealGetInteger(deal_ticket, DEAL_POSITION_ID);
+      const int index = NPAFindPosition(positions, position_id);
+      if(index < 0)
+         continue;
 
       const ENUM_DEAL_ENTRY entry =
          (ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal_ticket, DEAL_ENTRY);
