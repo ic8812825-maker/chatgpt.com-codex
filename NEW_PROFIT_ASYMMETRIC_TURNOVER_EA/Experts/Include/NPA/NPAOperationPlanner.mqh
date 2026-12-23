@@ -34,8 +34,9 @@ struct NPAOperationCandidate
    int    remaining_position_count;
 };
 
-// Возвращает объём, округлённый вниз к брокерскому шагу.
-// Полное закрытие распознаётся отдельно, чтобы не оставить технический остаток.
+// Возвращает один допустимый объём закрытия.
+// Если позиция больше SYMBOL_VOLUME_MAX, возвращается первая допустимая
+// часть; остаток должен быть пересчитан отдельным следующим сценарием.
 double NPAPlannerNormalizeCloseVolume(const string symbol,
                                       const double position_volume,
                                       const double requested_volume,
@@ -48,23 +49,69 @@ double NPAPlannerNormalizeCloseVolume(const string symbol,
    const double min_volume = SymbolInfoDouble(symbol, SYMBOL_VOLUME_MIN);
    const double max_volume = SymbolInfoDouble(symbol, SYMBOL_VOLUME_MAX);
    const double step = SymbolInfoDouble(symbol, SYMBOL_VOLUME_STEP);
-   if(min_volume <= 0.0 || max_volume <= 0.0 || step <= 0.0)
+   if(min_volume <= 0.0 || max_volume < min_volume || step <= 0.0)
       return 0.0;
 
-   if(requested_volume >= position_volume - step * 0.000001)
+   const double tolerance = step * 0.000001;
+   const bool full_close_requested =
+      (requested_volume >= position_volume - tolerance);
+
+   // Если весь остаток помещается в одну операцию, закрываем позицию целиком.
+   // Полное закрытие существующей позиции допускается и для объёма меньше
+   // текущего SYMBOL_VOLUME_MIN: это не новая позиция, а ликвидация остатка.
+   if(full_close_requested && position_volume <= max_volume + tolerance)
    {
       close_all = true;
       return position_volume;
    }
 
-   double volume = MathFloor(requested_volume / step + 0.0000001) * step;
-   volume = MathMin(volume, max_volume);
-   const double remainder = position_volume - volume;
+   double volume = requested_volume;
+   if(full_close_requested)
+      volume = max_volume;
 
-   if(volume < min_volume || remainder < min_volume - step * 0.000001)
+   volume = MathFloor(volume / step + 0.0000001) * step;
+   volume = MathMin(volume, max_volume);
+   volume = NormalizeDouble(volume, 8);
+
+   if(volume < min_volume - tolerance)
       return 0.0;
 
-   return NormalizeDouble(volume, 8);
+   double remainder = position_volume - volume;
+
+   // Не оставляем остаток меньше минимального объёма. Уменьшаем закрываемую
+   // часть целым числом шагов, чтобы остаток остался допустимым.
+   if(remainder > tolerance && remainder < min_volume - tolerance)
+   {
+      const double required_reduction =
+         MathCeil((min_volume - remainder) / step - 0.0000001) * step;
+      volume = NormalizeDouble(volume - required_reduction, 8);
+      if(volume < min_volume - tolerance)
+         return 0.0;
+      remainder = position_volume - volume;
+   }
+
+   if(remainder <= tolerance)
+   {
+      // Не называем закрытие полным, если исходный объём превышал лимит
+      // одной операции. Такой случай требует проверки точности/ограничений.
+      if(position_volume <= max_volume + tolerance)
+      {
+         close_all = true;
+         return position_volume;
+      }
+      return 0.0;
+   }
+
+   if(remainder < min_volume - tolerance ||
+      volume > max_volume + tolerance)
+      return 0.0;
+
+   // Остаток позиции также должен соответствовать шагу объёма.
+   const double remainder_steps = remainder / step;
+   if(MathAbs(remainder_steps - MathRound(remainder_steps)) > 0.000001)
+      return 0.0;
+
+   return volume;
 }
 
 void NPAPlannerResetCandidate(NPAOperationCandidate &candidate)
@@ -111,8 +158,9 @@ void NPAPlannerBuildNoAction(const NPAPositionRecord &positions[],
       candidate.remaining_buy_volume + candidate.remaining_sell_volume;
 }
 
-// Строит сценарий закрытия заданного объёма одной позиции.
-// requested_volume=полный объём — сценарий полного закрытия.
+// Строит сценарий одного закрывающего действия по позиции.
+// Если позиция больше лимита одной заявки, полный запрос преобразуется
+// в первую допустимую часть; после неё требуется новый снимок и пересчёт.
 // Функция только рассчитывает оценку и не исполняет операцию.
 bool NPAPlannerBuildCloseCandidate(const string symbol,
                                    const NPAPositionRecord &positions[],
@@ -184,9 +232,9 @@ bool NPAPlannerBuildCloseCandidate(const string symbol,
    return true;
 }
 
-// Базовый набор сценариев: NO_ACTION и полное закрытие каждой позиции.
-// Частичные сценарии добавляются вызывающей стороной через
-// NPAPlannerBuildCloseCandidate с конкретным requested_volume.
+// Базовый набор сценариев: NO_ACTION и максимально допустимая первая
+// закрывающая операция по каждой позиции. Для позиций крупнее лимита это
+// частичный шаг, а не обещание полного закрытия за одну заявку.
 bool NPAPlannerBuildBaseCandidates(const string symbol,
                                    const NPAPositionRecord &positions[],
                                    NPAOperationCandidate &candidates[])
