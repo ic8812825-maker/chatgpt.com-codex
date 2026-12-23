@@ -363,38 +363,19 @@ bool NPAApplyDealToRealizedLedgerCache(const ulong deal_ticket,
       return true;     // Unrelated position; not part of this ledger.
    }
 
+   const datetime deal_time =
+      (datetime)HistoryDealGetInteger(deal_ticket, DEAL_TIME);
+
+   // A future-dated event is not eligible for this snapshot yet. Do not mark
+   // it processed: a later transaction/reconciliation must be able to apply it.
+   if(deal_time > to_time)
+      return true;
+
    if(!NPAInsertProcessedDealTicket(processed_tickets, deal_ticket))
       return false;
 
-   const datetime deal_time =
-      (datetime)HistoryDealGetInteger(deal_ticket, DEAL_TIME);
-   if(deal_time < from_time || deal_time > to_time)
-      return true;
-
-   const double deal_profit =
-      HistoryDealGetDouble(deal_ticket, DEAL_PROFIT);
-   const double deal_commission =
-      HistoryDealGetDouble(deal_ticket, DEAL_COMMISSION);
-   const double deal_swap =
-      HistoryDealGetDouble(deal_ticket, DEAL_SWAP);
-   const double deal_fee =
-      HistoryDealGetDouble(deal_ticket, DEAL_FEE);
-
-   positions[index].deal_count++;
-   positions[index].profit += deal_profit;
-   positions[index].commission += deal_commission;
-   positions[index].swap += deal_swap;
-   positions[index].fee += deal_fee;
-   positions[index].net += deal_profit + deal_commission +
-                           deal_swap + deal_fee;
-
-   ledger.deal_count++;
-   ledger.profit += deal_profit;
-   ledger.commission += deal_commission;
-   ledger.swap += deal_swap;
-   ledger.fee += deal_fee;
-   ledger.net += deal_profit + deal_commission + deal_swap + deal_fee;
-
+   // Lifecycle metadata is wider than the financial aggregation window.
+   // A delayed opening deal before from_time must still invalidate coverage.
    const ENUM_DEAL_ENTRY entry =
       (ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal_ticket, DEAL_ENTRY);
    if(entry == DEAL_ENTRY_IN || entry == DEAL_ENTRY_INOUT)
@@ -423,6 +404,35 @@ bool NPAApplyDealToRealizedLedgerCache(const ulong deal_ticket,
             (ledger.positions_opened_before_window == 0);
       }
    }
+
+   // Deal cash flows are aggregated only inside the configured time window.
+   if(deal_time < from_time)
+      return true;
+
+   const double deal_profit =
+      HistoryDealGetDouble(deal_ticket, DEAL_PROFIT);
+   const double deal_commission =
+      HistoryDealGetDouble(deal_ticket, DEAL_COMMISSION);
+   const double deal_swap =
+      HistoryDealGetDouble(deal_ticket, DEAL_SWAP);
+   const double deal_fee =
+      HistoryDealGetDouble(deal_ticket, DEAL_FEE);
+
+   positions[index].deal_count++;
+   positions[index].profit += deal_profit;
+   positions[index].commission += deal_commission;
+   positions[index].swap += deal_swap;
+   positions[index].fee += deal_fee;
+   positions[index].net += deal_profit + deal_commission +
+                           deal_swap + deal_fee;
+
+   ledger.deal_count++;
+   ledger.profit += deal_profit;
+   ledger.commission += deal_commission;
+   ledger.swap += deal_swap;
+   ledger.fee += deal_fee;
+   ledger.net += deal_profit + deal_commission + deal_swap + deal_fee;
+
    return true;
 }
 
