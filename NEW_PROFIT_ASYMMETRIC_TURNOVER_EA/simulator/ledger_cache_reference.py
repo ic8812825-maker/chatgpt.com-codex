@@ -130,6 +130,14 @@ class LedgerCache:
         if deal.entry in {"IN", "INOUT"}:
             if row.opening_time is None or deal.time < row.opening_time:
                 row.opening_time = deal.time
+                self.ledger.coverage_complete = all(
+                    position.opening_time is not None
+                    and (
+                        self.from_time <= 0
+                        or position.opening_time >= self.from_time
+                    )
+                    for position in self.ledger.positions.values()
+                )
         return True
 
 
