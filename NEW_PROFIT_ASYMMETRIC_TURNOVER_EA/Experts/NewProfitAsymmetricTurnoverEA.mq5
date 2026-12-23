@@ -156,14 +156,20 @@ void LogSnapshot(const string reason)
    {
       PrintFormat("[%s] REALIZED ledger | deals=%d position_ids=%d "
                   "profit=%.2f commission=%.2f swap=%.2f fee=%.2f net=%.2f "
-                  "window_from=%s window_to=%s selection_ok=%s starts_at_zero=%s",
+                  "window_from=%s window_to=%s selection_ok=%s starts_at_zero=%s coverage_complete=%s opened_before_window=%d",
                   reason, realized.deal_count, realized.position_count,
                   realized.profit, realized.commission, realized.swap,
                   realized.fee, realized.net,
                   TimeToString(realized.history_window_from, TIME_DATE|TIME_SECONDS),
                   TimeToString(realized.history_window_to, TIME_DATE|TIME_SECONDS),
                   realized.history_selection_succeeded ? "true" : "false",
-                  realized.history_window_starts_at_zero ? "true" : "false");
+                  realized.history_window_starts_at_zero ? "true" : "false",
+                  realized.history_coverage_complete ? "true" : "false",
+                  realized.positions_opened_before_window);
+
+      if(!realized.history_coverage_complete)
+         PrintFormat("[%s] WARNING: история жизненного цикла неполна: %d position ID открыты до InpLedgerFrom либо opening deal не найден. Их net в текущем окне не является полным lifecycle P/L.",
+                     reason, realized.positions_opened_before_window);
 
       NPAPositionRecord position_book[];
       NPAPositionBookSummary book_summary;
@@ -192,7 +198,7 @@ void LogSnapshot(const string reason)
                         "open_generations=%d BUY=%.2f SELL=%.2f "
                         "net=%.2f gross=%.2f realized_history=%.2f "
                         "floating_profit=%.2f floating_swap=%.2f "
-                        "equity_effect=%.2f history_starts_at_zero=%s scope_note=all_available_since_configured_start",
+                        "equity_effect=%.2f history_starts_at_zero=%s coverage_complete=%s opened_before_window=%d",
                         reason, basket_state.open_positions,
                         basket_state.open_generations,
                         basket_state.buy_volume, basket_state.sell_volume,
@@ -201,7 +207,9 @@ void LogSnapshot(const string reason)
                         basket_state.floating_profit,
                         basket_state.floating_swap,
                         basket_state.total_equity_effect,
-                        basket_state.history_window_starts_at_zero ? "true" : "false");
+                        basket_state.history_window_starts_at_zero ? "true" : "false",
+                        basket_state.history_coverage_complete ? "true" : "false",
+                        basket_state.positions_opened_before_window);
 
             if(InpLogOperationCandidates)
             {
