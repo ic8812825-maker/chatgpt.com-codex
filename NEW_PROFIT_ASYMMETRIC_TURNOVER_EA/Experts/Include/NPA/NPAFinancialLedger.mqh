@@ -24,6 +24,9 @@ struct NPARealizedLedger
    datetime history_window_to;
    bool     history_selection_succeeded;
    bool     history_window_starts_at_zero;
+   // Completeness of discovered POSITION_ID lifecycles only.
+   // This does NOT certify account-level/unlinked commissions, fees,
+   // balance adjustments, or history unavailable from the broker.
    bool     history_coverage_complete;
    int      positions_opened_before_window;
    int      deal_count;
@@ -195,6 +198,8 @@ bool NPACollectRealizedLedger(const string symbol,
          ledger.positions_opened_before_window++;
       }
    }
+   // This flag describes lifecycle coverage for seeded position IDs only.
+   // It is not a statement that every account-level cash flow is included.
    ledger.history_coverage_complete =
       (ledger.positions_opened_before_window == 0);
 
