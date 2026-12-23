@@ -29,7 +29,9 @@ struct NPAOperationScenarioMatrixRow
    double full_liquidation_spread_cost;
    double full_liquidation_slippage_cost;
    double full_liquidation_commission_estimate;
+   double prior_realized_net;
    double terminal_estimated_result;
+   double full_basket_terminal_net_estimated_result;
    double terminal_commission_estimate;
    double terminal_net_estimated_result;
    int    full_liquidation_position_count;
@@ -52,6 +54,7 @@ bool NPABuildOperationScenarioMatrix(
    const long snapshot_time_msc,
    const NPAExecutionCostAssumptions &costs,
    const NPASwapForecastAssumptions &swap_assumptions,
+   const double prior_realized_net,
    NPAOperationScenarioMatrixRow &rows[])
 {
    ArrayResize(rows, 0);
@@ -86,7 +89,9 @@ bool NPABuildOperationScenarioMatrix(
       rows[i].full_liquidation_spread_cost = 0.0;
       rows[i].full_liquidation_slippage_cost = 0.0;
       rows[i].full_liquidation_commission_estimate = 0.0;
+      rows[i].prior_realized_net = prior_realized_net;
       rows[i].terminal_estimated_result = 0.0;
+      rows[i].full_basket_terminal_net_estimated_result = 0.0;
       rows[i].terminal_commission_estimate = 0.0;
       rows[i].terminal_net_estimated_result = 0.0;
       rows[i].full_liquidation_position_count = 0;
@@ -101,7 +106,8 @@ bool NPABuildOperationScenarioMatrix(
       NPAOperationScenarioResult value;
       if(!NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
             symbol, positions, candidate, base_bid, base_ask,
-            snapshot_time_msc, price_shifts[i], costs, swap_assumptions, value))
+            snapshot_time_msc, price_shifts[i], costs, swap_assumptions,
+            prior_realized_net, value))
       {
          all_ok = false;
          continue;
@@ -128,7 +134,10 @@ bool NPABuildOperationScenarioMatrix(
       rows[i].full_liquidation_spread_cost = value.full_liquidation_spread_cost;
       rows[i].full_liquidation_slippage_cost = value.full_liquidation_slippage_cost;
       rows[i].full_liquidation_commission_estimate = value.full_liquidation_commission_estimate;
+      rows[i].prior_realized_net = value.prior_realized_net;
       rows[i].terminal_estimated_result = value.terminal_estimated_result;
+      rows[i].full_basket_terminal_net_estimated_result =
+         value.full_basket_terminal_net_estimated_result;
       rows[i].terminal_commission_estimate = value.terminal_commission_estimate;
       rows[i].terminal_net_estimated_result = value.terminal_net_estimated_result;
       rows[i].full_liquidation_position_count = value.full_liquidation_position_count;
