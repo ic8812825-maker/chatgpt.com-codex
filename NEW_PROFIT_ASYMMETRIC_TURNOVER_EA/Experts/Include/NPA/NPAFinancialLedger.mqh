@@ -156,9 +156,9 @@ bool NPACollectRealizedLedger(const string symbol,
          continue;
       if(HistoryDealGetString(deal_ticket, DEAL_SYMBOL) != symbol)
          continue;
-      if((ulong)HistoryDealGetInteger(deal_ticket, DEAL_MAGIC) != magic)
-         continue;
 
+      // Once a POSITION_ID is seeded by at least one EA deal, inspect its
+      // complete available lifecycle, including earlier/manual opening deals.
       const ulong position_id =
          (ulong)HistoryDealGetInteger(deal_ticket, DEAL_POSITION_ID);
       const int index = NPAFindPosition(positions, position_id);
