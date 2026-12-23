@@ -97,7 +97,9 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
    result.remaining_gross_volume = 0.0;
    result.remaining_position_count = 0;
 
-   if(base_bid <= 0.0 || base_ask <= 0.0 || base_ask < base_bid ||
+   if((candidate.kind != NPA_OPERATION_NO_ACTION &&
+       candidate.kind != NPA_OPERATION_CLOSE_POSITION) ||
+      base_bid <= 0.0 || base_ask <= 0.0 || base_ask < base_bid ||
       _Point <= 0.0 || !NPAValidateExecutionCostAssumptions(costs) ||
       !NPAValidateSwapForecastAssumptions(swap_assumptions) ||
       !MathIsValidNumber(prior_realized_net))
@@ -134,13 +136,29 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
          positions[i].ticket == candidate.target_ticket)
       {
          if(target_found || candidate.normalized_close_volume <= 0.0 ||
-            candidate.normalized_close_volume > positions[i].volume)
+            candidate.normalized_close_volume > positions[i].volume ||
+            positions[i].position_id != candidate.target_position_id ||
+            positions[i].side != candidate.target_side ||
+            positions[i].volume <= 0.0)
+            return false;
+
+         const double close_volume = candidate.normalized_close_volume;
+         const double calculated_remaining =
+            positions[i].volume - close_volume;
+         const double volume_tolerance =
+            MathMax(0.00000001, positions[i].volume * 0.00000001);
+         if(calculated_remaining < -volume_tolerance ||
+            MathAbs(calculated_remaining -
+                    candidate.remaining_position_volume) > volume_tolerance ||
+            (candidate.closes_position_completely &&
+             calculated_remaining > volume_tolerance) ||
+            (!candidate.closes_position_completely &&
+             calculated_remaining <= volume_tolerance))
             return false;
 
          target_found = true;
-         const double close_volume = candidate.normalized_close_volume;
          const double remaining_ratio =
-            (positions[i].volume - close_volume) / positions[i].volume;
+            calculated_remaining / positions[i].volume;
 
          ENUM_ORDER_TYPE close_order_type = ORDER_TYPE_BUY;
          double base_close_price = base_bid;
@@ -172,7 +190,7 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
          result.closed_estimated_swap =
             positions[i].floating_swap * (1.0 - remaining_ratio);
 
-         remaining_volume = positions[i].volume - close_volume;
+         remaining_volume = calculated_remaining;
          remaining_swap = positions[i].floating_swap * remaining_ratio;
       }
 
