@@ -31,7 +31,7 @@ struct NPAOperationScenarioResult
    double full_liquidation_slippage_cost;
    double full_liquidation_commission_estimate;
    double prior_realized_net;
-   bool   prior_history_scope_starts_at_zero;
+   bool   prior_history_coverage_complete;
    double terminal_estimated_result;
    double full_basket_terminal_net_estimated_result;
    double terminal_commission_estimate;
@@ -57,7 +57,7 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
    const NPAExecutionCostAssumptions &costs,
    const NPASwapForecastAssumptions &swap_assumptions,
    const double prior_realized_net,
-   const bool prior_history_scope_starts_at_zero,
+   const bool prior_history_coverage_complete,
    NPAOperationScenarioResult &result)
 {
    result.price_shift = price_shift;
@@ -84,7 +84,7 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
    result.full_liquidation_slippage_cost = 0.0;
    result.full_liquidation_commission_estimate = 0.0;
    result.prior_realized_net = prior_realized_net;
-   result.prior_history_scope_starts_at_zero = prior_history_scope_starts_at_zero;
+   result.prior_history_coverage_complete = prior_history_coverage_complete;
    result.terminal_estimated_result = 0.0;
    result.full_basket_terminal_net_estimated_result = 0.0;
    result.terminal_commission_estimate = 0.0;
