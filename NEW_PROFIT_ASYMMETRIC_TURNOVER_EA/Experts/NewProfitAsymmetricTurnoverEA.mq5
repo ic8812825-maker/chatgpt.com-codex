@@ -248,6 +248,8 @@ void LogSnapshot(const string reason)
                      InpSwapLongPerLotPerRollover;
                   swap_assumptions.short_per_lot_per_rollover =
                      InpSwapShortPerLotPerRollover;
+                  swap_assumptions.triple_swap_weekday =
+                     InpSwapTripleWeekday;
 
                   if(InpUseSupportedBrokerSwapRates)
                   {
@@ -285,8 +287,6 @@ void LogSnapshot(const string reason)
                   }
                   swap_assumptions.forecast_calendar_days =
                      InpSwapForecastCalendarDays;
-                  swap_assumptions.triple_swap_weekday =
-                     InpSwapTripleWeekday;
                   swap_assumptions.triple_swap_multiplier =
                      InpSwapTripleMultiplier;
 
