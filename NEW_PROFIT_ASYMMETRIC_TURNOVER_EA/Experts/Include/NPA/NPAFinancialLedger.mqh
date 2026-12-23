@@ -312,6 +312,8 @@ bool NPARebuildRealizedLedgerCache(const string symbol,
       const ulong ticket = HistoryDealGetTicket(i);
       if(ticket == 0)
          continue;
+      if(HistoryDealGetString(ticket, DEAL_SYMBOL) != symbol)
+         continue;
       const ulong position_id =
          (ulong)HistoryDealGetInteger(ticket, DEAL_POSITION_ID);
       if(NPAFindPosition(positions, position_id) < 0)
