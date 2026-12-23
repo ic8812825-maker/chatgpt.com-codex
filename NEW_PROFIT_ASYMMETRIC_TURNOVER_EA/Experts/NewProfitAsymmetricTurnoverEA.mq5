@@ -15,6 +15,7 @@
 input ulong InpMagicNumber = 26012201;
 input bool  InpEnableTrading = false; // Резервный флаг. Торговая логика ещё не реализована.
 input bool  InpLogEachTick = false;
+input bool  InpLogTradeTransactionSnapshots = false; // Подробный LogSnapshot внутри OnTradeTransaction.
 input datetime InpLedgerFrom = 0; // 0 = вся доступная история счёта.
 input int InpLedgerReconcileSeconds = 900; // Период полной контрольной сверки кэша, минимум 60 секунд.
 input bool  InpLogPositionLedger = false;
@@ -672,5 +673,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
       RebuildRealizedCache("TRADE_TRANSACTION_RECOVERY");
    }
 
-   LogSnapshot("TRADE_TRANSACTION");
+   // Подробный снимок может выполнять расчёт Position Book и сценарной матрицы.
+   // Не запускаем эту работу на каждое событие по умолчанию, чтобы не задерживать очередь.
+   if(InpLogTradeTransactionSnapshots)
+      LogSnapshot("TRADE_TRANSACTION");
 }
