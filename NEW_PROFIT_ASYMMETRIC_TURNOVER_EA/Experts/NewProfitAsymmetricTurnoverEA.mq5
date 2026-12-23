@@ -48,6 +48,25 @@ ENUM_ACCOUNT_MARGIN_MODE g_account_mode;
 bool g_is_hedging = false;
 datetime g_last_log_bar = 0;
 NPAGenerationManager g_generation_manager;
+NPARealizedPosition g_realized_positions[];
+NPARealizedLedger g_realized_ledger;
+ulong g_processed_deal_tickets[];
+bool g_realized_cache_ready = false;
+
+bool RebuildRealizedCache(const string reason)
+{
+   g_realized_cache_ready = NPARebuildRealizedLedgerCache(
+      _Symbol, InpMagicNumber, InpLedgerFrom, TimeCurrent(),
+      g_realized_positions, g_realized_ledger,
+      g_processed_deal_tickets);
+   PrintFormat("[%s] REALIZED CACHE REBUILD %s | position_ids=%d processed_deals=%d net=%.2f coverage_complete=%s",
+               reason, g_realized_cache_ready ? "OK" : "FAILED",
+               ArraySize(g_realized_positions),
+               ArraySize(g_processed_deal_tickets),
+               g_realized_ledger.net,
+               g_realized_ledger.history_coverage_complete ? "true" : "false");
+   return g_realized_cache_ready;
+}
 
 //+------------------------------------------------------------------+
 //| Human-readable account margin mode                               |
@@ -146,11 +165,12 @@ void LogSnapshot(const string reason)
                basket.net_volume, basket.floating_profit,
                basket.floating_swap, basket.floating_total, quote);
 
-   NPARealizedPosition realized_positions[];
-   NPARealizedLedger realized;
-   const bool history_ok = NPACollectRealizedLedger(
-      _Symbol, InpMagicNumber, InpLedgerFrom, TimeCurrent(),
-      realized_positions, realized);
+   if(!g_realized_cache_ready)
+      RebuildRealizedCache(reason);
+
+   NPARealizedPosition &realized_positions[] = g_realized_positions;
+   NPARealizedLedger realized = g_realized_ledger;
+   const bool history_ok = g_realized_cache_ready;
 
    if(history_ok)
    {
@@ -541,6 +561,12 @@ int OnInit()
       Print("Режим наблюдения: InpEnableTrading=false. Торговые запросы отключены.");
    }
 
+   if(!RebuildRealizedCache("INIT"))
+   {
+      Print("ОШИБКА: не удалось выполнить начальную сверку финансового реестра.");
+      return INIT_FAILED;
+   }
+
    LogSnapshot("INIT");
    return INIT_SUCCEEDED;
 }
@@ -581,5 +607,24 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
                         const MqlTradeResult &result)
 {
    // Никаких торговых действий здесь не выполняется.
+   // Один deal ticket может породить повторные/связанные события;
+   // реестр дедуплицирует его перед изменением финансовых сумм.
+   if(trans.deal != 0 && g_realized_cache_ready)
+   {
+      if(!NPAApplyDealToRealizedLedgerCache(
+            trans.deal, _Symbol, InpMagicNumber, InpLedgerFrom,
+            TimeCurrent(), g_realized_positions, g_realized_ledger,
+            g_processed_deal_tickets))
+      {
+         // Новый EA-owned POSITION_ID или временная недоступность сделки:
+         // не угадываем его прошлую историю, а выполняем полную сверку.
+         RebuildRealizedCache("TRADE_TRANSACTION_RECONCILE");
+      }
+   }
+   else if(!g_realized_cache_ready)
+   {
+      RebuildRealizedCache("TRADE_TRANSACTION_RECOVERY");
+   }
+
    LogSnapshot("TRADE_TRANSACTION");
 }
