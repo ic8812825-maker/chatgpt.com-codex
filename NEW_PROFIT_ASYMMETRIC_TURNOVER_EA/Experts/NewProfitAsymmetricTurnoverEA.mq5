@@ -641,19 +641,31 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
                         const MqlTradeResult &result)
 {
    // Никаких торговых действий здесь не выполняется.
-   // Один deal ticket может породить повторные/связанные события;
-   // реестр дедуплицирует его перед изменением финансовых сумм.
-   if(trans.deal != 0 && g_realized_cache_ready)
+   // DEAL_ADD можно применять инкрементально: повторный ticket
+   // защищён дедупликацией внутри финансового реестра.
+   if(trans.type == TRADE_TRANSACTION_DEAL_ADD)
    {
-      if(!NPAApplyDealToRealizedLedgerCache(
-            trans.deal, _Symbol, InpMagicNumber, InpLedgerFrom,
-            TimeCurrent(), g_realized_positions, g_realized_ledger,
-            g_processed_deal_tickets))
+      if(!g_realized_cache_ready)
+      {
+         RebuildRealizedCache("TRADE_DEAL_ADD_RECOVERY");
+      }
+      else if(trans.deal != 0 &&
+              !NPAApplyDealToRealizedLedgerCache(
+                 trans.deal, _Symbol, InpMagicNumber, InpLedgerFrom,
+                 TimeCurrent(), g_realized_positions, g_realized_ledger,
+                 g_processed_deal_tickets))
       {
          // Новый EA-owned POSITION_ID или временная недоступность сделки:
-         // не угадываем его прошлую историю, а выполняем полную сверку.
-         RebuildRealizedCache("TRADE_TRANSACTION_RECONCILE");
+         // восстанавливаем полный контекст истории.
+         RebuildRealizedCache("TRADE_DEAL_ADD_RECONCILE");
       }
+   }
+   // Изменение/удаление уже учтённой сделки нельзя исправить простой
+   // дедупликацией ticket. Перестраиваем суммы из актуальной истории.
+   else if(trans.type == TRADE_TRANSACTION_DEAL_UPDATE ||
+           trans.type == TRADE_TRANSACTION_DEAL_DELETE)
+   {
+      RebuildRealizedCache("TRADE_DEAL_HISTORY_MUTATION");
    }
    else if(!g_realized_cache_ready)
    {
