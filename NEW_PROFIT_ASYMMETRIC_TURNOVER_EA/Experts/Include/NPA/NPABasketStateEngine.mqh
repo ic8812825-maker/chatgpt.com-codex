@@ -37,6 +37,8 @@ struct NPABasketState
    datetime history_window_to;
    bool     history_selection_succeeded;
    bool     history_window_starts_at_zero;
+   bool     history_coverage_complete;
+   int      positions_opened_before_window;
    double   floating_profit;
    double   floating_swap;
    double   floating_net;
@@ -62,6 +64,8 @@ void NPAResetBasketState(NPABasketState &state)
    state.history_window_to = 0;
    state.history_selection_succeeded = false;
    state.history_window_starts_at_zero = false;
+   state.history_coverage_complete = false;
+   state.positions_opened_before_window = 0;
    state.floating_profit = 0.0;
    state.floating_swap = 0.0;
    state.floating_net = 0.0;
@@ -104,6 +108,8 @@ bool NPABuildBasketState(const string symbol,
    basket.history_window_to = realized_ledger.history_window_to;
    basket.history_selection_succeeded = realized_ledger.history_selection_succeeded;
    basket.history_window_starts_at_zero = realized_ledger.history_window_starts_at_zero;
+   basket.history_coverage_complete = realized_ledger.history_coverage_complete;
+   basket.positions_opened_before_window = realized_ledger.positions_opened_before_window;
 
    for(int i = 0; i < ArraySize(positions); ++i)
    {
