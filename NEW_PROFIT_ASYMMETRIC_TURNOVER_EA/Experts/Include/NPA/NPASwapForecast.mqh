@@ -73,6 +73,12 @@ bool NPACountSwapRolloverUnits(
       if(!TimeToStruct(future_date, future_parts))
          return false;
 
+      // Стандартный FX rollover не начисляется за субботу и воскресенье.
+      // Праздники, специальные сессии и индивидуальный календарь брокера
+      // этой упрощённой моделью пока не учитываются.
+      if(future_parts.day_of_week == 0 || future_parts.day_of_week == 6)
+         continue;
+
       if(future_parts.day_of_week == assumptions.triple_swap_weekday)
          rollover_units += assumptions.triple_swap_multiplier;
       else
