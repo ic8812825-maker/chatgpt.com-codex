@@ -88,9 +88,6 @@ void OnStart()
          continue;
 
       const ulong magic = (ulong)HistoryDealGetInteger(deal, DEAL_MAGIC);
-      if(InpAuditMagic != 0 && magic != InpAuditMagic)
-         continue;
-
       const ulong position_id = (ulong)HistoryDealGetInteger(deal, DEAL_POSITION_ID);
       const double profit = HistoryDealGetDouble(deal, DEAL_PROFIT);
       const double commission = HistoryDealGetDouble(deal, DEAL_COMMISSION);
@@ -106,6 +103,10 @@ void OnStart()
             break;
          }
       }
+
+      if(InpAuditMagic != 0 && magic != InpAuditMagic &&
+         !linked_to_open_position)
+         continue;
 
       matching_deals++;
       sum_profit += profit;
