@@ -90,6 +90,23 @@ def run_checks() -> list[str]:
     )
     passed.append("out-of-order event delivery")
 
+    # A delayed earlier opening deal must invalidate previously complete
+    # lifecycle coverage for an already-known POSITION_ID.
+    delayed_open = Deal(60, 950, SYMBOL, EA_MAGIC, 110, "IN",
+                        commission=-0.3)
+    late_manual_open = Deal(61, 950, SYMBOL, 0, 90, "IN")
+    cache5 = LedgerCache(SYMBOL, EA_MAGIC, 100)
+    cache5.rebuild([delayed_open], 120)
+    assert cache5.ledger.coverage_complete
+    assert cache5.apply(late_manual_open, 120)
+    assert not cache5.ledger.coverage_complete
+    assert cache5.ledger.positions[950].opening_time == 90
+    expected5 = full_ledger(
+        [late_manual_open, delayed_open], SYMBOL, EA_MAGIC, 100, 120
+    )
+    assert_ledgers_equal(cache5.ledger, expected5)
+    passed.append("late earlier opening deal invalidates lifecycle coverage")
+
     return passed
 
 
