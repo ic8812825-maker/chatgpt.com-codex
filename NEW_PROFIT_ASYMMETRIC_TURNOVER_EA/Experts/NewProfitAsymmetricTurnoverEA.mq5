@@ -254,6 +254,15 @@ void LogSnapshot(const string reason)
                            broker_buy_swap;
                         swap_assumptions.short_per_lot_per_rollover =
                            broker_sell_swap;
+                        NPABrokerSwapInfo broker_swap_info;
+                        if(NPAReadBrokerSwapInfo(_Symbol, broker_swap_info))
+                        {
+                           swap_assumptions.triple_swap_weekday =
+                              (int)broker_swap_info.triple_rollover_day;
+                           PrintFormat("[%s] День тройного свопа взят из спецификации брокера: %s",
+                                       _Symbol,
+                                       EnumToString(broker_swap_info.triple_rollover_day));
+                        }
                         PrintFormat("[%s] Прогноз использует ставки свопа брокера "
                                     "в валюте депозита: BUY=%.8f SELL=%.8f. %s",
                                     _Symbol, broker_buy_swap, broker_sell_swap,
