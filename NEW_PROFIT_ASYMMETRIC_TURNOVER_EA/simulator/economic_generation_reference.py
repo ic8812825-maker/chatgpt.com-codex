@@ -102,3 +102,69 @@ class EconomicGenerationRegistry:
             for position_id, linked_generation in self.position_to_generation.items()
             if linked_generation == generation_id
         ))
+
+
+@dataclass(frozen=True)
+class PositionProjection:
+    position_id: int
+    side: str
+    volume: float
+    realized_net: float
+    floating_profit: float
+    floating_swap: float
+    strategy_generation_id: int | None = None
+
+    @property
+    def lifecycle_net(self) -> float:
+        return self.realized_net + self.floating_profit + self.floating_swap
+
+
+@dataclass
+class GenerationProjection:
+    position_ids: list[int]
+    buy_volume: float = 0.0
+    sell_volume: float = 0.0
+    realized_net: float = 0.0
+    floating_profit: float = 0.0
+    floating_swap: float = 0.0
+
+    @property
+    def net_volume(self) -> float:
+        return self.buy_volume - self.sell_volume
+
+    @property
+    def lifecycle_net(self) -> float:
+        return self.realized_net + self.floating_profit + self.floating_swap
+
+
+def aggregate_positions(
+    positions: list[PositionProjection],
+) -> tuple[dict[int, GenerationProjection], GenerationProjection]:
+    """Aggregate by economic generation and return a separate unassigned bucket."""
+    grouped: dict[int, GenerationProjection] = {}
+    unassigned = GenerationProjection(position_ids=[])
+
+    for position in positions:
+        if position.position_id <= 0 or position.volume <= 0:
+            raise ValueError("invalid position identity or volume")
+        if position.side not in {"BUY", "SELL"}:
+            raise ValueError("unknown position side")
+        generation_id = position.strategy_generation_id
+        target = unassigned if generation_id is None or generation_id <= 0 else grouped.setdefault(
+            generation_id, GenerationProjection(position_ids=[])
+        )
+        target.position_ids.append(position.position_id)
+        if position.side == "BUY":
+            target.buy_volume += position.volume
+        else:
+            target.sell_volume += position.volume
+        target.realized_net += position.realized_net
+        target.floating_profit += position.floating_profit
+        target.floating_swap += position.floating_swap
+
+    # Attribution is a partition: each source position must appear exactly once.
+    members = [pid for state in grouped.values() for pid in state.position_ids]
+    members.extend(unassigned.position_ids)
+    if len(members) != len(set(members)) or len(members) != len(positions):
+        raise AssertionError("economic generation aggregation duplicated or lost positions")
+    return grouped, unassigned
