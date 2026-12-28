@@ -203,9 +203,10 @@ void LogSnapshot(const string reason)
 
    NPAAccountDealClassification account_deal_classification;
    const bool account_classification_ok =
-      NPACollectAccountDealClassification(
-         InpLedgerFrom, TimeCurrent(), g_realized_positions,
-         account_deal_classification);
+      (history_ok &&
+       NPACollectAccountDealClassification(
+          InpLedgerFrom, TimeCurrent(), g_realized_positions,
+          account_deal_classification));
    if(account_classification_ok)
    {
       PrintFormat("[%s] ACCOUNT DEAL CLASSIFICATION (DIAGNOSTIC, NOT NPA P/L) | monetary_deals=%d npa_position_deals=%d other_position_deals=%d unlinked_deals=%d total_net=%.2f | npa_net=%.2f other_positions_net=%.2f unlinked_net=%.2f from_zero=%s",
