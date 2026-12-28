@@ -11,12 +11,12 @@ from dataclasses import dataclass
 from math import isclose
 from typing import Callable, List
 
-from .core import BUY, SELL, Basket, Position, exposure_after_closes, exposure_after_open
-from .candidates import (Candidate, CloseAction, OpenAction, generate_candidates, generate_open_bundles)
-from .engine import ExecutionConfig, apply_candidate
-from .candidate_evaluation import evaluate_candidates, pareto_candidate_ids
-from .scenario import Quote
-from .search import SearchLimits, search_scenario
+from ..Simulator.core import BUY, SELL, Basket, Position, exposure_after_closes, exposure_after_open
+from ..Simulator.candidates import (Candidate, CloseAction, OpenAction, generate_candidates, generate_open_bundles)
+from ..Simulator.engine import ExecutionConfig, apply_candidate
+from ..Simulator.candidate_evaluation import evaluate_candidates, pareto_candidate_ids
+from ..Simulator.scenario import Quote
+from ..Simulator.search import SearchLimits, search_scenario
 
 
 @dataclass(frozen=True)
