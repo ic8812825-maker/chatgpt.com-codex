@@ -249,10 +249,6 @@ void LogSnapshot(const string reason)
    {
       PrintFormat("[%s] ACCOUNT BALANCE RECONCILIATION | status=DISABLED", reason);
    }
-   else if(!account_classification_ok)
-   {
-      PrintFormat("[%s] ACCOUNT BALANCE RECONCILIATION | status=INCOMPLETE reason=deal_history_unavailable", reason);
-   }
    else
    {
       NPAAccountBalanceCheckpoint checkpoint;
