@@ -57,6 +57,8 @@ Residual = Delta B-CF(t_0,t_1)
 - `MISMATCH` — все формальные предпосылки прошли, но residual превышает допуск;
 - `BALANCED` — residual в допуске и оператор подтвердил полноту истории.
 
+Сбор account deal total выполняется независимо от успешности NPA position ledger. Поэтому сбой стратегии/PositionBook не должен сам по себе отключать контроль изменения баланса всего счёта. Метки NPA/other position в общей классификации при этом остаются только диагностическими.
+
 Главный EA получил входы:
 - `InpEnableBalanceCheckpoint`;
 - `InpBalanceCheckpointTime`;
