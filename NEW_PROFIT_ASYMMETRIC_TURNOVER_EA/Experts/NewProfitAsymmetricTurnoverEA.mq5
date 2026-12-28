@@ -5,6 +5,7 @@
 #include "Include\NPA\NPAFinancialLedger.mqh"
 #include "Include\NPA\NPAAccountCashFlowLedger.mqh"
 #include "Include\NPA\NPAEconomicGenerationManager.mqh"
+#include "Include\NPA\NPAEconomicGenerationStateEngine.mqh"
 #include "Include\NPA\NPAPositionBook.mqh"
 #include "Include\NPA\NPAGenerationManager.mqh"
 #include "Include\NPA\NPABasketStateEngine.mqh"
@@ -232,6 +233,43 @@ void LogSnapshot(const string reason)
                NPAEconomicResolvePosition(g_economic_generation_manager,
                                           position_book[i].position_id);
          }
+
+         NPAEconomicGenerationState economic_states[];
+         NPAUnassignedPositionState unassigned_state;
+         const bool economic_states_ok =
+            NPABuildEconomicGenerationStates(position_book,
+                                             economic_states,
+                                             unassigned_state);
+         const bool economic_reconcile_ok =
+            economic_states_ok &&
+            NPAEconomicStatesReconcile(position_book, economic_states,
+                                       unassigned_state, 0.000001);
+         if(economic_reconcile_ok)
+         {
+            PrintFormat("[%s] ECONOMIC GENERATIONS | assigned_generations=%d assigned_positions=%d unassigned_positions=%d unassigned_buy=%.2f unassigned_sell=%.2f",
+                        reason, ArraySize(economic_states),
+                        ArraySize(position_book) - unassigned_state.position_count,
+                        unassigned_state.position_count,
+                        unassigned_state.buy_volume,
+                        unassigned_state.sell_volume);
+            if(InpLogPositionLedger)
+            {
+               for(int g = 0; g < ArraySize(economic_states); ++g)
+                  PrintFormat("[%s] ECONOMIC GENERATION id=%I64d positions=%d BUY=%.2f SELL=%.2f net=%.2f realized=%.2f floating=%.2f swap=%.2f lifecycle=%.2f",
+                              reason,
+                              economic_states[g].strategy_generation_id,
+                              economic_states[g].position_count,
+                              economic_states[g].buy_volume,
+                              economic_states[g].sell_volume,
+                              economic_states[g].net_volume,
+                              economic_states[g].realized_net,
+                              economic_states[g].floating_profit,
+                              economic_states[g].floating_swap,
+                              economic_states[g].lifecycle_net);
+            }
+         }
+         else
+            PrintFormat("[%s] ERROR: economic generation projection failed reconciliation.", reason);
 
          NPABasketState basket_state;
          NPAGenerationState generation_states[];
