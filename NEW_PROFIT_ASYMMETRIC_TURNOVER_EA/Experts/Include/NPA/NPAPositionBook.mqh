@@ -20,7 +20,8 @@ struct NPAPositionRecord
    double             floating_swap;
    double             realized_net;
    double             lifecycle_net;
-   long               generation_id;
+   long               generation_id; // legacy technical generation ID
+   long               strategy_generation_id; // economic generation ID; 0 = unassigned
 };
 
 struct NPAPositionBookSummary
@@ -110,7 +111,8 @@ bool NPACollectPositionBook(const string symbol,
       records[index].realized_net     = realized_net;
       records[index].lifecycle_net    =
          realized_net + floating_profit + floating_swap;
-      records[index].generation_id    = 0;
+      records[index].generation_id          = 0;
+      records[index].strategy_generation_id = 0;
 
       summary.count++;
       summary.floating_profit += floating_profit;
