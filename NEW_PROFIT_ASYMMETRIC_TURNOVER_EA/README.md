@@ -11,7 +11,8 @@ NEW_PROFIT_ASYMMETRIC_TURNOVER_EA/
 │   └── Include/
 │       └── NPA/              # Все библиотеки MQL5 этого советника
 ├── Documentation/            # Математическая и техническая документация
-├── Simulator/                # Вспомогательные исследовательские Python-модули
+├── Simulator/                # Основные исследовательские Python-модули
+├── simulator/                # Проверки и сверка (переходный каталог)
 └── README.md                 # Точка входа в проект
 ```
 
@@ -22,6 +23,10 @@ NEW_PROFIT_ASYMMETRIC_TURNOVER_EA/
 - Математическое ядро: `Documentation/MATHEMATICAL_CORE.md`
 - Полная документация: `Documentation/PROJECT_DOCUMENTATION.md`
 - Исследовательский симулятор: `Simulator/`
+- Ревизия и спецификация оптимизатора: `Documentation/CYCLE_19_FULL_REVIEW_AND_OPTIMIZER_SPEC.md`
+- Единый запуск Python-проверок (из корня репозитория): `python -m unittest NEW_PROFIT_ASYMMETRIC_TURNOVER_EA.simulator.test_cycle19`
+
+Каталог `simulator/` пока сохранён отдельно из-за исторического различия регистра и содержит проверки. Его консолидация с `Simulator/` должна выполняться отдельным изменением после проверки всех импортов.
 
 ## Подключение MQL5
 
