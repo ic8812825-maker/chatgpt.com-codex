@@ -213,6 +213,18 @@ long NPAEconomicCreateGeneration(NPAEconomicGenerationManager &manager,
       NPAEconomicFindGeneration(manager, parent_generation_id) < 0)
       return 0;
 
+   // operation_id is the idempotency key. A retried create request
+   // must return the already persisted generation, never create a duplicate.
+   for(int i = 0; i < ArraySize(manager.generations); ++i)
+   {
+      if(manager.generations[i].operation_id == operation_id)
+      {
+         if(manager.generations[i].parent_generation_id != parent_generation_id)
+            return 0;
+         return manager.generations[i].generation_id;
+      }
+   }
+
    const long id = manager.next_generation_id;
    const int n = ArraySize(manager.generations);
    if(ArrayResize(manager.generations, n + 1) != n + 1)
@@ -280,6 +292,21 @@ bool NPAEconomicSetStatus(NPAEconomicGenerationManager &manager,
       return false;
    const ENUM_NPA_ECONOMIC_GENERATION_STATUS old_status =
       manager.generations[index].status;
+
+   bool transition_allowed = false;
+   if(old_status == NPA_EGEN_CREATED)
+      transition_allowed = (status == NPA_EGEN_ACTIVE ||
+                            status == NPA_EGEN_CANCELLED);
+   else if(old_status == NPA_EGEN_ACTIVE)
+      transition_allowed = (status == NPA_EGEN_PARTIALLY_REDUCED ||
+                            status == NPA_EGEN_CLOSED);
+   else if(old_status == NPA_EGEN_PARTIALLY_REDUCED)
+      transition_allowed = (status == NPA_EGEN_PARTIALLY_REDUCED ||
+                            status == NPA_EGEN_CLOSED);
+
+   if(!transition_allowed)
+      return false;
+
    manager.generations[index].status = status;
    if(!NPAEconomicSave(manager))
    {
