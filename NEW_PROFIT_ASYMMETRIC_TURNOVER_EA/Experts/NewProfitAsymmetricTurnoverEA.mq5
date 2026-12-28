@@ -205,10 +205,14 @@ void LogSnapshot(const string reason)
    {
       PrintFormat("[%s] REALIZED ledger | deals=%d position_ids=%d "
                   "profit=%.2f commission=%.2f swap=%.2f fee=%.2f net=%.2f "
+                  "swap_deals=%d swap_non_exit_deals=%d swap_non_exit_amount=%.8f "
                   "window_from=%s window_to=%s selection_ok=%s starts_at_zero=%s coverage_complete=%s opened_before_window=%d",
                   reason, realized.deal_count, realized.position_count,
                   realized.profit, realized.commission, realized.swap,
                   realized.fee, realized.net,
+                  realized.swap_deal_count,
+                  realized.swap_non_exit_deal_count,
+                  realized.swap_non_exit_amount,
                   TimeToString(realized.history_window_from, TIME_DATE|TIME_SECONDS),
                   TimeToString(realized.history_window_to, TIME_DATE|TIME_SECONDS),
                   realized.history_selection_succeeded ? "true" : "false",
@@ -219,6 +223,11 @@ void LogSnapshot(const string reason)
       if(!realized.history_coverage_complete)
          PrintFormat("[%s] WARNING: история жизненного цикла неполна: %d position ID открыты до InpLedgerFrom либо opening deal не найден. Их net в текущем окне не является полным lifecycle P/L.",
                      reason, realized.positions_opened_before_window);
+
+      if(realized.swap_non_exit_deal_count > 0)
+         PrintFormat("[%s] WARNING: обнаружен DEAL_SWAP не на закрывающих DEAL_ENTRY_OUT/OUT_BY deals: count=%d amount=%.8f. Проверьте историю брокера; автоматическая классификация swap не подтверждена.",
+                     reason, realized.swap_non_exit_deal_count,
+                     realized.swap_non_exit_amount);
 
       NPAPositionRecord position_book[];
       NPAPositionBookSummary book_summary;
