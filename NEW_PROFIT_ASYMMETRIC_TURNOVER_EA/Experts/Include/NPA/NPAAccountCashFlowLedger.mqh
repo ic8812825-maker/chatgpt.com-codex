@@ -271,6 +271,15 @@ bool NPACollectAccountDealClassification(
    if(MathAbs(partition_net - result.total_net) > tolerance)
       return false;
 
+   // Independent second partition: documented deal types plus unknown
+   // future/server-specific types must also reconstruct the same account net.
+   double type_partition_net = result.unknown_deal_type_net;
+   for(int bucket = 0; bucket < NPA_ACCOUNT_DEAL_TYPE_BUCKETS; ++bucket)
+      type_partition_net += result.deal_type_net[bucket];
+
+   if(MathAbs(type_partition_net - result.total_net) > tolerance)
+      return false;
+
    return true;
 }
 
