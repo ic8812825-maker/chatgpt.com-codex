@@ -208,11 +208,13 @@ void LogSnapshot(const string reason)
       PrintFormat("[%s] WARNING: account-level unlinked cash-flow history selection failed.", reason);
 
    NPAAccountDealClassification account_deal_classification;
+   // Account-wide cash reconciliation is independent from the strategy
+   // position ledger. A failed/incomplete NPA cache must not suppress the
+   // account deal total; NPA-vs-other position labels remain diagnostic only.
    const bool account_classification_ok =
-      (history_ok &&
-       NPACollectAccountDealClassification(
-          InpLedgerFrom, TimeCurrent(), g_realized_positions,
-          account_deal_classification));
+      NPACollectAccountDealClassification(
+         InpLedgerFrom, TimeCurrent(), g_realized_positions,
+         account_deal_classification);
    if(account_classification_ok)
    {
       PrintFormat("[%s] ACCOUNT DEAL CLASSIFICATION (DIAGNOSTIC, NOT NPA P/L) | monetary_deals=%d npa_position_deals=%d other_position_deals=%d unlinked_deals=%d total_net=%.2f | npa_net=%.2f other_positions_net=%.2f unlinked_net=%.2f from_zero=%s",
