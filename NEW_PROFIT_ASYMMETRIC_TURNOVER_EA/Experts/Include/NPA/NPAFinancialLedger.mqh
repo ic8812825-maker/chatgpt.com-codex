@@ -36,6 +36,9 @@ struct NPARealizedLedger
    double   swap;
    double   fee;
    double   net;
+   int      swap_deal_count;
+   int      swap_non_exit_deal_count;
+   double   swap_non_exit_amount;
 };
 
 // Массив positions[] поддерживается отсортированным по position_id.
@@ -81,6 +84,9 @@ bool NPACollectRealizedLedger(const string symbol,
    ledger.swap = 0.0;
    ledger.fee = 0.0;
    ledger.net = 0.0;
+   ledger.swap_deal_count = 0;
+   ledger.swap_non_exit_deal_count = 0;
+   ledger.swap_non_exit_amount = 0.0;
 
    if(to_time < from_time)
       return false;
@@ -231,6 +237,8 @@ bool NPACollectRealizedLedger(const string symbol,
          HistoryDealGetDouble(deal_ticket, DEAL_COMMISSION);
       const double deal_swap =
          HistoryDealGetDouble(deal_ticket, DEAL_SWAP);
+      const ENUM_DEAL_ENTRY deal_entry =
+         (ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal_ticket, DEAL_ENTRY);
       const double deal_fee =
          HistoryDealGetDouble(deal_ticket, DEAL_FEE);
 
@@ -239,6 +247,15 @@ bool NPACollectRealizedLedger(const string symbol,
       positions[index].commission += deal_commission;
       positions[index].swap += deal_swap;
       positions[index].fee += deal_fee;
+      if(MathAbs(deal_swap) > 0.00000001)
+      {
+         ledger.swap_deal_count++;
+         if(deal_entry != DEAL_ENTRY_OUT && deal_entry != DEAL_ENTRY_OUT_BY)
+         {
+            ledger.swap_non_exit_deal_count++;
+            ledger.swap_non_exit_amount += deal_swap;
+         }
+      }
       positions[index].net += deal_profit + deal_commission +
                               deal_swap + deal_fee;
 
@@ -428,6 +445,15 @@ bool NPAApplyDealToRealizedLedgerCache(const ulong deal_ticket,
    positions[index].commission += deal_commission;
    positions[index].swap += deal_swap;
    positions[index].fee += deal_fee;
+   if(MathAbs(deal_swap) > 0.00000001)
+   {
+      ledger.swap_deal_count++;
+      if(entry != DEAL_ENTRY_OUT && entry != DEAL_ENTRY_OUT_BY)
+      {
+         ledger.swap_non_exit_deal_count++;
+         ledger.swap_non_exit_amount += deal_swap;
+      }
+   }
    positions[index].net += deal_profit + deal_commission +
                            deal_swap + deal_fee;
 
