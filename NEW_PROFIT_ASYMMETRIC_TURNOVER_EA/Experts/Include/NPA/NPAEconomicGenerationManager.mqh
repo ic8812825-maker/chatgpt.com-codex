@@ -139,10 +139,17 @@ bool NPAEconomicLoad(NPAEconomicGenerationManager &manager,
          g.operation_id = (ulong)StringToInteger(fields[3]);
          g.created_at = (datetime)StringToInteger(fields[4]);
          g.status = (ENUM_NPA_ECONOMIC_GENERATION_STATUS)StringToInteger(fields[5]);
-         if(g.generation_id <= 0 ||
+         bool duplicate_operation = false;
+         for(int j = 0; j < ArraySize(manager.generations); ++j)
+         {
+            if(manager.generations[j].operation_id == g.operation_id)
+               duplicate_operation = true;
+         }
+         if(g.generation_id <= 0 || g.operation_id == 0 ||
             g.parent_generation_id < 0 ||
             g.parent_generation_id == g.generation_id ||
             g.status < NPA_EGEN_CREATED || g.status > NPA_EGEN_CANCELLED ||
+            duplicate_operation ||
             NPAEconomicFindGeneration(manager, g.generation_id) >= 0)
          {
             valid = false;
@@ -252,6 +259,14 @@ bool NPAEconomicLinkPosition(NPAEconomicGenerationManager &manager,
 {
    if(!manager.loaded || position_id == 0 ||
       NPAEconomicFindGeneration(manager, generation_id) < 0)
+      return false;
+
+   const int generation_index =
+      NPAEconomicFindGeneration(manager, generation_id);
+   if(generation_index < 0)
+      return false;
+   if(manager.generations[generation_index].status == NPA_EGEN_CLOSED ||
+      manager.generations[generation_index].status == NPA_EGEN_CANCELLED)
       return false;
 
    const int existing = NPAEconomicFindPosition(manager, position_id);
