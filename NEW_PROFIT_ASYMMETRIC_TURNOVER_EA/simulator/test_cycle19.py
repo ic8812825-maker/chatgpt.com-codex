@@ -10,7 +10,11 @@ import unittest
 from .financial_reconciliation_checks import run_checks as run_reconciliation_checks
 from .invariants import run_invariant_checks
 from .ledger_cache_checks import run_checks as run_ledger_checks
-from .financial_layers_reference import (\n    CashFlow, FinancialLayers, aggregate_unique_cash_flows,\n    assert_no_double_count, assert_partial_close_conservation,\n)\nfrom .economic_generation_reference import (
+from .financial_layers_reference import (
+    CashFlow, FinancialLayers, aggregate_unique_cash_flows,
+    assert_no_double_count, assert_partial_close_conservation,
+)
+from .economic_generation_reference import (
     EconomicGenerationRegistry, GenerationStatus, PositionProjection, aggregate_positions,
 )
 
@@ -19,7 +23,8 @@ class Cycle19InvariantTests(unittest.TestCase):
     def test_mathematical_invariants(self) -> None:
         results = run_invariant_checks()
         failures = [f"{r.name}: {r.detail}" for r in results if not r.passed]
-        self.assertFalse(failures, "\n".join(failures))
+        self.assertFalse(failures, "
+".join(failures))
         self.assertGreater(len(results), 0)
 
     def test_partial_close_reconciliation(self) -> None:
