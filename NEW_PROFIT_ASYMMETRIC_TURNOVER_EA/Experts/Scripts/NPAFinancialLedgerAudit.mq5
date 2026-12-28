@@ -112,7 +112,7 @@ void OnStart()
    NPARealizedPosition replay_positions[];
    NPARealizedLedger replay_ledger;
    ulong processed_tickets[];
-   if(!NPARebuildRealizedLedgerCache(symbol,InpAuditMagic,seed_time,
+   if(!NPARebuildRealizedLedgerCache(symbol,InpAuditMagic,seed_time,end_time,
                                      replay_positions,replay_ledger,
                                      processed_tickets))
    {
