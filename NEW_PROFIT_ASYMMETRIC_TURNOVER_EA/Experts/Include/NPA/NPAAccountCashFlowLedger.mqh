@@ -103,4 +103,119 @@ bool NPACollectUnlinkedAccountCashFlows(const datetime from_time,
    return true;
 }
 
+
+struct NPAAccountDealClassification
+{
+   datetime from_time;
+   datetime to_time;
+   bool     history_selection_succeeded;
+   bool     requested_from_zero;
+   int      total_monetary_deals;
+   int      npa_position_deals;
+   int      other_position_deals;
+   int      unlinked_deals;
+   double   total_profit;
+   double   total_commission;
+   double   total_swap;
+   double   total_fee;
+   double   total_net;
+   double   npa_position_net;
+   double   other_position_net;
+   double   unlinked_net;
+};
+
+// Account-wide classification is a diagnostic partition, not a strategy
+// attribution rule. A position seeded by any EA-magic deal belongs to the
+// NPA lifecycle bucket for its entire POSITION_ID history in the window,
+// regardless of the magic on later partial/final close deals.
+bool NPACollectAccountDealClassification(
+   const datetime from_time,
+   const datetime to_time,
+   const NPARealizedPosition &npa_positions[],
+   NPAAccountDealClassification &result)
+{
+   result.from_time = from_time;
+   result.to_time = to_time;
+   result.history_selection_succeeded = false;
+   result.requested_from_zero = (from_time <= 0);
+   result.total_monetary_deals = 0;
+   result.npa_position_deals = 0;
+   result.other_position_deals = 0;
+   result.unlinked_deals = 0;
+   result.total_profit = 0.0;
+   result.total_commission = 0.0;
+   result.total_swap = 0.0;
+   result.total_fee = 0.0;
+   result.total_net = 0.0;
+   result.npa_position_net = 0.0;
+   result.other_position_net = 0.0;
+   result.unlinked_net = 0.0;
+
+   if(to_time < from_time || !HistorySelect(0, to_time))
+      return false;
+
+   result.history_selection_succeeded = true;
+   const int total = HistoryDealsTotal();
+   for(int i = 0; i < total; ++i)
+   {
+      const ulong ticket = HistoryDealGetTicket(i);
+      if(ticket == 0)
+         continue;
+
+      const datetime deal_time =
+         (datetime)HistoryDealGetInteger(ticket, DEAL_TIME);
+      if(deal_time < from_time || deal_time > to_time)
+         continue;
+
+      const double profit = HistoryDealGetDouble(ticket, DEAL_PROFIT);
+      const double commission = HistoryDealGetDouble(ticket, DEAL_COMMISSION);
+      const double swap = HistoryDealGetDouble(ticket, DEAL_SWAP);
+      const double fee = HistoryDealGetDouble(ticket, DEAL_FEE);
+      if(profit == 0.0 && commission == 0.0 &&
+         swap == 0.0 && fee == 0.0)
+         continue;
+
+      const double net = profit + commission + swap + fee;
+      const ulong position_id =
+         (ulong)HistoryDealGetInteger(ticket, DEAL_POSITION_ID);
+
+      result.total_monetary_deals++;
+      result.total_profit += profit;
+      result.total_commission += commission;
+      result.total_swap += swap;
+      result.total_fee += fee;
+      result.total_net += net;
+
+      if(position_id == 0)
+      {
+         result.unlinked_deals++;
+         result.unlinked_net += net;
+      }
+      else if(NPAFindPosition(npa_positions, position_id) >= 0)
+      {
+         result.npa_position_deals++;
+         result.npa_position_net += net;
+      }
+      else
+      {
+         result.other_position_deals++;
+         result.other_position_net += net;
+      }
+   }
+
+   // Partition identity: the three disjoint buckets must sum to the
+   // account-wide deal cash-flow total. This is an arithmetic check only;
+   // it does not prove broker history begins at account inception.
+   const double partition_net = result.npa_position_net +
+                                result.other_position_net +
+                                result.unlinked_net;
+   const double tolerance = 0.0000001 *
+      MathMax(1.0, MathMax(MathAbs(result.total_net),
+                           MathAbs(partition_net)));
+   if(MathAbs(partition_net - result.total_net) > tolerance)
+      return false;
+
+   return true;
+}
+
 #endif // NPA_ACCOUNT_CASH_FLOW_LEDGER_MQH
