@@ -394,7 +394,7 @@ void LogSnapshot(const string reason)
                   if(ArraySize(comparison_rows) > 0)
                   {
                      PrintFormat("[%s] COMPARISON QUOTE SNAPSHOT | Bid=%.*f Ask=%.*f time_msc=%I64d "
-                                  "close_commission_per_lot=%.2f slippage_points=%.1f extra_liquidation_spread_points=%.1f "
+                                  "close_commission_per_lot=%.2f min_close_commission=%.2f commission_rounding=%s/%.4f "
                                   "swap_long=%.2f swap_short=%.2f swap_days=%d triple_day=%d triple_multiplier=%.2f",
                                  reason,
                                  (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
@@ -403,6 +403,9 @@ void LogSnapshot(const string reason)
                                  comparison_rows[0].base_ask,
                                  comparison_rows[0].snapshot_time_msc,
                                   cost_assumptions.close_commission_per_lot,
+                                  cost_assumptions.minimum_close_commission_per_order,
+                                  EnumToString(cost_assumptions.commission_rounding_mode),
+                                  cost_assumptions.commission_rounding_step,
                                   cost_assumptions.adverse_slippage_points,
                                   cost_assumptions.additional_liquidation_spread_points,
                                   swap_assumptions.long_per_lot_per_rollover,
@@ -591,6 +594,10 @@ int OnInit()
       InpCommissionRoundingStep < 0.0 ||
       InpCommissionRoundingMode < NPA_COMMISSION_ROUND_NONE ||
       InpCommissionRoundingMode > NPA_COMMISSION_ROUND_DOWN ||
+      (InpCommissionRoundingMode == NPA_COMMISSION_ROUND_NONE &&
+       InpCommissionRoundingStep != 0.0) ||
+      (InpCommissionRoundingMode != NPA_COMMISSION_ROUND_NONE &&
+       InpCommissionRoundingStep <= 0.0) ||
       InpEstimatedAdverseSlippagePoints < 0.0 ||
       InpAdditionalLiquidationSpreadPoints < 0.0 ||
       InpSwapForecastCalendarDays < 0 || InpSwapForecastCalendarDays > 365 ||
