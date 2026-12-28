@@ -100,9 +100,14 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
    if((candidate.kind != NPA_OPERATION_NO_ACTION &&
        candidate.kind != NPA_OPERATION_CLOSE_POSITION) ||
       base_bid <= 0.0 || base_ask <= 0.0 || base_ask < base_bid ||
-      _Point <= 0.0 || !NPAValidateExecutionCostAssumptions(costs) ||
+      !NPAValidateExecutionCostAssumptions(costs) ||
       !NPAValidateSwapForecastAssumptions(swap_assumptions) ||
       !MathIsValidNumber(prior_realized_net))
+      return false;
+
+   double symbol_point = 0.0;
+   if(!SymbolInfoDouble(symbol, SYMBOL_POINT, symbol_point) ||
+      !MathIsValidNumber(symbol_point) || symbol_point <= 0.0)
       return false;
 
    const double future_bid = base_bid + price_shift;
@@ -116,8 +121,8 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
    // Расширение задано как увеличение полной ширины спреда.
    // Половина добавляется к Ask и половина вычитается из Bid.
    const double half_extra_spread =
-      costs.additional_liquidation_spread_points * _Point * 0.5;
-   const double slippage_price = costs.adverse_slippage_points * _Point;
+      costs.additional_liquidation_spread_points * symbol_point * 0.5;
+   const double slippage_price = costs.adverse_slippage_points * symbol_point;
    const double liquidation_bid = future_bid - half_extra_spread;
    const double liquidation_ask = future_ask + half_extra_spread;
    if(liquidation_bid <= 0.0 || liquidation_ask < liquidation_bid)
