@@ -27,7 +27,10 @@ input bool  InpLogOperationCandidates = false; // Только расчёт сц
 input bool  InpLogScenarioEvaluation = false; // Матрица переоценки при разных сдвигах.
 input double InpScenarioDownPoints = 0.0; // Отрицательный сдвиг в пунктах; 0 отключает строку.
 input double InpScenarioUpPoints = 0.0; // Положительный сдвиг в пунктах; 0 отключает строку.
-input double InpEstimatedCloseCommissionPerLot = 0.0; // Валюта счёта на 1 лот за одну сторону закрытия.
+input double InpEstimatedCloseCommissionPerLot = 0.0; // Валюта счёта на 1 лот за одну операцию закрытия.
+input double InpMinimumCloseCommissionPerOrder = 0.0; // Минимум комиссии одной операции закрытия, валюта счёта.
+input double InpCommissionRoundingStep = 0.0; // Денежный шаг округления; 0 = без округления.
+input NPACommissionRoundingMode InpCommissionRoundingMode = NPA_COMMISSION_ROUND_NONE; // Правило округления комиссии.
 input double InpEstimatedAdverseSlippagePoints = 0.0; // Неблагоприятное проскальзывание каждого закрытия, пункты.
 input double InpAdditionalLiquidationSpreadPoints = 0.0; // Дополнительная полная ширина спреда при будущей ликвидации, пункты.
 input bool   InpUseSupportedBrokerSwapRates = false; // Автоставки только для поддерживаемых режимов.
@@ -323,6 +326,12 @@ void LogSnapshot(const string reason)
                   NPAResetExecutionCostAssumptions(cost_assumptions);
                   cost_assumptions.close_commission_per_lot =
                      InpEstimatedCloseCommissionPerLot;
+                  cost_assumptions.minimum_close_commission_per_order =
+                     InpMinimumCloseCommissionPerOrder;
+                  cost_assumptions.commission_rounding_step =
+                     InpCommissionRoundingStep;
+                  cost_assumptions.commission_rounding_mode =
+                     InpCommissionRoundingMode;
                   cost_assumptions.adverse_slippage_points =
                      InpEstimatedAdverseSlippagePoints;
                   cost_assumptions.additional_liquidation_spread_points =
@@ -578,6 +587,10 @@ int OnInit()
 {
    if(InpLedgerReconcileSeconds < 60 ||
       InpEstimatedCloseCommissionPerLot < 0.0 ||
+      InpMinimumCloseCommissionPerOrder < 0.0 ||
+      InpCommissionRoundingStep < 0.0 ||
+      InpCommissionRoundingMode < NPA_COMMISSION_ROUND_NONE ||
+      InpCommissionRoundingMode > NPA_COMMISSION_ROUND_DOWN ||
       InpEstimatedAdverseSlippagePoints < 0.0 ||
       InpAdditionalLiquidationSpreadPoints < 0.0 ||
       InpSwapForecastCalendarDays < 0 || InpSwapForecastCalendarDays > 365 ||
@@ -587,6 +600,8 @@ int OnInit()
       !MathIsValidNumber(InpSwapShortPerLotPerRollover) ||
       !MathIsValidNumber(InpSwapTripleMultiplier) ||
       !MathIsValidNumber(InpEstimatedCloseCommissionPerLot) ||
+      !MathIsValidNumber(InpMinimumCloseCommissionPerOrder) ||
+      !MathIsValidNumber(InpCommissionRoundingStep) ||
       !MathIsValidNumber(InpEstimatedAdverseSlippagePoints) ||
       !MathIsValidNumber(InpAdditionalLiquidationSpreadPoints))
    {
