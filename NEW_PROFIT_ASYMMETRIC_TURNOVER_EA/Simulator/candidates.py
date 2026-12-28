@@ -172,7 +172,7 @@ def generate_candidates(
                 for fraction in close_fractions:
                     if fraction <= 0:
                         continue
-                    if fraction >= 1.0 - 1e-12:
+                    if fraction >= 1.0:
                         valid_volumes.append(float(p.volume))
                         continue
                     raw_volume = p.volume * fraction
