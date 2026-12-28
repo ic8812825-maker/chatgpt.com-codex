@@ -153,6 +153,10 @@ struct NPAAccountDealClassification
    double   npa_position_net;
    double   other_position_net;
    double   unlinked_net;
+   int      deal_type_count[NPA_ACCOUNT_DEAL_TYPE_BUCKETS];
+   double   deal_type_net[NPA_ACCOUNT_DEAL_TYPE_BUCKETS];
+   int      unknown_deal_type_count;
+   double   unknown_deal_type_net;
 };
 
 // Account-wide classification is a diagnostic partition, not a strategy
@@ -182,6 +186,13 @@ bool NPACollectAccountDealClassification(
    result.npa_position_net = 0.0;
    result.other_position_net = 0.0;
    result.unlinked_net = 0.0;
+   result.unknown_deal_type_count = 0;
+   result.unknown_deal_type_net = 0.0;
+   for(int bucket = 0; bucket < NPA_ACCOUNT_DEAL_TYPE_BUCKETS; ++bucket)
+   {
+      result.deal_type_count[bucket] = 0;
+      result.deal_type_net[bucket] = 0.0;
+   }
 
    if(to_time < from_time || !HistorySelect(0, to_time))
       return false;
