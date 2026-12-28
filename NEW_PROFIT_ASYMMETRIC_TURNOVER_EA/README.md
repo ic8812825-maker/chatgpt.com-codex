@@ -20,7 +20,11 @@ NEW_PROFIT_ASYMMETRIC_TURNOVER_EA/
 
 - Советник: `Experts/NewProfitAsymmetricTurnoverEA.mq5`
 - Библиотеки: `Experts/Include/NPA/*.mqh`
+  - `NPAAccountCashFlowLedger.mqh` — отдельный учёт денежных операций без POSITION_ID
+  - `NPAEconomicGenerationManager.mqh` — метаданные экономических поколений, отдельно от технических ID
 - Математическое ядро: `Documentation/MATHEMATICAL_CORE.md`
+- Ревизия Цикла 19: `Documentation/CYCLE_19_FULL_REVIEW_AND_OPTIMIZER_SPEC.md`
+- Финансовый ledger и экономические поколения (Цикл 20): `Documentation/CYCLE_20_FINANCIAL_LEDGER_AND_ECONOMIC_GENERATIONS.md`
 - Полная документация: `Documentation/PROJECT_DOCUMENTATION.md`
 - Исследовательский симулятор: `Simulator/`
 - Ревизия и спецификация оптимизатора: `Documentation/CYCLE_19_FULL_REVIEW_AND_OPTIMIZER_SPEC.md`
