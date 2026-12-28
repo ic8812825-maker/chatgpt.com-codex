@@ -10,7 +10,7 @@ import unittest
 from .financial_reconciliation_checks import run_checks as run_reconciliation_checks
 from .invariants import run_invariant_checks
 from .ledger_cache_checks import run_checks as run_ledger_checks
-from .economic_generation_reference import EconomicGenerationRegistry, GenerationStatus
+from .economic_generation_reference import (\n    EconomicGenerationRegistry, GenerationStatus, PositionProjection, aggregate_positions,\n)
 
 
 class Cycle19InvariantTests(unittest.TestCase):
@@ -52,6 +52,23 @@ class Cycle19InvariantTests(unittest.TestCase):
         registry.set_status(generation, GenerationStatus.CLOSED)
         with self.assertRaises(ValueError):
             registry.set_status(generation, GenerationStatus.ACTIVE)
+
+    def test_economic_generation_aggregation_reconciles(self) -> None:
+        positions = [
+            PositionProjection(101, "BUY", 0.30, 12.0, -4.0, -0.5, 1),
+            PositionProjection(102, "SELL", 0.20, -3.0, 2.0, 0.0, 1),
+            PositionProjection(103, "BUY", 0.10, 0.0, -1.0, -0.1, None),
+        ]
+        grouped, unassigned = aggregate_positions(positions)
+        self.assertEqual(len(grouped), 1)
+        self.assertEqual(grouped[1].position_ids, [101, 102])
+        self.assertAlmostEqual(grouped[1].net_volume, 0.10)
+        self.assertAlmostEqual(grouped[1].lifecycle_net, 6.5)
+        self.assertEqual(unassigned.position_ids, [103])
+        self.assertAlmostEqual(
+            grouped[1].lifecycle_net + unassigned.lifecycle_net,
+            sum(p.lifecycle_net for p in positions),
+        )
 
 
 if __name__ == "__main__":
