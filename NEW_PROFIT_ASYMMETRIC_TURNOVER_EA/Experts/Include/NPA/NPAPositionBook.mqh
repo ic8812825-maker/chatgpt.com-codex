@@ -18,7 +18,12 @@ struct NPAPositionRecord
    double             price_current;
    double             floating_profit;
    double             floating_swap;
-   double             realized_profit;\n   double             realized_commission;\n   double             realized_swap;\n   double             realized_fee;\n   double             realized_net;\n   double             lifecycle_net;
+   double             realized_profit;
+   double             realized_commission;
+   double             realized_swap;
+   double             realized_fee;
+   double             realized_net;
+   double             lifecycle_net;
    long               generation_id; // legacy technical generation ID
    long               strategy_generation_id; // economic generation ID; 0 = unassigned
 };
@@ -33,7 +38,12 @@ struct NPAPositionBookSummary
    double net_volume;
    double floating_profit;
    double floating_swap;
-   double realized_profit;\n   double realized_commission;\n   double realized_swap;\n   double realized_fee;\n   double realized_net;\n   double lifecycle_net;
+   double realized_profit;
+   double realized_commission;
+   double realized_swap;
+   double realized_fee;
+   double realized_net;
+   double lifecycle_net;
 };
 
 void NPAResetPositionBookSummary(NPAPositionBookSummary &summary)
@@ -46,7 +56,11 @@ void NPAResetPositionBookSummary(NPAPositionBookSummary &summary)
    summary.net_volume      = 0.0;
    summary.floating_profit = 0.0;
    summary.floating_swap   = 0.0;
-   summary.realized_profit = 0.0;\n   summary.realized_commission = 0.0;\n   summary.realized_swap = 0.0;\n   summary.realized_fee = 0.0;\n   summary.realized_net    = 0.0;
+   summary.realized_profit = 0.0;
+   summary.realized_commission = 0.0;
+   summary.realized_swap = 0.0;
+   summary.realized_fee = 0.0;
+   summary.realized_net    = 0.0;
    summary.lifecycle_net  = 0.0;
 }
 
@@ -88,9 +102,21 @@ bool NPACollectPositionBook(const string symbol,
       if(ArrayResize(records, index + 1) != index + 1)
          return false;
 
-      double realized_profit = 0.0;\n      double realized_commission = 0.0;\n      double realized_swap = 0.0;\n      double realized_fee = 0.0;\n      double realized_net = 0.0;\n      const int ledger_index =
+      double realized_profit = 0.0;
+      double realized_commission = 0.0;
+      double realized_swap = 0.0;
+      double realized_fee = 0.0;
+      double realized_net = 0.0;
+      const int ledger_index =
          NPAFindPosition(realized_positions, position_id);
-      if(ledger_index >= 0)\n      {\n         realized_profit = realized_positions[ledger_index].profit;\n         realized_commission = realized_positions[ledger_index].commission;\n         realized_swap = realized_positions[ledger_index].swap;\n         realized_fee = realized_positions[ledger_index].fee;\n         realized_net = realized_positions[ledger_index].net;\n      }
+      if(ledger_index >= 0)
+      {
+         realized_profit = realized_positions[ledger_index].profit;
+         realized_commission = realized_positions[ledger_index].commission;
+         realized_swap = realized_positions[ledger_index].swap;
+         realized_fee = realized_positions[ledger_index].fee;
+         realized_net = realized_positions[ledger_index].net;
+      }
 
       records[index].ticket           = ticket;
       records[index].position_id      = position_id;
@@ -104,7 +130,11 @@ bool NPACollectPositionBook(const string symbol,
          PositionGetDouble(POSITION_PRICE_CURRENT);
       records[index].floating_profit  = floating_profit;
       records[index].floating_swap    = floating_swap;
-      records[index].realized_profit = realized_profit;\n      records[index].realized_commission = realized_commission;\n      records[index].realized_swap = realized_swap;\n      records[index].realized_fee = realized_fee;\n      records[index].realized_net     = realized_net;
+      records[index].realized_profit = realized_profit;
+      records[index].realized_commission = realized_commission;
+      records[index].realized_swap = realized_swap;
+      records[index].realized_fee = realized_fee;
+      records[index].realized_net     = realized_net;
       records[index].lifecycle_net    =
          realized_net + floating_profit + floating_swap;
       records[index].generation_id          = 0;
@@ -113,7 +143,11 @@ bool NPACollectPositionBook(const string symbol,
       summary.count++;
       summary.floating_profit += floating_profit;
       summary.floating_swap += floating_swap;
-      summary.realized_profit += realized_profit;\n      summary.realized_commission += realized_commission;\n      summary.realized_swap += realized_swap;\n      summary.realized_fee += realized_fee;\n      summary.realized_net += realized_net;
+      summary.realized_profit += realized_profit;
+      summary.realized_commission += realized_commission;
+      summary.realized_swap += realized_swap;
+      summary.realized_fee += realized_fee;
+      summary.realized_net += realized_net;
       summary.lifecycle_net += records[index].lifecycle_net;
 
       if(side == POSITION_TYPE_BUY)
