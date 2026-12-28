@@ -190,8 +190,9 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
          result.closed_estimated_profit = adverse_close_profit;
          result.closed_slippage_cost =
             base_close_profit - adverse_close_profit;
-         result.closed_commission_estimate =
-            close_volume * costs.close_commission_per_lot;
+         if(!NPAEstimateCloseCommission(
+               close_volume, costs, result.closed_commission_estimate))
+            return false;
          result.closed_estimated_swap =
             positions[i].floating_swap * (1.0 - remaining_ratio);
 
@@ -265,8 +266,12 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
          theoretical_profit - spread_adjusted_profit;
       result.full_liquidation_slippage_cost +=
          spread_adjusted_profit - final_execution_profit;
+      double position_close_commission = 0.0;
+      if(!NPAEstimateCloseCommission(
+            remaining_volume, costs, position_close_commission))
+         return false;
       result.full_liquidation_commission_estimate +=
-         remaining_volume * costs.close_commission_per_lot;
+         position_close_commission;
       result.full_liquidation_position_count++;
       result.remaining_position_count++;
    }
