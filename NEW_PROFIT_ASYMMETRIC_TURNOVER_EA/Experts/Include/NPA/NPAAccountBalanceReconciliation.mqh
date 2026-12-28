@@ -13,6 +13,7 @@ struct NPAAccountBalanceCheckpoint
 {
    datetime checkpoint_time;
    double   checkpoint_balance;
+   double   checkpoint_credit;
    string   deposit_currency;
    bool     operator_confirmed_history_complete;
 };
@@ -25,7 +26,13 @@ struct NPAAccountBalanceReconciliation
    double checkpoint_balance;
    double current_balance;
    double balance_delta;
-   double account_deal_net;
+   double balance_deal_net;
+   double balance_residual;
+   double checkpoint_credit;
+   double current_credit;
+   double credit_delta;
+   double credit_deal_net;
+   double credit_residual;
    double residual;
    double tolerance;
    bool history_classification_ok;
@@ -55,6 +62,7 @@ bool NPAReconcileAccountBalance(
    const NPAAccountBalanceCheckpoint &checkpoint,
    const NPAAccountDealClassification &deals,
    const double current_balance,
+   const double current_credit,
    const string current_deposit_currency,
    const datetime now,
    const double money_tolerance,
@@ -66,7 +74,13 @@ bool NPAReconcileAccountBalance(
    result.checkpoint_balance = checkpoint.checkpoint_balance;
    result.current_balance = current_balance;
    result.balance_delta = 0.0;
-   result.account_deal_net = 0.0;
+   result.balance_deal_net = 0.0;
+   result.balance_residual = 0.0;
+   result.checkpoint_credit = checkpoint.checkpoint_credit;
+   result.current_credit = current_credit;
+   result.credit_delta = 0.0;
+   result.credit_deal_net = 0.0;
+   result.credit_residual = 0.0;
    result.residual = 0.0;
    result.tolerance = money_tolerance;
    result.history_classification_ok = false;
@@ -82,6 +96,8 @@ bool NPAReconcileAccountBalance(
       checkpoint.checkpoint_balance < 0.0 ||
       !MathIsValidNumber(current_balance) ||
       current_balance < 0.0 ||
+      !MathIsValidNumber(checkpoint.checkpoint_credit) ||
+      !MathIsValidNumber(current_credit) ||
       !MathIsValidNumber(money_tolerance) ||
       money_tolerance < 0.0 ||
       checkpoint.deposit_currency == "" ||
@@ -95,9 +111,14 @@ bool NPAReconcileAccountBalance(
       return true;
 
    result.history_classification_ok = true;
-   result.account_deal_net = deals.total_net;
+   result.balance_deal_net = deals.balance_deal_net;
+   result.credit_deal_net = deals.credit_deal_net;
    result.balance_delta = current_balance - checkpoint.checkpoint_balance;
-   result.residual = result.balance_delta - result.account_deal_net;
+   result.credit_delta = current_credit - checkpoint.checkpoint_credit;
+   result.balance_residual = result.balance_delta - result.balance_deal_net;
+   result.credit_residual = result.credit_delta - result.credit_deal_net;
+   // Legacy aggregate residual is retained for concise overall status.
+   result.residual = result.balance_residual + result.credit_residual;
    result.unknown_deal_types_absent =
       (deals.unknown_deal_type_count == 0);
 
@@ -108,7 +129,8 @@ bool NPAReconcileAccountBalance(
       return true;
    }
 
-   if(MathAbs(result.residual) <= money_tolerance)
+   if(MathAbs(result.balance_residual) <= money_tolerance &&
+      MathAbs(result.credit_residual) <= money_tolerance)
       result.status = NPA_BALANCE_RECONCILIATION_BALANCED;
    else
       result.status = NPA_BALANCE_RECONCILIATION_MISMATCH;
