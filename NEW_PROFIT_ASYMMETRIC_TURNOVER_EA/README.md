@@ -33,6 +33,7 @@ NEW_PROFIT_ASYMMETRIC_TURNOVER_EA/
 - Аудит типов денежных сделок счёта (Цикл 20.8): `Documentation/CYCLE_20_8_DEAL_TYPE_AUDIT.md`
 - Контрольная точка и сверка баланса счёта (Цикл 20.9): `Documentation/CYCLE_20_9_BALANCE_CHECKPOINT.md`
 - Жёсткий лимит открытых позиций и резервов (Цикл 20.10): `Documentation/CYCLE_20_10_POSITION_CAPACITY.md`
+- Проверка объёмов кандидатов и лимита позиций (Цикл 20.11): `Documentation/CYCLE_20_11_CANDIDATE_VALIDATION.md`
 - Полная документация: `Documentation/PROJECT_DOCUMENTATION.md`
 - Исследовательский симулятор: `Simulator/`
 - Ревизия и спецификация оптимизатора: `Documentation/CYCLE_19_FULL_REVIEW_AND_OPTIMIZER_SPEC.md`
