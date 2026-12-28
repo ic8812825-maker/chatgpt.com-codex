@@ -95,7 +95,15 @@ L_{unlinked} = sum_{d: position_id(d)=0}
 
 Также текущая `NPABasketStateEngine` продолжает агрегировать legacy technical generation ID. Это сделано намеренно, чтобы не выдать старую аналитику за новую экономическую группировку. Следующий подэтап должен добавить отдельный агрегатор economic generations, который суммирует позиции по `strategy_generation_id`, игнорируя нулевые/неназначенные связи и сверяя сумму с PositionBook.
 
-## 4. Python reference и тесты
+## 4. Агрегатор экономических поколений (подэтап 20.1)
+
+Добавлен `NPAEconomicGenerationStateEngine.mqh`. Он строит отдельные проекции по `strategy_generation_id` и отдельную корзину `unassigned` для позиций с ID=0. В каждой группе рассчитываются количество BUY/SELL, объёмы, net volume, realized net, floating profit, floating swap и lifecycle net.
+
+Функция `NPAEconomicStatesReconcile` проверяет, что сумма всех назначенных поколений и unassigned bucket совпадает с исходным PositionBook по числу позиций, количеству BUY/SELL, объёмам и денежным компонентам в пределах заданного tolerance. Это атрибуционная сверка: generation totals не добавляются к портфельным суммам.
+
+Главный EA вызывает агрегатор при построении snapshot, выводит количество назначенных и неназначенных позиций, а при включённом `InpLogPositionLedger` печатает разрез по поколениям. Ошибка сверки логируется отдельно.
+
+## 5. Python reference и тесты
 
 Добавлен `simulator/economic_generation_reference.py` — эталонная модель:
 - создание и parent relation;
@@ -106,7 +114,8 @@ L_{unlinked} = sum_{d: position_id(d)=0}
 
 В `simulator/test_cycle19.py` добавлены тесты:
 - `test_economic_generation_grouping_and_idempotency`;
-- `test_economic_generation_status_transitions`.
+- `test_economic_generation_status_transitions`;
+- `test_economic_generation_aggregation_reconciles`.
 
 Единая команда запуска остаётся:
 
@@ -116,7 +125,7 @@ python -m unittest NEW_PROFIT_ASYMMETRIC_TURNOVER_EA.simulator.test_cycle19
 
 Команда в этой среде не запускалась: GitHub connector позволяет читать и фиксировать исходники, но не предоставляет здесь MetaEditor/MT5 и локальную копию Python-проекта для достоверного runtime-результата. Статус тестов — **добавлены, исполнение не подтверждено**.
 
-## 5. Открытые риски перед следующим этапом
+## 6. Открытые риски перед следующим этапом
 
 - MQL5 компиляция новых модулей не подтверждена.
 - Generation registry сохраняется в FILE_COMMON, но пока не использует атомарную замену файла/журнал транзакций; аварийное прерывание записи может привести к отказу загрузки. Отказ загрузки fail-closed, но нужна проверка crash recovery.
@@ -126,16 +135,15 @@ python -m unittest NEW_PROFIT_ASYMMETRIC_TURNOVER_EA.simulator.test_cycle19
 - Экономические generation links пока не создаются автоматически из реальных fills, потому что execution adapter отсутствует.
 - Нет доказанной Python/MQL5 parity для финансового адаптера.
 
-## 6. Следующий подэтап — Цикл 20.1
+## 7. Следующий этап — Цикл 20.2
 
-1. Добавить отдельный `NPAEconomicGenerationStateEngine` с суммами BUY/SELL/realized/floating/swap по strategy_generation_id.
-2. Добавить проверку: сумма economic-generation totals + unassigned totals = PositionBook totals по каждому компоненту.
-3. Добавить Python tests для агрегатора и отрицательные тесты registry corruption/duplicate links.
-4. Уточнить account-level cash-flow classifications на брокерских statement fixtures.
-5. Сделать persistence crash-safe и версионируемым до включения автоматического создания generation.
-6. Запустить Python runner локально, затем скомпилировать MQL5 в MetaEditor; до этого не объявлять модуль готовым.
+1. Добавить отрицательные тесты повреждённого generation registry и duplicate links.
+2. Уточнить account-level cash-flow classifications на брокерских statement fixtures.
+3. Сделать persistence crash-safe и версионируемым до включения автоматического создания generation.
+4. Определить atomic mapping operation_id → order/deal → position_id на partial fills/restarts.
+5. Запустить Python runner локально, затем скомпилировать MQL5 в MetaEditor; до этого не объявлять модуль готовым.
 
-## 7. Вердикт
+## 8. Вердикт
 
 Цикл 20 создал безопасную основу разделения двух понятий, которые нельзя смешивать: денежные потоки и метаданные экономических поколений. Это необходимая предпосылка для многоногого оптимизатора.
 
