@@ -23,8 +23,7 @@ class Cycle19InvariantTests(unittest.TestCase):
     def test_mathematical_invariants(self) -> None:
         results = run_invariant_checks()
         failures = [f"{r.name}: {r.detail}" for r in results if not r.passed]
-        self.assertFalse(failures, "
-".join(failures))
+        self.assertFalse(failures, "\n".join(failures))
         self.assertGreater(len(results), 0)
 
     def test_partial_close_reconciliation(self) -> None:
