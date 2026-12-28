@@ -119,6 +119,7 @@ struct NPAAccountDealClassification
    double   total_swap;
    double   total_fee;
    double   total_net;
+   double   total_absolute_net;
    double   npa_position_net;
    double   other_position_net;
    double   unlinked_net;
@@ -147,6 +148,7 @@ bool NPACollectAccountDealClassification(
    result.total_swap = 0.0;
    result.total_fee = 0.0;
    result.total_net = 0.0;
+   result.total_absolute_net = 0.0;
    result.npa_position_net = 0.0;
    result.other_position_net = 0.0;
    result.unlinked_net = 0.0;
@@ -185,6 +187,7 @@ bool NPACollectAccountDealClassification(
       result.total_swap += swap;
       result.total_fee += fee;
       result.total_net += net;
+      result.total_absolute_net += MathAbs(net);
 
       if(position_id == 0)
       {
@@ -210,8 +213,7 @@ bool NPACollectAccountDealClassification(
                                 result.other_position_net +
                                 result.unlinked_net;
    const double tolerance = 0.0000001 *
-      MathMax(1.0, MathMax(MathAbs(result.total_net),
-                           MathAbs(partition_net)));
+      MathMax(1.0, result.total_absolute_net);
    if(MathAbs(partition_net - result.total_net) > tolerance)
       return false;
 
