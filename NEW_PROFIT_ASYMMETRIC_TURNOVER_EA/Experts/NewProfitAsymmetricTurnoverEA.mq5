@@ -24,7 +24,8 @@ input bool  InpLogTradeTransactionSnapshots = false; // Подробный LogSn
 input datetime InpLedgerFrom = 0; // 0 = вся доступная история счёта.
 input bool InpEnableBalanceCheckpoint = false; // Включить ручную контрольную точку баланса.
 input datetime InpBalanceCheckpointTime = 0; // Время снимка начального баланса; сделки в эту секунду не включаются.
-input double InpBalanceCheckpointAmount = 0.0; // Баланс на момент контрольной точки, валюта депозита.
+input double InpBalanceCheckpointAmount = 0.0; // Balance на момент контрольной точки, валюта депозита.
+input double InpCreditCheckpointAmount = 0.0; // Credit на момент контрольной точки, отдельно от Balance.
 input string InpBalanceCheckpointCurrency = ""; // Валюта депозита на момент контрольной точки.
 input bool InpConfirmCheckpointHistoryComplete = false; // Ручное подтверждение полноты истории по statement брокера.
 input double InpBalanceReconciliationTolerance = 0.01; // Допуск остатка в валюте счёта.
@@ -255,6 +256,7 @@ void LogSnapshot(const string reason)
       NPAAccountBalanceCheckpoint checkpoint;
       checkpoint.checkpoint_time = InpBalanceCheckpointTime;
       checkpoint.checkpoint_balance = InpBalanceCheckpointAmount;
+      checkpoint.checkpoint_credit = InpCreditCheckpointAmount;
       checkpoint.deposit_currency = InpBalanceCheckpointCurrency;
       checkpoint.operator_confirmed_history_complete =
          InpConfirmCheckpointHistoryComplete;
@@ -272,21 +274,29 @@ void LogSnapshot(const string reason)
          NPAReconcileAccountBalance(
             checkpoint, checkpoint_deals,
             AccountInfoDouble(ACCOUNT_BALANCE),
+            AccountInfoDouble(ACCOUNT_CREDIT),
             AccountInfoString(ACCOUNT_CURRENCY), TimeCurrent(),
             InpBalanceReconciliationTolerance,
             balance_reconciliation))
       {
          PrintFormat("[%s] ACCOUNT BALANCE RECONCILIATION | status=%s "
                      "checkpoint=%.2f current=%.2f delta=%.2f "
-                     "deals_net=%.2f residual=%.2f tolerance=%.2f "
+                     "balance_deals=%.2f balance_residual=%.2f "
+                     "credit_checkpoint=%.2f credit_current=%.2f credit_delta=%.2f "
+                     "credit_deals=%.2f credit_residual=%.2f tolerance=%.2f "
                      "history_confirmed=%s unknown_types_absent=%s currency_match=%s",
                      reason,
                      NPAAccountBalanceStatusToString(balance_reconciliation.status),
                      balance_reconciliation.checkpoint_balance,
                      balance_reconciliation.current_balance,
                      balance_reconciliation.balance_delta,
-                     balance_reconciliation.account_deal_net,
-                     balance_reconciliation.residual,
+                     balance_reconciliation.balance_deal_net,
+                     balance_reconciliation.balance_residual,
+                     balance_reconciliation.checkpoint_credit,
+                     balance_reconciliation.current_credit,
+                     balance_reconciliation.credit_delta,
+                     balance_reconciliation.credit_deal_net,
+                     balance_reconciliation.credit_residual,
                      balance_reconciliation.tolerance,
                      balance_reconciliation.history_completeness_confirmed ? "true" : "false",
                      balance_reconciliation.unknown_deal_types_absent ? "true" : "false",
