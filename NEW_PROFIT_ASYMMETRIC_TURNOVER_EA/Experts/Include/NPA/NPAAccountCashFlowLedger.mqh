@@ -104,6 +104,36 @@ bool NPACollectUnlinkedAccountCashFlows(const datetime from_time,
 }
 
 
+#define NPA_ACCOUNT_DEAL_TYPE_BUCKETS 18
+
+// Stable diagnostic buckets for the documented ENUM_DEAL_TYPE values.
+// Unknown future/server-specific values are kept in a separate bucket.
+int NPAAccountDealTypeBucket(const long deal_type)
+{
+   switch((ENUM_DEAL_TYPE)deal_type)
+   {
+      case DEAL_TYPE_BUY: return 0;
+      case DEAL_TYPE_SELL: return 1;
+      case DEAL_TYPE_BALANCE: return 2;
+      case DEAL_TYPE_CREDIT: return 3;
+      case DEAL_TYPE_CHARGE: return 4;
+      case DEAL_TYPE_CORRECTION: return 5;
+      case DEAL_TYPE_BONUS: return 6;
+      case DEAL_TYPE_COMMISSION: return 7;
+      case DEAL_TYPE_COMMISSION_DAILY: return 8;
+      case DEAL_TYPE_COMMISSION_MONTHLY: return 9;
+      case DEAL_TYPE_COMMISSION_AGENT_DAILY: return 10;
+      case DEAL_TYPE_COMMISSION_AGENT_MONTHLY: return 11;
+      case DEAL_TYPE_INTEREST: return 12;
+      case DEAL_TYPE_BUY_CANCELED: return 13;
+      case DEAL_TYPE_SELL_CANCELED: return 14;
+      case DEAL_DIVIDEND: return 15;
+      case DEAL_DIVIDEND_FRANKED: return 16;
+      case DEAL_TAX: return 17;
+   }
+   return -1;
+}
+
 struct NPAAccountDealClassification
 {
    datetime from_time;
@@ -178,6 +208,19 @@ bool NPACollectAccountDealClassification(
          continue;
 
       const double net = profit + commission + swap + fee;
+      const long deal_type = HistoryDealGetInteger(ticket, DEAL_TYPE);
+      const int type_bucket = NPAAccountDealTypeBucket(deal_type);
+      if(type_bucket >= 0)
+      {
+         result.deal_type_count[type_bucket]++;
+         result.deal_type_net[type_bucket] += net;
+      }
+      else
+      {
+         result.unknown_deal_type_count++;
+         result.unknown_deal_type_net += net;
+      }
+
       const ulong position_id =
          (ulong)HistoryDealGetInteger(ticket, DEAL_POSITION_ID);
 
