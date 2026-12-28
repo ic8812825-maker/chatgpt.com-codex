@@ -410,7 +410,7 @@ void LogSnapshot(const string reason)
             if(InpLogOperationCandidates)
             {
                NPAOperationCandidate operation_candidates[];
-const int npa_reserved_orders =
+               const int npa_reserved_orders =
                   NPAPlannerCountReservedEntryOrders(_Symbol, InpMagicNumber);
                int npa_open_plus_reserved = 0;
                const bool npa_capacity_ok =
