@@ -395,6 +395,7 @@ void LogSnapshot(const string reason)
                   {
                      PrintFormat("[%s] COMPARISON QUOTE SNAPSHOT | Bid=%.*f Ask=%.*f time_msc=%I64d "
                                   "close_commission_per_lot=%.2f min_close_commission=%.2f commission_rounding=%s/%.4f "
+                                  "slippage_points=%.1f extra_liquidation_spread_points=%.1f "
                                   "swap_long=%.2f swap_short=%.2f swap_days=%d triple_day=%d triple_multiplier=%.2f",
                                  reason,
                                  (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS),
