@@ -115,7 +115,7 @@ L_{unlinked} = sum_{d: position_id(d)=0}
 В `simulator/test_cycle19.py` добавлены тесты:
 - `test_economic_generation_grouping_and_idempotency`;
 - `test_economic_generation_status_transitions`;
-- `test_economic_generation_aggregation_reconciles`.
+- `test_economic_generation_aggregation_reconciles`;\n- `test_realized_floating_and_liquidation_layers_are_separate`;\n- `test_deal_ticket_deduplication_prevents_duplicate_costs`;\n- `test_partial_close_conservation_across_volume_splits`.
 
 Единая команда запуска остаётся:
 
@@ -124,6 +124,26 @@ python -m unittest NEW_PROFIT_ASYMMETRIC_TURNOVER_EA.simulator.test_cycle19
 ```
 
 Команда в этой среде не запускалась: GitHub connector позволяет читать и фиксировать исходники, но не предоставляет здесь MetaEditor/MT5 и локальную копию Python-проекта для достоверного runtime-результата. Статус тестов — **добавлены, исполнение не подтверждено**.
+
+## 5.1. Разделение финансового результата (подэтап 20.3)
+
+Добавлен `NPAFinancialResultBreakdown.mqh`. Он задаёт три несовмещаемых слоя:
+
+- **Realized**: сумма deal postings `profit + commission + swap + fee` за выбранное окно.
+- **Open mark-to-market**: `realized_net + POSITION_PROFIT + POSITION_SWAP`.
+- **Estimated liquidation**: `realized_net + execution_profit_at_liquidation_quote + accrued_POSITION_SWAP + future_swap - estimated_close_commission`.
+
+В ликвидационном слое execution profit заменяет текущий floating profit: текущий floating P/L нельзя прибавлять к расчётной прибыли закрытия, поскольку это один и тот же рыночный результат в двух представлениях. Комиссии и прочие расходы, уже попавшие в realized ledger, повторно не вычитаются. Прогнозируемая комиссия относится только к будущим закрытиям, которых ещё нет в истории.
+
+В `NPAPositionBook` теперь сохраняются отдельно realized profit, commission, swap и fee, помимо их net-суммы. Это даёт возможность сверять компоненты, а не только общий net.
+
+Добавлен независимый Python oracle `simulator/financial_layers_reference.py` и проверки:
+- раздельные realized/open/liquidation totals;
+- дедупликация deal ticket и отказ при конфликтующем повторе;
+- сохранение результата при нескольких долях частичного закрытия, если закрытая и остаточная части оцениваются по одной исполнимой цене;
+- распределение начисленного swap и комиссии без потери или дублирования.
+
+**Граница доказательства:** частичный close сохраняет математическую сумму результата при одинаковой цене оценки и согласованном распределении swap/commission. Реальный брокер может исполнить части по разным ценам, начислить комиссию по тарифу с минимумом или округлением, а swap распределить по своим правилам. Поэтому фактическое равенство подтверждается только deal-history reconciliation на демо-счёте. Текущий Python oracle проверяет accounting identity, но не имитирует MT5 execution engine.
 
 ## 6. Открытые риски перед следующим этапом
 
