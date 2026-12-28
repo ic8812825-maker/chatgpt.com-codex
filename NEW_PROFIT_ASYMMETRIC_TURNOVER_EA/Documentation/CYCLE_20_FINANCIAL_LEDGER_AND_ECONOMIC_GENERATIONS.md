@@ -115,7 +115,10 @@ L_{unlinked} = sum_{d: position_id(d)=0}
 В `simulator/test_cycle19.py` добавлены тесты:
 - `test_economic_generation_grouping_and_idempotency`;
 - `test_economic_generation_status_transitions`;
-- `test_economic_generation_aggregation_reconciles`;\n- `test_realized_floating_and_liquidation_layers_are_separate`;\n- `test_deal_ticket_deduplication_prevents_duplicate_costs`;\n- `test_partial_close_conservation_across_volume_splits`.
+- `test_economic_generation_aggregation_reconciles`;
+- `test_realized_floating_and_liquidation_layers_are_separate`;
+- `test_deal_ticket_deduplication_prevents_duplicate_costs`;
+- `test_partial_close_conservation_across_volume_splits`.
 
 Единая команда запуска остаётся:
 
