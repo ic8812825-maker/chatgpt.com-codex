@@ -149,6 +149,8 @@ struct NPAAccountDealClassification
    double   total_swap;
    double   total_fee;
    double   total_net;
+   double   balance_deal_net; // All classified monetary deals except DEAL_TYPE_CREDIT.
+   double   credit_deal_net;  // DEAL_TYPE_CREDIT is reconciled against ACCOUNT_CREDIT.
    double   total_absolute_net;
    double   npa_position_net;
    double   other_position_net;
@@ -182,6 +184,8 @@ bool NPACollectAccountDealClassification(
    result.total_swap = 0.0;
    result.total_fee = 0.0;
    result.total_net = 0.0;
+   result.balance_deal_net = 0.0;
+   result.credit_deal_net = 0.0;
    result.total_absolute_net = 0.0;
    result.npa_position_net = 0.0;
    result.other_position_net = 0.0;
@@ -241,6 +245,10 @@ bool NPACollectAccountDealClassification(
       result.total_swap += swap;
       result.total_fee += fee;
       result.total_net += net;
+      if(deal_type == DEAL_TYPE_CREDIT)
+         result.credit_deal_net += net;
+      else
+         result.balance_deal_net += net;
       result.total_absolute_net += MathAbs(net);
 
       if(position_id == 0)
