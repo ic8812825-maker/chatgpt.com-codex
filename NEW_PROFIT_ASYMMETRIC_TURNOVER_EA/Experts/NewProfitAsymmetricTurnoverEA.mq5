@@ -50,6 +50,7 @@ ENUM_ACCOUNT_MARGIN_MODE g_account_mode;
 bool g_is_hedging = false;
 datetime g_last_log_bar = 0;
 NPAGenerationManager g_generation_manager;
+NPAEconomicGenerationManager g_economic_generation_manager;
 NPARealizedPosition g_realized_positions[];
 NPARealizedLedger g_realized_ledger;
 ulong g_processed_deal_tickets[];
@@ -175,6 +176,24 @@ void LogSnapshot(const string reason)
    NPARealizedLedger realized = g_realized_ledger;
    const bool history_ok = g_realized_cache_ready;
 
+   NPAAccountCashFlow unlinked_cash_flows[];
+   NPAAccountCashFlowLedger account_cash_flow_ledger;
+   const bool account_cash_flow_ok = NPACollectUnlinkedAccountCashFlows(
+      InpLedgerFrom, TimeCurrent(), unlinked_cash_flows,
+      account_cash_flow_ledger);
+   if(account_cash_flow_ok)
+   {
+      PrintFormat("[%s] ACCOUNT UNLINKED CASH FLOWS (NOT ATTRIBUTED TO EA POSITIONS) | deals=%d profit=%.2f commission=%.2f swap=%.2f fee=%.2f net=%.2f",
+                  reason, account_cash_flow_ledger.deal_count,
+                  account_cash_flow_ledger.profit,
+                  account_cash_flow_ledger.commission,
+                  account_cash_flow_ledger.swap,
+                  account_cash_flow_ledger.fee,
+                  account_cash_flow_ledger.net);
+   }
+   else
+      PrintFormat("[%s] WARNING: account-level unlinked cash-flow history selection failed.", reason);
+
    if(history_ok)
    {
       PrintFormat("[%s] REALIZED ledger | deals=%d position_ids=%d "
@@ -207,6 +226,9 @@ void LogSnapshot(const string reason)
             position_book[i].generation_id =
                NPAResolveGeneration(g_generation_manager,
                                     position_book[i].position_id);
+            position_book[i].strategy_generation_id =
+               NPAEconomicResolvePosition(g_economic_generation_manager,
+                                          position_book[i].position_id);
          }
 
          NPABasketState basket_state;
@@ -486,6 +508,7 @@ void LogSnapshot(const string reason)
                         reason, position_book[i].ticket,
                         position_book[i].position_id,
                         position_book[i].generation_id,
+                        position_book[i].strategy_generation_id,
                         NPAPositionSideToString(position_book[i].side),
                         position_book[i].volume,
                         position_book[i].price_open,
@@ -553,6 +576,17 @@ int OnInit()
    PrintFormat("Реестр поколений загружен: %d связей, следующий ID=%I64d",
                ArraySize(g_generation_manager.links),
                g_generation_manager.next_generation_id);
+
+   if(!NPAEconomicLoad(g_economic_generation_manager,
+                       _Symbol, InpMagicNumber))
+   {
+      Print("ОШИБКА: экономический реестр поколений не прошёл проверку целостности. Работа остановлена.");
+      return INIT_FAILED;
+   }
+   PrintFormat("Экономический реестр поколений загружен: generations=%d position_links=%d next_id=%I64d",
+               ArraySize(g_economic_generation_manager.generations),
+               ArraySize(g_economic_generation_manager.links),
+               g_economic_generation_manager.next_generation_id);
 
    if(InpEnableTrading)
    {
