@@ -147,6 +147,8 @@ bool NPAEconomicStatesReconcile(
    const double tolerance)
 {
    int count = unassigned.position_count;
+   int buy_count = unassigned.buy_count;
+   int sell_count = unassigned.sell_count;
    double buy_volume = unassigned.buy_volume;
    double sell_volume = unassigned.sell_volume;
    double realized = unassigned.realized_net;
@@ -157,6 +159,8 @@ bool NPAEconomicStatesReconcile(
    for(int i = 0; i < ArraySize(states); ++i)
    {
       count += states[i].position_count;
+      buy_count += states[i].buy_count;
+      sell_count += states[i].sell_count;
       buy_volume += states[i].buy_volume;
       sell_volume += states[i].sell_volume;
       realized += states[i].realized_net;
@@ -193,8 +197,8 @@ bool NPAEconomicStatesReconcile(
    }
 
    if(count != ArraySize(positions) ||
-      unassigned.buy_count + unassigned.sell_count +
-         (unassigned.position_count - unassigned.buy_count - unassigned.sell_count) < 0)
+      buy_count != expected_buy_count ||
+      sell_count != expected_sell_count)
       return false;
 
    if(MathAbs(buy_volume - expected_buy_volume) > tolerance ||
@@ -205,9 +209,6 @@ bool NPAEconomicStatesReconcile(
       MathAbs(lifecycle_net - expected_lifecycle_net) > tolerance)
       return false;
 
-   if(unassigned.buy_count + unassigned.sell_count > unassigned.position_count ||
-      expected_buy_count + expected_sell_count > ArraySize(positions))
-      return false;
 
    return true;
 }
