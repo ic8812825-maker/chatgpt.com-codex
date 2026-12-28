@@ -27,6 +27,7 @@ NEW_PROFIT_ASYMMETRIC_TURNOVER_EA/
 - Ревизия Цикла 19: `Documentation/CYCLE_19_FULL_REVIEW_AND_OPTIMIZER_SPEC.md`
 - Финансовый ledger и экономические поколения (Цикл 20): `Documentation/CYCLE_20_FINANCIAL_LEDGER_AND_ECONOMIC_GENERATIONS.md`
 - Аудит сценарного финансового расчёта (Цикл 20.4): `Documentation/CYCLE_20_4_SCENARIO_FINANCIAL_AUDIT.md`
+- Комиссионная модель закрытий (Цикл 20.5): `Documentation/CYCLE_20_5_CLOSE_COMMISSION_MODEL.md`
 - Полная документация: `Documentation/PROJECT_DOCUMENTATION.md`
 - Исследовательский симулятор: `Simulator/`
 - Ревизия и спецификация оптимизатора: `Documentation/CYCLE_19_FULL_REVIEW_AND_OPTIMIZER_SPEC.md`
@@ -44,6 +45,7 @@ NEW_PROFIT_ASYMMETRIC_TURNOVER_EA/
 ```
 
 - `NPAFinancialResultBreakdown.mqh` задаёт отдельные формулы realized / floating / liquidation result; runtime-интеграция этого helper пока не завершена.
+- `NPAExecutionCostModel.mqh` оценивает комиссию отдельной операции закрытия с настраиваемым минимумом и явным режимом округления.
 
 Все внутренние зависимости библиотек используют относительные имена файлов и находятся в той же папке `Experts/Include/NPA/`.
 
