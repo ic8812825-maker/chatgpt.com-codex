@@ -74,10 +74,12 @@ def generate_candidates(
     enumerated close subset, and is also emitted as an open-only candidate.
     The number of legs is bounded by max_open_positions.
 
-    Generated compensation/target volumes are rounded DOWN to lot_step.
-    Explicit bundle volumes are preserved and must already obey the caller's
-    intended lot constraints. The caller must re-check exposure, margin and
-    broker constraints after candidate execution.
+    Generated partial-close volumes are rounded DOWN to lot_step; invalid
+    residuals below one step are discarded. Full closes preserve the existing
+    position volume. Candidate creation enforces open + reserved position count
+    <= max_total_positions (which cannot exceed seven). Explicit bundle volumes
+    must already align to lot_step. Margin and broker-specific limits remain
+    the caller's responsibility.
     """
     if max_positions_to_close < 0:
         raise ValueError("max_positions_to_close must be non-negative")
@@ -89,10 +91,12 @@ def generate_candidates(
         raise ValueError("max_total_positions must be an integer from 1 through 7")
     if not isinstance(reserved_positions, int) or reserved_positions < 0:
         raise ValueError("reserved_positions must be a non-negative integer")
-    if any(f < 0 or f > 1 for f in close_fractions):
-        raise ValueError("close fractions must be between 0 and 1")
-    if any(f < 0 or f > 1 for f in compensation_fractions):
-        raise ValueError("compensation fractions must be between 0 and 1")
+    if any(not isfinite(f) or f < 0 or f > 1 for f in close_fractions):
+        raise ValueError("close fractions must be finite and between 0 and 1")
+    if any(not isfinite(f) or f < 0 or f > 1 for f in compensation_fractions):
+        raise ValueError("compensation fractions must be finite and between 0 and 1")
+    if any(not isfinite(target) for target in target_exposures):
+        raise ValueError("target exposures must be finite")
 
     normalized_bundles: List[Tuple[OpenAction, ...]] = []
     for bundle_index, bundle in enumerate(open_bundles):
