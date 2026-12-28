@@ -504,7 +504,7 @@ void LogSnapshot(const string reason)
          for(int i = 0; i < ArraySize(position_book); ++i)
          {
             PrintFormat("[%s] POSITION BOOK ITEM ticket=%I64u id=%I64u "
-                        "generation=%I64d %s volume=%.2f open=%.5f current=%.5f "
+                        "technical_generation=%I64d strategy_generation=%I64d side=%s volume=%.2f open=%.5f current=%.5f "
                         "realized_net=%.2f floating_profit=%.2f "
                         "floating_swap=%.2f lifecycle_net=%.2f",
                         reason, position_book[i].ticket,
