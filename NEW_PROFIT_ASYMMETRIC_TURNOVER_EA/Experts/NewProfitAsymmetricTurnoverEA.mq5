@@ -21,6 +21,12 @@ input bool  InpEnableTrading = false; // Резервный флаг. Торго
 input bool  InpLogEachTick = false;
 input bool  InpLogTradeTransactionSnapshots = false; // Подробный LogSnapshot внутри OnTradeTransaction.
 input datetime InpLedgerFrom = 0; // 0 = вся доступная история счёта.
+input bool InpEnableBalanceCheckpoint = false; // Включить ручную контрольную точку баланса.
+input datetime InpBalanceCheckpointTime = 0; // Время снимка начального баланса; сделки в эту секунду не включаются.
+input double InpBalanceCheckpointAmount = 0.0; // Баланс на момент контрольной точки, валюта депозита.
+input string InpBalanceCheckpointCurrency = ""; // Валюта депозита на момент контрольной точки.
+input bool InpConfirmCheckpointHistoryComplete = false; // Ручное подтверждение полноты истории по statement брокера.
+input double InpBalanceReconciliationTolerance = 0.01; // Допуск остатка в валюте счёта.
 input int InpLedgerReconcileSeconds = 900; // Период полной контрольной сверки кэша, минимум 60 секунд.
 input bool  InpLogPositionLedger = false;
 input bool  InpLogOperationCandidates = false; // Только расчёт сценариев, без исполнения.
@@ -236,6 +242,63 @@ void LogSnapshot(const string reason)
    }
    else
       PrintFormat("[%s] WARNING: account-wide deal classification failed; account reconciliation status remains INCOMPLETE.", reason);
+
+   if(!InpEnableBalanceCheckpoint)
+   {
+      PrintFormat("[%s] ACCOUNT BALANCE RECONCILIATION | status=DISABLED", reason);
+   }
+   else if(!account_classification_ok)
+   {
+      PrintFormat("[%s] ACCOUNT BALANCE RECONCILIATION | status=INCOMPLETE reason=deal_history_unavailable", reason);
+   }
+   else
+   {
+      NPAAccountBalanceCheckpoint checkpoint;
+      checkpoint.checkpoint_time = InpBalanceCheckpointTime;
+      checkpoint.checkpoint_balance = InpBalanceCheckpointAmount;
+      checkpoint.deposit_currency = InpBalanceCheckpointCurrency;
+      checkpoint.operator_confirmed_history_complete =
+         InpConfirmCheckpointHistoryComplete;
+
+      NPAAccountBalanceReconciliation balance_reconciliation;
+      const datetime checkpoint_deals_from =
+         (InpBalanceCheckpointTime > 0 ? InpBalanceCheckpointTime + 1 : 0);
+      NPAAccountDealClassification checkpoint_deals;
+      const bool checkpoint_history_ok =
+         (checkpoint_deals_from > 0 &&
+          NPACollectAccountDealClassification(
+             checkpoint_deals_from, TimeCurrent(), g_realized_positions,
+             checkpoint_deals));
+      if(checkpoint_history_ok &&
+         NPAReconcileAccountBalance(
+            checkpoint, checkpoint_deals,
+            AccountInfoDouble(ACCOUNT_BALANCE),
+            AccountInfoString(ACCOUNT_CURRENCY), TimeCurrent(),
+            InpBalanceReconciliationTolerance,
+            balance_reconciliation))
+      {
+         PrintFormat("[%s] ACCOUNT BALANCE RECONCILIATION | status=%s "
+                     "checkpoint=%.2f current=%.2f delta=%.2f "
+                     "deals_net=%.2f residual=%.2f tolerance=%.2f "
+                     "history_confirmed=%s unknown_types_absent=%s currency_match=%s",
+                     reason,
+                     NPAAccountBalanceStatusToString(balance_reconciliation.status),
+                     balance_reconciliation.checkpoint_balance,
+                     balance_reconciliation.current_balance,
+                     balance_reconciliation.balance_delta,
+                     balance_reconciliation.account_deal_net,
+                     balance_reconciliation.residual,
+                     balance_reconciliation.tolerance,
+                     balance_reconciliation.history_completeness_confirmed ? "true" : "false",
+                     balance_reconciliation.unknown_deal_types_absent ? "true" : "false",
+                     balance_reconciliation.currency_matches ? "true" : "false");
+      }
+      else
+      {
+         PrintFormat("[%s] ACCOUNT BALANCE RECONCILIATION | status=INCOMPLETE reason=checkpoint_validation_or_history_failure",
+                     reason);
+      }
+   }
 
    if(history_ok)
    {
