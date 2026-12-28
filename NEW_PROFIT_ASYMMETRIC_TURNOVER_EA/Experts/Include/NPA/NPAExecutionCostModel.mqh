@@ -89,6 +89,10 @@ bool NPAEstimateCloseCommission(
          amount = MathCeil(units - 0.0000000001) * step;
       else if(assumptions.commission_rounding_mode == NPA_COMMISSION_ROUND_DOWN)
          amount = MathFloor(units + 0.0000000001) * step;
+
+      // Округление вниз не должно нарушать заданный минимум комиссии.
+      amount = MathMax(amount,
+                       assumptions.minimum_close_commission_per_order);
    }
 
    if(!MathIsValidNumber(amount) || amount < 0.0)
