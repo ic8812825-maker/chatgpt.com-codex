@@ -31,6 +31,7 @@ NEW_PROFIT_ASYMMETRIC_TURNOVER_EA/
 - Сверка начисленного и прогнозного Swap (Цикл 20.6): `Documentation/CYCLE_20_6_SWAP_RECONCILIATION.md`
 - Классификация денежных сделок всего счёта (Цикл 20.7): `Documentation/CYCLE_20_7_ACCOUNT_DEAL_CLASSIFICATION.md`
 - Аудит типов денежных сделок счёта (Цикл 20.8): `Documentation/CYCLE_20_8_DEAL_TYPE_AUDIT.md`
+- Контрольная точка и сверка баланса счёта (Цикл 20.9): `Documentation/CYCLE_20_9_BALANCE_CHECKPOINT.md`
 - Полная документация: `Documentation/PROJECT_DOCUMENTATION.md`
 - Исследовательский симулятор: `Simulator/`
 - Ревизия и спецификация оптимизатора: `Documentation/CYCLE_19_FULL_REVIEW_AND_OPTIMIZER_SPEC.md`
