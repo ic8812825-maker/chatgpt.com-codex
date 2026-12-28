@@ -10,7 +10,9 @@ import unittest
 from .financial_reconciliation_checks import run_checks as run_reconciliation_checks
 from .invariants import run_invariant_checks
 from .ledger_cache_checks import run_checks as run_ledger_checks
-from .economic_generation_reference import (\n    EconomicGenerationRegistry, GenerationStatus, PositionProjection, aggregate_positions,\n)
+from .economic_generation_reference import (
+    EconomicGenerationRegistry, GenerationStatus, PositionProjection, aggregate_positions,
+)
 
 
 class Cycle19InvariantTests(unittest.TestCase):
