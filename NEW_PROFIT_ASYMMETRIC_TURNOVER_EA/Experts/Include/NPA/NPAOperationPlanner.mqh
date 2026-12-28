@@ -114,6 +114,43 @@ double NPAPlannerNormalizeCloseVolume(const string symbol,
    return volume;
 }
 
+// Считает входящие отложенные ордера NPA на заданном символе и Magic.
+int NPAPlannerCountReservedEntryOrders(const string symbol,
+                                       const ulong magic)
+{
+   int reserved = 0;
+   for(int i = 0; i < OrdersTotal(); ++i)
+   {
+      const ulong ticket = OrderGetTicket(i);
+      if(ticket == 0)
+         continue;
+      if(OrderGetString(ORDER_SYMBOL) != symbol ||
+         (ulong)OrderGetInteger(ORDER_MAGIC) != magic)
+         continue;
+      const ENUM_ORDER_TYPE type = (ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+      if(type == ORDER_TYPE_BUY_LIMIT || type == ORDER_TYPE_SELL_LIMIT ||
+         type == ORDER_TYPE_BUY_STOP || type == ORDER_TYPE_SELL_STOP ||
+         type == ORDER_TYPE_BUY_STOP_LIMIT || type == ORDER_TYPE_SELL_STOP_LIMIT)
+         reserved++;
+   }
+   return reserved;
+}
+
+// Fail-closed: ограничение N_open + N_reserved не может превышать семь.
+bool NPAPlannerValidatePositionCapacity(const int open_positions,
+                                        const int reserved_orders,
+                                        const int max_positions,
+                                        int &total_reserved)
+{
+   total_reserved = -1;
+   if(open_positions < 0 || reserved_orders < 0 ||
+      max_positions < 1 || max_positions > 7 ||
+      open_positions > 2147483647 - reserved_orders)
+      return false;
+   total_reserved = open_positions + reserved_orders;
+   return (total_reserved <= max_positions);
+}
+
 void NPAPlannerResetCandidate(NPAOperationCandidate &candidate)
 {
    candidate.kind = NPA_OPERATION_NO_ACTION;
