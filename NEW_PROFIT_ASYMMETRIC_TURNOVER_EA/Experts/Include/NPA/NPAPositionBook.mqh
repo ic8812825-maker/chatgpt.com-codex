@@ -117,6 +117,12 @@ bool NPACollectPositionBook(const string symbol,
          realized_fee = realized_positions[ledger_index].fee;
          realized_net = realized_positions[ledger_index].net;
       }
+      const double component_net = realized_profit + realized_commission +
+                                   realized_swap + realized_fee;
+      const double component_tolerance =
+         0.0000001 * MathMax(1.0, MathAbs(realized_net));
+      if(MathAbs(component_net - realized_net) > component_tolerance)
+         return false; // Component ledger must reconcile before PositionBook is trusted.
 
       records[index].ticket           = ticket;
       records[index].position_id      = position_id;
