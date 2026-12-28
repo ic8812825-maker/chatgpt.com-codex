@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from itertools import combinations, combinations_with_replacement
-from math import comb
+from math import comb, floor
 from math import isclose, isfinite
 from typing import Iterable, List, Sequence, Tuple
 
@@ -57,6 +57,8 @@ def generate_candidates(
     open_bundles: Sequence[Sequence[OpenAction]] = (),
     max_open_positions: int = 2,
     lot_step: float = 0.01,
+    max_total_positions: int = 7,
+    reserved_positions: int = 0,
     next_generation: int | None = None,
     include_noop: bool = True,
 ) -> List[Candidate]:
@@ -81,8 +83,12 @@ def generate_candidates(
         raise ValueError("max_positions_to_close must be non-negative")
     if max_open_positions < 0:
         raise ValueError("max_open_positions must be non-negative")
-    if lot_step <= 0:
-        raise ValueError("lot_step must be positive")
+    if not isfinite(lot_step) or lot_step <= 0:
+        raise ValueError("lot_step must be finite and positive")
+    if not isinstance(max_total_positions, int) or not 1 <= max_total_positions <= 7:
+        raise ValueError("max_total_positions must be an integer from 1 through 7")
+    if not isinstance(reserved_positions, int) or reserved_positions < 0:
+        raise ValueError("reserved_positions must be a non-negative integer")
     if any(f < 0 or f > 1 for f in close_fractions):
         raise ValueError("close fractions must be between 0 and 1")
     if any(f < 0 or f > 1 for f in compensation_fractions):
@@ -98,8 +104,11 @@ def generate_candidates(
         for action in normalized:
             if action.direction not in (BUY, SELL):
                 raise ValueError("open bundle direction must be BUY or SELL")
-            if action.volume <= 0:
-                raise ValueError("open bundle volume must be positive")
+            if not isfinite(action.volume) or action.volume <= 0:
+                raise ValueError("open bundle volume must be finite and positive")
+            units = action.volume / lot_step
+            if not isclose(units, round(units), rel_tol=1e-9, abs_tol=1e-9):
+                raise ValueError("open bundle volume is not aligned to lot_step")
             if action.generation < 0:
                 raise ValueError("open bundle generation must be non-negative")
         normalized_bundles.append(normalized)
@@ -110,6 +119,11 @@ def generate_candidates(
         if next_generation is not None
         else max((p.generation for p in positions), default=0) + 1
     )
+    if len(positions) + reserved_positions > max_total_positions:
+        raise ValueError(
+            "current open positions plus reserved positions exceed max_total_positions"
+        )
+
     candidates: List[Candidate] = []
     seen = set()
 
@@ -118,6 +132,18 @@ def generate_candidates(
         opens: Tuple[OpenAction, ...],
         label: str,
     ) -> None:
+        fully_closed_ids = {
+            action.position_id
+            for action in closes
+            for position in positions
+            if action.position_id == position.position_id
+            and action.volume >= position.volume - 1e-10
+        }
+        projected_positions = (
+            len(positions) - len(fully_closed_ids) + len(opens) + reserved_positions
+        )
+        if projected_positions > max_total_positions:
+            return
         key = (
             tuple((a.position_id, round(a.volume, 10)) for a in closes),
             tuple((a.direction, round(a.volume, 10), a.generation) for a in opens),
@@ -136,10 +162,30 @@ def generate_candidates(
     max_count = min(max_positions_to_close, len(positions))
     for count in range(1, max_count + 1):
         for selected in combinations(positions, count):
-            fraction_sets = [
-                _unique([p.volume * fraction for fraction in close_fractions])
-                for p in selected
-            ]
+            fraction_sets = []
+            for p in selected:
+                valid_volumes = []
+                for fraction in close_fractions:
+                    if fraction <= 0:
+                        continue
+                    if fraction >= 1.0 - 1e-12:
+                        valid_volumes.append(float(p.volume))
+                        continue
+                    raw_volume = p.volume * fraction
+                    units = floor((raw_volume + lot_step * 1e-10) / lot_step)
+                    close_volume = units * lot_step
+                    remainder = p.volume - close_volume
+                    if close_volume < lot_step - 1e-10:
+                        continue
+                    if remainder < lot_step - 1e-10:
+                        continue
+                    if not isclose(
+                        remainder / lot_step, round(remainder / lot_step),
+                        rel_tol=1e-9, abs_tol=1e-9
+                    ):
+                        continue
+                    valid_volumes.append(close_volume)
+                fraction_sets.append(_unique(valid_volumes))
 
             def walk(index: int, actions: Tuple[CloseAction, ...]) -> None:
                 if index == len(selected):
