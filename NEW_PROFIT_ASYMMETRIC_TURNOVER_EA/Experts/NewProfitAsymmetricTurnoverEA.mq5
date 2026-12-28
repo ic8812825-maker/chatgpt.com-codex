@@ -3,6 +3,8 @@
 #property description "Наблюдательный каркас NEW PROFIT ASYMMETRIC TURNOVER EA. Торговые операции не выполняются."
 
 #include "Include\NPA\NPAFinancialLedger.mqh"
+#include "Include\\NPA\\NPAAccountCashFlowLedger.mqh"
+#include "Include\\NPA\\NPAEconomicGenerationManager.mqh"
 #include "Include\NPA\NPAPositionBook.mqh"
 #include "Include\NPA\NPAGenerationManager.mqh"
 #include "Include\NPA\NPABasketStateEngine.mqh"
