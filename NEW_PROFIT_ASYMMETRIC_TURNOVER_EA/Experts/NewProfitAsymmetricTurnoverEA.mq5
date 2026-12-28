@@ -698,6 +698,14 @@ void LogSnapshot(const string reason)
 int OnInit()
 {
    if(InpLedgerReconcileSeconds < 60 ||
+      !MathIsValidNumber(InpBalanceCheckpointAmount) ||
+      !MathIsValidNumber(InpBalanceReconciliationTolerance) ||
+      InpBalanceCheckpointAmount < 0.0 ||
+      InpBalanceReconciliationTolerance < 0.0 ||
+      (InpEnableBalanceCheckpoint &&
+       (InpBalanceCheckpointTime <= 0 ||
+        InpBalanceCheckpointTime >= TimeCurrent() ||
+        InpBalanceCheckpointCurrency == "")) ||
       InpEstimatedCloseCommissionPerLot < 0.0 ||
       InpMinimumCloseCommissionPerOrder < 0.0 ||
       InpCommissionRoundingStep < 0.0 ||
