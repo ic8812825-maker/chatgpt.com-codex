@@ -219,6 +219,20 @@ void LogSnapshot(const string reason)
                   account_deal_classification.other_position_net,
                   account_deal_classification.unlinked_net,
                   account_deal_classification.requested_from_zero ? "true" : "false");
+      for(int type_bucket = 0;
+          type_bucket < NPA_ACCOUNT_DEAL_TYPE_BUCKETS; ++type_bucket)
+      {
+         if(account_deal_classification.deal_type_count[type_bucket] > 0)
+            PrintFormat("[%s] ACCOUNT DEAL TYPE | bucket=%d deals=%d net=%.2f",
+                        reason, type_bucket,
+                        account_deal_classification.deal_type_count[type_bucket],
+                        account_deal_classification.deal_type_net[type_bucket]);
+      }
+      if(account_deal_classification.unknown_deal_type_count > 0)
+         PrintFormat("[%s] WARNING: unknown monetary deal types=%d net=%.2f; account reconciliation remains INCOMPLETE.",
+                     reason,
+                     account_deal_classification.unknown_deal_type_count,
+                     account_deal_classification.unknown_deal_type_net);
    }
    else
       PrintFormat("[%s] WARNING: account-wide deal classification failed; account reconciliation status remains INCOMPLETE.", reason);
