@@ -201,6 +201,27 @@ void LogSnapshot(const string reason)
    else
       PrintFormat("[%s] WARNING: account-level unlinked cash-flow history selection failed.", reason);
 
+   NPAAccountDealClassification account_deal_classification;
+   const bool account_classification_ok =
+      NPACollectAccountDealClassification(
+         InpLedgerFrom, TimeCurrent(), g_realized_positions,
+         account_deal_classification);
+   if(account_classification_ok)
+   {
+      PrintFormat("[%s] ACCOUNT DEAL CLASSIFICATION (DIAGNOSTIC, NOT NPA P/L) | monetary_deals=%d npa_position_deals=%d other_position_deals=%d unlinked_deals=%d total_net=%.2f | npa_net=%.2f other_positions_net=%.2f unlinked_net=%.2f from_zero=%s",
+                  reason, account_deal_classification.total_monetary_deals,
+                  account_deal_classification.npa_position_deals,
+                  account_deal_classification.other_position_deals,
+                  account_deal_classification.unlinked_deals,
+                  account_deal_classification.total_net,
+                  account_deal_classification.npa_position_net,
+                  account_deal_classification.other_position_net,
+                  account_deal_classification.unlinked_net,
+                  account_deal_classification.requested_from_zero ? "true" : "false");
+   }
+   else
+      PrintFormat("[%s] WARNING: account-wide deal classification failed; account reconciliation status remains INCOMPLETE.", reason);
+
    if(history_ok)
    {
       PrintFormat("[%s] REALIZED ledger | deals=%d position_ids=%d "
