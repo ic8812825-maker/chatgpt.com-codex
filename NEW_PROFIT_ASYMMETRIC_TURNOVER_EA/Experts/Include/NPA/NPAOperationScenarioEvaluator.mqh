@@ -193,6 +193,10 @@ bool NPAEvaluateOperationAtPriceShiftFromQuoteWithCosts(
          if(!NPAEstimateCloseCommission(
                close_volume, costs, result.closed_commission_estimate))
             return false;
+         // До исполнения это только пропорциональная оценка распределения
+         // текущего POSITION_SWAP между закрываемой и остающейся долями.
+         // После фактического частичного закрытия authoritative realized swap
+         // берётся из DEAL_SWAP закрывающего deal, а остаток — из POSITION_SWAP.
          result.closed_estimated_swap =
             positions[i].floating_swap * (1.0 - remaining_ratio);
 
