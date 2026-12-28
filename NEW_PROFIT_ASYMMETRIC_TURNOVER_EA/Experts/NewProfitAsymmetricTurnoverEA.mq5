@@ -17,6 +17,7 @@
 #include "Include\NPA\NPABrokerSwapInfo.mqh"
 
 input ulong InpMagicNumber = 26012201;
+input int InpMaxOpenAndReservedPositions = 7; // Жёсткий предел NPA: позиции + входящие отложенные ордера.
 input bool  InpEnableTrading = false; // Резервный флаг. Торговая логика ещё не реализована.
 input bool  InpLogEachTick = false;
 input bool  InpLogTradeTransactionSnapshots = false; // Подробный LogSnapshot внутри OnTradeTransaction.
@@ -409,9 +410,25 @@ void LogSnapshot(const string reason)
             if(InpLogOperationCandidates)
             {
                NPAOperationCandidate operation_candidates[];
-               if(NPAPlannerBuildBaseCandidates(_Symbol, position_book,
-                                                operation_candidates))
+const int npa_reserved_orders =
+                  NPAPlannerCountReservedEntryOrders(_Symbol, InpMagicNumber);
+               int npa_open_plus_reserved = 0;
+               const bool npa_capacity_ok =
+                  NPAPlannerValidatePositionCapacity(
+                     ArraySize(position_book), npa_reserved_orders,
+                     InpMaxOpenAndReservedPositions, npa_open_plus_reserved);
+               if(!npa_capacity_ok)
                {
+                  PrintFormat("[%s] RISK BLOCK: N_open=%d N_reserved=%d total=%d limit=%d. Candidate evaluation blocked.",
+                              reason, ArraySize(position_book), npa_reserved_orders,
+                              npa_open_plus_reserved, InpMaxOpenAndReservedPositions);
+               }
+               else if(NPAPlannerBuildBaseCandidates(_Symbol, position_book,
+                                                     operation_candidates))
+               {
+                  PrintFormat("[%s] POSITION CAPACITY | open=%d reserved=%d total=%d limit=%d",
+                              reason, ArraySize(position_book), npa_reserved_orders,
+                              npa_open_plus_reserved, InpMaxOpenAndReservedPositions);
                   if(InpLogScenarioEvaluation)
                {
                   double scenario_shifts[];
@@ -695,7 +712,8 @@ void LogSnapshot(const string reason)
 //+------------------------------------------------------------------+
 int OnInit()
 {
-   if(InpLedgerReconcileSeconds < 60 ||
+   if(InpMaxOpenAndReservedPositions < 1 || InpMaxOpenAndReservedPositions > 7 ||
+       InpLedgerReconcileSeconds < 60 ||
       !MathIsValidNumber(InpBalanceCheckpointAmount) ||
       !MathIsValidNumber(InpBalanceReconciliationTolerance) ||
       InpBalanceCheckpointAmount < 0.0 ||
